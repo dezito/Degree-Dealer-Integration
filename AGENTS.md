@@ -109,3 +109,6 @@ only what failed (`--lf`, `-x` to stop at the first failure). Run the full
 suite once, after the last change and before reporting the task done: not
 after every fix or review round, and in a multi-agent task only once, by the
 main agent, not by each subagent. `--durations=25` shows the slowest tests.
+
+Ruff runs in CI for errors only (`F` and `E9`, pinned version). Don't introduce a formatter, more rules or
+automatic rewrites; follow the existing style.

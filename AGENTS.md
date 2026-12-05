@@ -103,6 +103,19 @@ Use the shared Windows test venv from `../ha-dev` (same pins as BattMind):
 .\ha-dev\run_tests_windows.ps1 degree
 ```
 
+Home Assistant version for tests (user decision): tests always run against the
+newest released Home Assistant Core, not the production installation's version
+and not the `hacs.json` minimum (that minimum is a separate decision).
+`requirements_test.txt` pins `pytest-homeassistant` (the test package Home
+Assistant publishes from core; its version equals the Core version, e.g.
+`pytest-homeassistant==2026.12.0`) and `home-assistant-frontend` to the exact
+version that Core release pins (`homeassistant/components/frontend/manifest.json`
+at the release tag). The old `pytest-homeassistant-custom-component` is no
+longer maintained; do not use it. When a newer Core release exists, bump both
+pins in Cable Juice Planner, BattMind and Degree Dealer together (they share the
+`ha-dev` test venv), run each full suite once, and fix or report what fails. If
+you notice the pins lag the newest release, say so and propose the bump.
+
 Keep test runs short (user decision). While fixing, run only the test files
 that cover the change (`'-n' '0'` for a single file); after a failure rerun
 only what failed (`--lf`, `-x` to stop at the first failure). Run the full
@@ -112,3 +125,10 @@ main agent, not by each subagent. `--durations=25` shows the slowest tests.
 
 Ruff runs in CI for errors only (`F` and `E9`, pinned version). Don't introduce a formatter, more rules or
 automatic rewrites; follow the existing style.
+
+Before finishing a change, after the last edit, run it as CI does
+(`.github/workflows/lint.yml`), from the repository root with the shared test
+venv's Python: `python -m ruff check --select F,E9 --target-version py312 .`
+Do not use `--fix`. `python -m ruff --version` must match the version the
+workflow pins; if Ruff is missing or differs, say so and do not report the
+check as passed.

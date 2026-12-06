@@ -7,11 +7,18 @@ from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.degree_dealer.const import (
     CONF_AREAS,
+    CONF_CONTROL_MODE,
     CONF_HEAT_PRICE,
     CONF_OUTDOOR,
     CONF_RETURN,
+    CONF_RETURN_LIMIT,
+    CONF_RETURN_LIMIT_MAX,
+    CONF_RETURN_LIMIT_MIN,
     CONF_ROOMS,
     CONF_SUPPLY,
+    CONF_SUPPLY_MAX,
+    CONF_SUPPLY_MIN,
+    CONF_SUPPLY_REFERENCE,
     DOMAIN,
     ROOM_AREA,
     ROOM_CLIMATES,
@@ -139,3 +146,79 @@ async def test_options_flow_keeps_the_rooms_and_clears_a_field(hass: HomeAssista
     assert CONF_OUTDOOR not in entry.options
     assert entry.options["weather_entity_id"] == "weather.home"
     assert len(entry.options[CONF_ROOMS]) == 1
+
+
+async def _finish_options(hass: HomeAssistant, result, areas: dict[str, str]):
+    """From the rooms page to the end of the options flow, with one room."""
+    assert result["step_id"] == "rooms"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_AREAS: [areas["living"]]})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {ROOM_CLIMATES: ["climate.living_trv"], ROOM_EXCLUDE: False}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"meter_lag_days": 0, "target_return_temperature": 32}
+    )
+    economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], economy)
+    return await hass.config_entries.options.async_configure(result["flow_id"], {"dashboard": True})
+
+
+async def test_the_plant_page_shows_the_fields_of_the_chosen_control_mode(hass: HomeAssistant, entry, areas) -> None:
+    """Home Assistant 2026.11+ shows the return limit fields in return mode and the supply fields in supply mode."""
+    set_plant(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    visible = {str(marker): marker.visible for marker in result["data_schema"].schema if getattr(marker, "visible", None) is not None}
+    return_mode = {"field": CONF_CONTROL_MODE, "value": "return"}
+    supply_mode = {"field": CONF_CONTROL_MODE, "value": "supply"}
+    assert visible == {
+        CONF_RETURN_LIMIT: return_mode,
+        CONF_RETURN_LIMIT_MIN: return_mode,
+        CONF_RETURN_LIMIT_MAX: return_mode,
+        CONF_SUPPLY_REFERENCE: supply_mode,
+        CONF_SUPPLY_MIN: supply_mode,
+        CONF_SUPPLY_MAX: supply_mode,
+    }
+
+    # supply mode: the supply fields are saved; a return limit value sent anyway is hidden, so it is not saved and the
+    # saved one is kept
+    before = dict(entry.options)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR, CONF_CONTROL_MODE: "supply",
+            CONF_SUPPLY_MIN: 25, CONF_SUPPLY_MAX: 45, CONF_RETURN_LIMIT_MIN: 41,
+        },
+    )
+    result = await _finish_options(hass, result, areas)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options[CONF_CONTROL_MODE] == "supply"
+    assert entry.options[CONF_SUPPLY_MIN] == 25 and entry.options[CONF_SUPPLY_MAX] == 45
+    assert entry.options.get(CONF_RETURN_LIMIT_MIN) == before.get(CONF_RETURN_LIMIT_MIN) != 41
+    assert entry.options.get(CONF_RETURN_LIMIT_MAX) == before.get(CONF_RETURN_LIMIT_MAX)
+
+
+async def test_a_limit_of_a_mode_not_in_use_is_kept(hass: HomeAssistant, entry, areas) -> None:
+    """Switching to no control and back to supply keeps the supply limits the user set (a hidden field keeps its value)."""
+    set_plant(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    plant = {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR}
+    for user_input in (
+        {**plant, CONF_CONTROL_MODE: "supply", CONF_SUPPLY_MIN: 25, CONF_SUPPLY_MAX: 45},
+        {**plant, CONF_CONTROL_MODE: "none"},  # no limit field is shown, none is required
+    ):
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(result["flow_id"], user_input)
+        result = await _finish_options(hass, result, areas)
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+    assert entry.options[CONF_CONTROL_MODE] == "none"
+    assert entry.options[CONF_SUPPLY_MIN] == 25 and entry.options[CONF_SUPPLY_MAX] == 45
+
+    # back to supply: the form offers the saved limits, not the defaults
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    defaults = {str(marker): marker.default() for marker in result["data_schema"].schema if callable(marker.default)}
+    assert defaults[CONF_SUPPLY_MAX] == 45 and defaults[CONF_SUPPLY_MIN] == 25

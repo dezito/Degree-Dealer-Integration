@@ -128,7 +128,7 @@ automatic rewrites; follow the existing style.
 
 Before finishing a change, after the last edit, run it as CI does
 (`.github/workflows/lint.yml`), from the repository root with the shared test
-venv's Python: `python -m ruff check --select F,E9 --target-version py312 .`
+venv's Python: `python -m ruff check --select F,E9 --target-version py314 .`
 Do not use `--fix`. `python -m ruff --version` must match the version the
 workflow pins; if Ruff is missing or differs, say so and do not report the
 check as passed.

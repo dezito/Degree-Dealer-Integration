@@ -5,6 +5,7 @@ from typing import Any
 
 import voluptuous as vol
 
+from homeassistant import data_entry_flow
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
@@ -74,6 +75,20 @@ def _suggested(options: dict[str, Any], key: str) -> dict[str, Any]:
     return {"suggested_value": options.get(key)}
 
 
+# the fields of one control mode are shown only in that mode (Home Assistant 2026.11+). A hidden field is left out of
+# user_input; it keeps its saved value, so a limit the user set is still there when the mode is chosen again
+RETURN_MODE = {"field": CONF_CONTROL_MODE, "value": "return"}
+SUPPLY_MODE = {"field": CONF_CONTROL_MODE, "value": "supply"}
+RETURN_MODE_KEYS = (CONF_RETURN_LIMIT, CONF_RETURN_LIMIT_MIN, CONF_RETURN_LIMIT_MAX)
+SUPPLY_MODE_KEYS = (CONF_SUPPLY_REFERENCE, CONF_SUPPLY_MIN, CONF_SUPPLY_MAX)
+
+
+def _shown_plant_keys(mode: Any) -> tuple[str, ...]:
+    """The plant page's fields shown in this control mode (the same conditions as RETURN_MODE / SUPPLY_MODE)."""
+    hidden = (RETURN_MODE_KEYS if mode != "return" else ()) + (SUPPLY_MODE_KEYS if mode != "supply" else ())
+    return tuple(key for key in PLANT_KEYS if key not in hidden)
+
+
 def _replace(options: dict[str, Any], keys: tuple[str, ...], user_input: dict[str, Any]) -> None:
     """A cleared optional field is missing from user_input and must disappear from the options."""
     for key in keys:
@@ -99,7 +114,7 @@ class _HeatingSteps:
             elif not user_input.get(CONF_OUTDOOR) and not user_input.get(CONF_WEATHER):
                 errors["base"] = "outdoor_required"
             else:
-                _replace(self._options, PLANT_KEYS, user_input)
+                _replace(self._options, _shown_plant_keys(user_input.get(CONF_CONTROL_MODE)), user_input)
                 return await self.async_step_rooms()
         options = {**self._options, **(user_input or {})}
         schema = vol.Schema(
@@ -113,16 +128,20 @@ class _HeatingSteps:
                         options=list(CONTROL_MODES), translation_key=CONF_CONTROL_MODE, mode=selector.SelectSelectorMode.LIST
                     )
                 ),
-                vol.Optional(CONF_RETURN_LIMIT, description=_suggested(options, CONF_RETURN_LIMIT)): _entity(
-                    ["sensor", "number", "input_number"]
-                ),
-                vol.Required(CONF_RETURN_LIMIT_MIN, default=options[CONF_RETURN_LIMIT_MIN]): _number(10, 80, 1, "°C"),
-                vol.Required(CONF_RETURN_LIMIT_MAX, default=options[CONF_RETURN_LIMIT_MAX]): _number(15, 90, 1, "°C"),
-                vol.Optional(CONF_SUPPLY_REFERENCE, description=_suggested(options, CONF_SUPPLY_REFERENCE)): _entity(
-                    ["sensor", "number", "input_number"]
-                ),
-                vol.Required(CONF_SUPPLY_MIN, default=options[CONF_SUPPLY_MIN]): _number(10, 90, 1, "°C"),
-                vol.Required(CONF_SUPPLY_MAX, default=options[CONF_SUPPLY_MAX]): _number(20, 130, 1, "°C"),
+                data_entry_flow.Optional(
+                    CONF_RETURN_LIMIT, description=_suggested(options, CONF_RETURN_LIMIT), visible=RETURN_MODE
+                ): _entity(["sensor", "number", "input_number"]),
+                data_entry_flow.Required(
+                    CONF_RETURN_LIMIT_MIN, default=options[CONF_RETURN_LIMIT_MIN], visible=RETURN_MODE
+                ): _number(10, 80, 1, "°C"),
+                data_entry_flow.Required(
+                    CONF_RETURN_LIMIT_MAX, default=options[CONF_RETURN_LIMIT_MAX], visible=RETURN_MODE
+                ): _number(15, 90, 1, "°C"),
+                data_entry_flow.Optional(
+                    CONF_SUPPLY_REFERENCE, description=_suggested(options, CONF_SUPPLY_REFERENCE), visible=SUPPLY_MODE
+                ): _entity(["sensor", "number", "input_number"]),
+                data_entry_flow.Required(CONF_SUPPLY_MIN, default=options[CONF_SUPPLY_MIN], visible=SUPPLY_MODE): _number(10, 90, 1, "°C"),
+                data_entry_flow.Required(CONF_SUPPLY_MAX, default=options[CONF_SUPPLY_MAX], visible=SUPPLY_MODE): _number(20, 130, 1, "°C"),
             }
         )
         return self.async_show_form(step_id="plant", data_schema=schema, errors=errors)  # type: ignore[attr-defined]

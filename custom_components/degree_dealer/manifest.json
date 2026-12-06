@@ -5,6 +5,9 @@
     "recorder",
     "weather"
   ],
+  "categories": [
+    "climate.thermostats_heating"
+  ],
   "codeowners": [
     "@dezito"
   ],

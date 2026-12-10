@@ -1,6 +1,7 @@
 """The pure heating model."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, time
 import math
 from zoneinfo import ZoneInfo
@@ -8,15 +9,18 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.degree_dealer.model import (
+    ReturnTariff,
     RoomDemand,
     SetbackInputs,
     advise_return_limit,
     advise_supply,
     cooling_time_constant,
+    fit_cooling_curve,
     fit_heat_loss,
     in_window,
     next_window,
     plan_setback,
+    return_tariff_cost,
     simulate_setback,
 )
 
@@ -42,6 +46,120 @@ def test_fit_heat_loss_never_negative_base_load() -> None:
     fit = fit_heat_loss([(dt, 5 * dt - 10) for dt in (8, 10, 12, 14, 16, 18, 20)])
     assert fit is not None
     assert fit.base_kwh_per_day == 0.0
+
+
+def test_fit_heat_loss_leaves_out_a_wrongly_booked_reading() -> None:
+    # UA 120 W/K = 2.88 kWh per K per day, 7 kWh hot water per day
+    samples = [(dt, 2.88 * dt + 7) for dt in (14, 15, 16, 17, 18, 19, 20, 21, 22, 23)]
+    # the utility booked one day's heat on the next day: 11 and 103 instead of about 57 each
+    samples += [(17.5, 11.0), (17.6, 103.0)]
+    fit = fit_heat_loss(samples)
+    assert fit is not None
+    assert (fit.days, fit.rejected) == (10, 2)
+    assert fit.ua == pytest.approx(120, rel=1e-6)
+    assert fit.base_kwh_per_day == pytest.approx(7, rel=1e-6)
+
+
+def test_fit_heat_loss_keeps_ordinary_scatter() -> None:
+    noise = (1.5, -2.0, 0.5, -1.0, 2.0, -0.5, 1.0, -1.5, 0.0, 0.8)
+    samples = [(dt, 2.88 * dt + 7 + error) for dt, error in zip(range(14, 24), noise)]
+    fit = fit_heat_loss(samples)
+    assert fit is not None
+    assert fit.rejected == 0 and fit.days == 10
+
+
+def _two_stage(hours: float, outdoor: float = 3.0, slow: float = 150.0, fast: float = 1.0) -> float:
+    return outdoor + 19.5 * math.exp(-hours / slow) + 1.0 * math.exp(-hours / fast)
+
+
+def test_cooling_curve_splits_the_fast_and_the_slow_stage() -> None:
+    samples = [(step / 12, _two_stage(step / 12)) for step in range(8 * 12 + 1)]
+    curve = fit_cooling_curve(samples, 3.0)
+    assert curve is not None
+    assert curve.fast_drop == pytest.approx(1.0, abs=0.1)
+    assert curve.fast_time_constant == 1.0
+    assert curve.slow_time_constant == pytest.approx(150, rel=0.1)
+
+
+def test_cooling_curve_needs_enough_of_the_slow_stage() -> None:
+    # the night setpoint stops the cooling after 2.5 hours: that is mostly the fast stage
+    samples = [(step / 12, _two_stage(step / 12)) for step in range(int(2.5 * 12) + 1)]
+    curve = fit_cooling_curve(samples, 3.0)
+    assert curve is not None
+    assert curve.slow_time_constant is None
+    assert fit_cooling_curve(samples[:5], 3.0) is None
+
+
+def test_cooling_curve_of_a_room_that_warms_up_is_rejected() -> None:
+    assert fit_cooling_curve([(step / 12, 20 + step * 0.02) for step in range(30)], 3.0) is None
+
+
+def test_return_tariff_is_charged_on_the_years_return() -> None:
+    # penalty above 39.3 °C, 0.006562 kr per kWh per K, no bonus, weighted by energy
+    tariff = ReturnTariff(annual_return=32.2, penalty_temperature=39.3, penalty_rate=0.006562)
+    inputs = _inputs(return_penalty=10.0, recovery_return_rise=4.0, tariff=tariff, year_kwh=2933.0)
+    recovery = 10.0  # kWh: 4 K * 10 kWh = 40 K*kWh lift the year's return by 40 / 2933 = 0.0136 K
+    # 7.1 K below the penalty temperature: the recovery costs nothing
+    assert return_tariff_cost(inputs, recovery) == 0.0
+    # right at the penalty temperature: the whole rise, 0.006562 kr * 40 = 0.26248 kr
+    at_limit = replace(inputs, tariff=replace(tariff, annual_return=39.3))
+    assert return_tariff_cost(at_limit, recovery) == pytest.approx(0.26248)
+    # 0.01 K below: only the 0.0036 K above it, 0.006562 kr * 0.0036 K * 2933 kWh = 0.0700 kr
+    close = replace(inputs, tariff=replace(tariff, annual_return=39.29))
+    assert return_tariff_cost(close, recovery) == pytest.approx(0.070017, abs=1e-5)
+    # a bonus below 33 °C is lost: 0.005 kr * 40 = 0.20 kr
+    bonus = replace(inputs, tariff=replace(tariff, bonus_temperature=33.0, bonus_rate=0.005))
+    assert return_tariff_cost(bonus, recovery) == pytest.approx(0.20)
+    # 0.2 K below the bonus temperature and only 100 kWh so far: the year's heat would cap the lift
+    # below it at 0.2 K * 100 kWh = 20 K*kWh, but the whole year leaves all of it there, so the
+    # whole rise loses bonus: 0.005 kr * 40 = 0.20 kr
+    early = replace(inputs, tariff=replace(tariff, annual_return=32.8, bonus_temperature=33.0, bonus_rate=0.005), year_kwh=100.0)
+    assert return_tariff_cost(early, recovery) == pytest.approx(0.20)
+    # between the bonus and the penalty temperature nothing is lost
+    between = replace(inputs, tariff=replace(tariff, annual_return=33.5, bonus_temperature=33.0, bonus_rate=0.005))
+    assert return_tariff_cost(between, recovery) == 0.0
+    # bonus and penalty temperature 39.3, year's return 39.2 and 100 kWh so far: the lost bonus
+    # (0.20 kr) and the penalty above 39.3 (0.006562 kr * 0.3 K * 100 kWh = 0.197 kr) would count
+    # the same K*kWh twice; no more than the whole rise at the higher rate, 0.006562 kr * 40
+    both = replace(inputs, tariff=replace(tariff, annual_return=39.2, bonus_temperature=39.3, bonus_rate=0.005), year_kwh=100.0)
+    assert return_tariff_cost(both, recovery) == pytest.approx(0.26248)
+
+
+def test_a_volume_weighted_return_weighs_the_recovery_more() -> None:
+    # supply 58.5 °C: the year's water cools 19.2 K, the recovery's 15.2 K, so it takes 19.2 / 15.2
+    # = 1.263 times the water per kWh
+    tariff = ReturnTariff(annual_return=39.3, penalty_temperature=39.3, penalty_rate=0.006562, forward_temperature=58.5)
+    inputs = _inputs(recovery_return_rise=4.0, tariff=tariff, year_kwh=2933.0)
+    # 0.006562 kr * 40 K*kWh * 1.263 = 0.33155 kr
+    assert return_tariff_cost(inputs, 10.0) == pytest.approx(0.331554, abs=1e-5)
+    # 0.01 K below the penalty temperature: (0.0172 - 0.01) K * 0.006562 kr * 2933 kWh = 0.1390 kr
+    close = replace(inputs, tariff=replace(tariff, annual_return=39.29))
+    assert return_tariff_cost(close, 10.0) == pytest.approx(0.139045, abs=1e-5)
+
+
+def test_without_the_tariff_the_whole_rise_is_charged() -> None:
+    inputs = _inputs(return_penalty=10.0, recovery_return_rise=4.0)
+    # 4 K * 0.010 MWh * 10 kr per K per MWh = 0.40 kr
+    assert return_tariff_cost(inputs, 10.0) == pytest.approx(0.40)
+    # a tariff without this year's heat is not enough to call the recovery free: the whole rise
+    # at the higher of the two rates, 0.01 kr per kWh per K * 40 K*kWh * 1.179 (supply 58.5 °C)
+    tariff = ReturnTariff(annual_return=32.2, penalty_temperature=39.3, penalty_rate=0.006562, forward_temperature=58.5)
+    assert return_tariff_cost(replace(inputs, tariff=tariff), 10.0) == pytest.approx(0.471749, abs=1e-5)
+    assert return_tariff_cost(replace(inputs, tariff=tariff, year_kwh=0.0), 10.0) == pytest.approx(0.471749, abs=1e-5)
+    # no configured rate: the tariff's own rate, 0.006562 kr * 40 * 1.179 = 0.30956 kr
+    no_rate = replace(inputs, return_penalty=0.0, tariff=tariff)
+    assert return_tariff_cost(no_rate, 10.0) == pytest.approx(0.309562, abs=1e-5)
+    assert return_tariff_cost(replace(inputs, return_penalty=0.0), 10.0) == 0.0
+    assert return_tariff_cost(inputs, 0.0) == 0.0
+
+
+def test_setback_with_room_below_the_penalty_temperature_pays_no_tariff() -> None:
+    tariff = ReturnTariff(annual_return=32.2, penalty_temperature=39.3, penalty_rate=0.05)
+    charged = simulate_setback(_inputs(return_penalty=50.0), 2.0)
+    free = simulate_setback(_inputs(return_penalty=50.0, tariff=tariff, year_kwh=3000.0), 2.0)
+    assert charged.penalty_cost > 0
+    assert free.penalty_cost == 0.0
+    assert free.saving_kwh == charged.saving_kwh
 
 
 def test_cooling_time_constant_matches_newton_cooling() -> None:
@@ -92,7 +210,7 @@ def test_return_limit_lowered_towards_the_target() -> None:
     assert advice is not None and (advice.action, advice.reason) == ("hold", "at_limit")
 
 
-def _inputs(**overrides: float) -> SetbackInputs:
+def _inputs(**overrides: object) -> SetbackInputs:
     values = {
         "comfort": 21.0,
         "outdoor": 0.0,

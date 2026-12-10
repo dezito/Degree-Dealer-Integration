@@ -72,6 +72,12 @@ alongside implementing the request. Point out assumptions that look wrong.
 - Control modes: `return` (directly connected district heating, only a return limit
   can be set; default), `supply` (mixing loop, heat exchanger, boiler, heat pump) and
   `none`. Advice logic is in `model.advise_return_limit` / `model.advise_supply`.
+- Return tariff: it is settled on the year's volume-weighted return and read from
+  Dansk Fjernvarme's *Motivation tariff* sensor (`meters.return_tariff`). When the
+  tariff is unusable, stale (the newest meter day is older than three days) or not
+  based on the year's return, the whole rise is charged at the higher of the fixed
+  rate and the last tariff read; with neither, no setback is advised. Missing data
+  must never make a setback cheaper.
 - Rooms are Home Assistant areas. `discovery.py` pre-fills each room with the
   area's thermostats, temperature, valve, window/door, motion and humidity
   entities; the user can adjust them in the flow.
@@ -91,6 +97,7 @@ custom_components/degree_dealer/
 ├── button.py        Learn from history
 ├── entity.py        Base entity (device, translation key)
 ├── learning.py      Stored learning: daily records, time constant, heat-up rate
+├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
 ├── model.py         Pure maths: heat loss fit, supply advice, setback economics
 └── sensor.py        The published sensors
 ```

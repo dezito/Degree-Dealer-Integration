@@ -18,7 +18,7 @@ thermostats only act as per-room limiters.
 | Heating controller (ECL Modbus) | Supply/return sensors, outdoor temperature, supply reference, valve position; writable: curve slope, min/max supply, return limit, comfort/saving offset, mode | ~30 s, local |
 | Thermostats (Tado X via Matter) | Room temperature, setpoint, heating action | Local |
 | Thermostats (Tado cloud) | Valve demand (heating power), windows, presence, mould risk | Cloud, quota limited, read only |
-| Meter data (EForsyning) | Energy, supply, return, expected return, cooling | Daily, about one day late |
+| Meter data (Dansk Fjernvarme) | Energy per day (statistic), supply, return, expected return, motivation tariff on the year's return | Daily, synced once a day |
 | Forecasts | Outdoor temperature, solar irradiance | Hourly |
 | Presence | Home/away | Events |
 
@@ -40,8 +40,8 @@ A slow loop (15-30 min) looks at valve demand in the most demanding room
 
 - Set the controller's return limit dynamically, e.g. to the utility's expected
   return minus a margin. The controller handles the fast loop.
-- The utility's daily return and cooling figures are the ground truth for which
-  strategies worked.
+- The utility's return and cooling figures (per day, and the year's return the tariff is
+  settled on) are the ground truth for which strategies worked.
 
 ### 3. No overshoot on recovery
 
@@ -59,13 +59,78 @@ The question is whether that saving beats the side effects.
 
 ```
 saving = UA * sum(T_comfort - T_indoor_predicted) * dt * heat_price
-cost   = extra return temperature during recovery * motivation tariff
+cost   = extra return tariff caused by the recovery (see below)
        + comfort / mould penalty (min. 16-17 °C)
 set back only if saving - cost > threshold
 ```
 
-- UA (W/K) is learnt from daily meter energy against degree days.
-- Cooling rate (time constant) is learnt from night-time room cooling.
+Return tariff (motivation tariff): the utility settles it on the year's return
+temperature, weighted the utility's way (most weight by volume). Per K the year's return is
+above the penalty temperature (the expected return), every kWh of the year costs the rate;
+some utilities give a bonus per K below a bonus temperature. The values come from Dansk
+Fjernvarme's *Motivation tariff* sensor (`annual_return_temp`, `penalty_temp`,
+`forward_temp`, `motivation_penalty_dkk_per_kwh_per_k`, bonus fields,
+`return_temp_basis: annual`). The tariff year is the calendar year, as Dansk Fjernvarme
+reports it.
+
+The recovery lifts the year's return by `rise * recovery_kWh / year_kWh`, times the volume
+factor `(supply - return) / (supply - return - rise)`: while recovering the water cools
+less, so each kWh takes more water. The cost is marginal: `year_kWh * penalty_rate *
+overlap([r, r + lift], penalty, inf)`. With the lift wholly above the penalty temperature
+that is the whole rise, `rate * rise * recovery_kWh * volume factor`. `year_kWh` is the heat
+used so far this year (from the meter days, not future ones), smaller than the whole year,
+so the lift above the penalty temperature is overestimated rather than underestimated.
+Below a bonus temperature it is the other way round (a bigger year leaves more of the lift
+below it), so while the year's return is below the bonus temperature the whole rise loses
+bonus: `bonus_rate * rise * recovery_kWh * volume factor`. The two parts are taken on
+different years and can count the same K·kWh twice, so their sum is capped at the whole rise
+at the higher rate (what a stale tariff is charged).
+
+Missing data must not make a setback look cheaper:
+- The sensor is rewritten from Dansk Fjernvarme's cache every day, also when its sync fails,
+  so its own time says nothing. The tariff is only used while the newest meter day is at
+  most three days old (so it needs a meter with daily data, e.g. Dansk Fjernvarme's).
+- A basis other than `annual`, an implausible temperature, a missing rate or a rate of 0, a supply
+  temperature less than 5 K above the year's return, or a bonus that cannot be read or lies above the
+  penalty temperature makes the tariff unusable.
+- Without a usable tariff, or without this year's heat, the whole rise is charged at the
+  highest rate known: the configured rate or the last tariff read, also when its data was
+  too old (stored with its supply and year's return, so the volume factor is kept; kept by
+  "Learn from history", forgotten when the tariff sensor is removed). A chosen but unusable tariff with neither is
+  reported as missing data and no setback is advised.
+
+Known limit: the year's return so far is not the settled value. Summer (circulation, high
+return, much water per kWh) can lift the year's return later; early in the year a setback
+can look free and end up charged. With several K below the penalty temperature this does
+not matter; close to it, set the setback depth by hand.
+
+- UA (W/K) is learnt from daily meter energy against degree days. With a Dansk
+  Fjernvarme meter (any of its entities) the heat of each day comes from its daily
+  energy statistic (`kmd_easy_energy:energy_<entry id>`, one value per local day, re-imported
+  in full on every sync): the history reads it as far back as it goes, and the live
+  coordinator reads the days since 1 January (at least the last 40) once an hour (Dansk
+  Fjernvarme syncs once a day). A
+  per-day sensor (not `total_increasing`, with a `date` attribute) is used only when there
+  is no statistic: its date can belong to another day than its kWh. Otherwise the meter
+  readings are diffed with the configured delay. A per-day meter is remembered, so its
+  state is never diffed as a reading, and the history replay leaves its long-term state
+  statistics out (also when it is found to be per-day only during the replay). A day of
+  0 kWh is a missing day. Another meter drops the days of the old one; its statistic or
+  the history learns them again. Days far off the first fit (median absolute deviation)
+  are left out and the line is fitted again.
+- Cooling rate (time constant) is learnt from night-time room cooling. A room cools in
+  two stages: the radiator and the air at the thermostat fall within an hour or two
+  (fast drop), then the walls and furniture cool over days (slow time constant). Each
+  episode that starts when the valve is seen closing within the night window is recorded
+  from that moment and split by `fit_cooling_curve` (an episode that starts otherwise: at
+  the start of the night, after a window closes or after eight hours, has no fast stage
+  and gives no curve); the slow time constant is only
+  accepted after at least two hours of the slow stage, and a fast drop above 5 K is
+  treated as a disturbance (draught, sun, moved thermostat).
+  The setback simulation still uses the single time constant; a two-node room model
+  needs nights with deeper setbacks to identify the slow stage reliably.
+- A room within the setpoint margin (default 0.3 K) below its setpoint has reached it;
+  further below it is cold. The margin also ends heat-up and starts cooling episodes.
 - Degree Dealer chooses both whether and how deep (1-4 K).
 - The real recovery penalty is measured by comparing nights with and without
   setback against the next day's return and cooling figures.
@@ -126,5 +191,7 @@ windows/doors, motion/presence and humidity sensors.
 
 - ECL application and what S1-S6 are connected to.
 - Domestic hot water: tank or instant heat exchanger, circulation?
-- Utility motivation tariff: return vs expected return, or cooling? Price per MWh?
+- Utility motivation tariff: answered for the first installation: settled on the year's
+  (volume weighted) return; only a year's return above the expected return costs extra.
+  Price and temperatures come from Dansk Fjernvarme; the fixed rate is the fallback.
 - Whether ECL Modbus parameter writes are stored in flash (write endurance).

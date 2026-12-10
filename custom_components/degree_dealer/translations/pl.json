@@ -74,12 +74,14 @@
           "heat_energy_entity_id": "Licznik ciepła (opcjonalnie)",
           "meter_lag_days": "Opóźnienie danych licznika",
           "expected_return_entity_id": "Oczekiwana temperatura powrotu (opcjonalnie)",
+          "return_tariff_entity_id": "Taryfa za temperaturę powrotu (opcjonalnie)",
           "target_return_temperature": "Cel temperatury powrotu"
         },
         "data_description": {
-          "heat_energy_entity_id": "Czujnik ze stanem licznika w Wh, kWh, MWh, MJ lub GJ (rosnąca suma).",
-          "meter_lag_days": "Liczba dni, o które dane licznika się spóźniają. 0 dla lokalnego licznika, często 1 dla danych od dostawcy.",
+          "heat_energy_entity_id": "Czujnik energii z Dansk Fjernvarme, np. Energy (latest day): ciepło każdego dnia jest wtedy odczytywane z jego dziennej statystyki, tak daleko wstecz, jak sięga. W przeciwnym razie czujnik ze stanem licznika w Wh, kWh, MWh, MJ lub GJ (rosnąca suma) albo czujnik z ciepłem jednego dnia i tym dniem w atrybucie date.",
+          "meter_lag_days": "Liczba dni, o które dane licznika się spóźniają. 0 dla lokalnego licznika, często 1 dla danych od dostawcy. Nieużywane dla dni z datą.",
           "expected_return_entity_id": "Temperatura powrotu oczekiwana przez dostawcę. Używana jako cel zamiast stałej wartości.",
+          "return_tariff_entity_id": "Czujnik Motivation tariff z Dansk Fjernvarme. Taryfa jest rozliczana od rocznej temperatury powrotu: nocne obniżenie kosztuje taryfę tylko wtedy, gdy podnosi roczny powrót powyżej temperatury karnej, a jej cena za K zastępuje stałą taryfę. Jeśli dostawca daje premię, nocne obniżenie traci premię, dopóki roczny powrót jest poniżej temperatury premiowej. Wymaga licznika z danymi dziennymi (np. z Dansk Fjernvarme) i jest brany pod uwagę tylko, gdy te dane mają najwyżej trzy dni. Bez użytecznej taryfy cały wzrost jest liczony według stałej taryfy albo ostatniej ceny taryfy, zależnie od tego, która jest wyższa.",
           "target_return_temperature": "Używany, gdy nie wybrano oczekiwanej temperatury powrotu."
         }
       },
@@ -95,17 +97,19 @@
           "max_setback": "Największe obniżenie",
           "night_start": "Początek nocy",
           "night_end": "Koniec nocy",
-          "manual_heat_loss_coefficient": "Współczynnik strat ciepła (W/K)"
+          "manual_heat_loss_coefficient": "Współczynnik strat ciepła (W/K)",
+          "setpoint_margin": "Margines wartości zadanej"
         },
         "data_description": {
           "heat_price": "Twoja zmienna cena za kWh ciepła wraz z podatkami.",
-          "return_penalty": "Dodatkowy koszt za każdy K temperatury powrotu na MWh (taryfa motywacyjna). 0, jeśli dostawca jej nie stosuje.",
+          "return_penalty": "Dodatkowy koszt za każdy K, o który powrót przekracza oczekiwany powrót, na MWh (taryfa motywacyjna). Używany, gdy brak użytecznej taryfy; dogrzewanie jest wtedy liczone z całym wzrostem. 0, jeśli dostawca jej nie stosuje.",
           "recovery_return_rise": "O ile K rośnie temperatura powrotu, gdy dom nagrzewa się po obniżeniu.",
           "min_saving": "Obniżenie jest zalecane tylko, gdy oszczędza co najmniej tyle na noc.",
           "min_room_temperature": "Obniżenie nigdy nie pozwala pomieszczeniom spaść poniżej tej wartości (pleśń i komfort).",
           "max_setback": "Największe obniżenie w K poniżej temperatury komfortowej.",
           "night_end": "O tej godzinie pomieszczenia muszą wrócić do temperatury komfortowej.",
-          "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość."
+          "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość.",
+          "setpoint_margin": "Pomieszczenie, które jest najwyżej tyle K poniżej wartości zadanej, osiągnęło ją; dalej poniżej uznaje się je za zimne."
         }
       },
       "dashboard": {
@@ -191,12 +195,14 @@
           "heat_energy_entity_id": "Licznik ciepła (opcjonalnie)",
           "meter_lag_days": "Opóźnienie danych licznika",
           "expected_return_entity_id": "Oczekiwana temperatura powrotu (opcjonalnie)",
+          "return_tariff_entity_id": "Taryfa za temperaturę powrotu (opcjonalnie)",
           "target_return_temperature": "Cel temperatury powrotu"
         },
         "data_description": {
-          "heat_energy_entity_id": "Czujnik ze stanem licznika w Wh, kWh, MWh, MJ lub GJ (rosnąca suma).",
-          "meter_lag_days": "Liczba dni, o które dane licznika się spóźniają. 0 dla lokalnego licznika, często 1 dla danych od dostawcy.",
+          "heat_energy_entity_id": "Czujnik energii z Dansk Fjernvarme, np. Energy (latest day): ciepło każdego dnia jest wtedy odczytywane z jego dziennej statystyki, tak daleko wstecz, jak sięga. W przeciwnym razie czujnik ze stanem licznika w Wh, kWh, MWh, MJ lub GJ (rosnąca suma) albo czujnik z ciepłem jednego dnia i tym dniem w atrybucie date.",
+          "meter_lag_days": "Liczba dni, o które dane licznika się spóźniają. 0 dla lokalnego licznika, często 1 dla danych od dostawcy. Nieużywane dla dni z datą.",
           "expected_return_entity_id": "Temperatura powrotu oczekiwana przez dostawcę. Używana jako cel zamiast stałej wartości.",
+          "return_tariff_entity_id": "Czujnik Motivation tariff z Dansk Fjernvarme. Taryfa jest rozliczana od rocznej temperatury powrotu: nocne obniżenie kosztuje taryfę tylko wtedy, gdy podnosi roczny powrót powyżej temperatury karnej, a jej cena za K zastępuje stałą taryfę. Jeśli dostawca daje premię, nocne obniżenie traci premię, dopóki roczny powrót jest poniżej temperatury premiowej. Wymaga licznika z danymi dziennymi (np. z Dansk Fjernvarme) i jest brany pod uwagę tylko, gdy te dane mają najwyżej trzy dni. Bez użytecznej taryfy cały wzrost jest liczony według stałej taryfy albo ostatniej ceny taryfy, zależnie od tego, która jest wyższa.",
           "target_return_temperature": "Używany, gdy nie wybrano oczekiwanej temperatury powrotu."
         }
       },
@@ -212,17 +218,19 @@
           "max_setback": "Największe obniżenie",
           "night_start": "Początek nocy",
           "night_end": "Koniec nocy",
-          "manual_heat_loss_coefficient": "Współczynnik strat ciepła (W/K)"
+          "manual_heat_loss_coefficient": "Współczynnik strat ciepła (W/K)",
+          "setpoint_margin": "Margines wartości zadanej"
         },
         "data_description": {
           "heat_price": "Twoja zmienna cena za kWh ciepła wraz z podatkami.",
-          "return_penalty": "Dodatkowy koszt za każdy K temperatury powrotu na MWh (taryfa motywacyjna). 0, jeśli dostawca jej nie stosuje.",
+          "return_penalty": "Dodatkowy koszt za każdy K, o który powrót przekracza oczekiwany powrót, na MWh (taryfa motywacyjna). Używany, gdy brak użytecznej taryfy; dogrzewanie jest wtedy liczone z całym wzrostem. 0, jeśli dostawca jej nie stosuje.",
           "recovery_return_rise": "O ile K rośnie temperatura powrotu, gdy dom nagrzewa się po obniżeniu.",
           "min_saving": "Obniżenie jest zalecane tylko, gdy oszczędza co najmniej tyle na noc.",
           "min_room_temperature": "Obniżenie nigdy nie pozwala pomieszczeniom spaść poniżej tej wartości (pleśń i komfort).",
           "max_setback": "Największe obniżenie w K poniżej temperatury komfortowej.",
           "night_end": "O tej godzinie pomieszczenia muszą wrócić do temperatury komfortowej.",
-          "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość."
+          "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość.",
+          "setpoint_margin": "Pomieszczenie, które jest najwyżej tyle K poniżej wartości zadanej, osiągnęło ją; dalej poniżej uznaje się je za zimne."
         }
       },
       "dashboard": {

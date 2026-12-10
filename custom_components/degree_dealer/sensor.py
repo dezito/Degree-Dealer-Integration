@@ -48,7 +48,22 @@ def _advice(data: DegreeDealerData) -> dict[str, Any]:
 
 
 def _return(data: DegreeDealerData) -> dict[str, Any]:
-    return {"target": data.return_target, "target_source": data.return_target_source}
+    return {
+        "target": data.return_target,
+        "target_source": data.return_target_source,
+        "basis": data.return_excess_basis,
+        "annual_return": data.tariff.annual_return if data.tariff else None,
+        "penalty_temperature": data.tariff.penalty_temperature if data.tariff else None,
+        "year_kwh": _round(data.year_kwh, 0),
+    }
+
+
+def _time_constant(data: DegreeDealerData) -> dict[str, Any]:
+    return {
+        "fast_drop": _round(data.fast_drop, 2),
+        "fast_time_constant": _round(data.fast_time_constant, 2),
+        "slow_time_constant": _round(data.slow_time_constant),
+    }
 
 
 def _heat_loss(data: DegreeDealerData) -> dict[str, Any]:
@@ -58,6 +73,7 @@ def _heat_loss(data: DegreeDealerData) -> dict[str, Any]:
         "learnt_value": _round(fit.ua) if fit else None,
         "base_load_kwh_per_day": _round(fit.base_kwh_per_day, 2) if fit else None,
         "days_used": fit.days if fit else 0,
+        "days_rejected": fit.rejected if fit else 0,
         "r2": _round(fit.r2, 3) if fit else None,
     }
 
@@ -143,7 +159,7 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
     ),
     DegreeDealerSensorDescription(
         key="return_excess",
-        value_fn=lambda data: _difference(data.return_temperature, data.return_target),
+        value_fn=lambda data: data.return_excess,
         attrs_fn=_return,
         **KELVIN,
     ),
@@ -161,6 +177,7 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=0,
         value_fn=lambda data: _round(data.time_constant),
+        attrs_fn=_time_constant,
     ),
     DegreeDealerSensorDescription(
         key="heat_up_rate",

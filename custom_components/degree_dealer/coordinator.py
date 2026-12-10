@@ -6,8 +6,8 @@ from the live states and from recorded history (history.py).
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import datetime, time
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, time, timedelta
 import logging
 from typing import Any
 
@@ -39,11 +39,13 @@ from .const import (
     CONF_RETURN_LIMIT_MIN,
     CONF_RETURN_PENALTY,
     CONF_ROOMS,
+    CONF_SETPOINT_MARGIN,
     CONF_SUPPLY,
     CONF_SUPPLY_MAX,
     CONF_SUPPLY_MIN,
     CONF_SUPPLY_REFERENCE,
     CONF_TARGET_RETURN,
+    CONF_RETURN_TARIFF,
     CONF_WEATHER,
     CONTROL_RETURN,
     CONTROL_SUPPLY,
@@ -64,9 +66,19 @@ from .const import (
     default_options,
 )
 from .learning import HouseLearner
+from .meters import (
+    TARIFF_MAX_DATA_AGE,
+    TO_KWH,
+    day_energy_kwh,
+    energy_statistic_id,
+    is_per_day_sensor,
+    plausible_temperature,
+    return_tariff,
+)
 from .model import (
     Advice,
     HeatLossFit,
+    ReturnTariff,
     RoomDemand,
     SetbackInputs,
     SetbackOption,
@@ -80,10 +92,13 @@ from .model import (
 
 _LOGGER = logging.getLogger(__name__)
 
-TO_KWH = {"Wh": 0.001, "kWh": 1.0, "MWh": 1000.0, "GJ": 277.778, "MJ": 0.277778}
 HVAC_ACTION_DEMAND = {"heating": 100.0, "preheating": 100.0, "idle": 0.0, "off": 0.0}
 
 StateGetter = Callable[[str], State | None]
+
+# how often the heat used per day is read again from the meter's long-term statistic
+STATISTIC_REFRESH = timedelta(hours=1)
+STATISTIC_DAYS = 40  # recent days read on each refresh (the utility corrects them); also from 1 January
 
 
 def _mean(values: list[float]) -> float | None:
@@ -140,6 +155,8 @@ class Snapshot:
     return_temperature: float | None
     meter_kwh: float | None
     rooms: list[tuple[dict[str, Any], RoomReading]]
+    # heat used per day (ISO date -> kWh) from a per-day meter sensor
+    meter_days: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -157,6 +174,9 @@ class RoomStatus:
     occupied: bool | None = None
     last_motion: datetime | None = None
     humidity: float | None = None
+    fast_drop: float | None = None
+    fast_time_constant: float | None = None
+    slow_time_constant: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -173,6 +193,9 @@ class RoomStatus:
             "humidity": _round(self.humidity),
             "time_constant": _round(self.time_constant),
             "heat_up_rate": _round(self.heat_up_rate, 2),
+            "fast_drop": _round(self.fast_drop, 2),
+            "fast_time_constant": _round(self.fast_time_constant, 2),
+            "slow_time_constant": _round(self.slow_time_constant),
         }
 
 
@@ -189,12 +212,22 @@ class DegreeDealerData:
     advice: Advice | None = None
     return_target: float | None = None
     return_target_source: str | None = None
+    # return above target: "annual" (the year's return minus the tariff's penalty temperature)
+    # or "measured" (the measured return now minus the target)
+    return_excess: float | None = None
+    return_excess_basis: str | None = None
+    # the utility's tariff and the heat used so far in the calendar year it is settled on
+    tariff: ReturnTariff | None = None
+    year_kwh: float | None = None
     heat_loss: HeatLossFit | None = None
     ua: float | None = None
     ua_source: str | None = None
     time_constant: float | None = None
     heat_up_rate: float | None = None
     heat_up_rate_learnt: bool = False
+    fast_drop: float | None = None
+    fast_time_constant: float | None = None
+    slow_time_constant: float | None = None
     comfort: float | None = None
     window: tuple[datetime, datetime] | None = None
     setback: SetbackOption | None = None
@@ -205,7 +238,11 @@ class DegreeDealerData:
 
     @property
     def key_demand(self) -> float | None:
-        return self.advice.key_demand if self.advice else None
+        """Valve demand of the most demanding room, also when there is no advice (control mode none)."""
+        if self.advice:
+            return self.advice.key_demand
+        demands = [room.demand for room in self.rooms if not room.exclude and room.demand is not None]
+        return round(max(demands), 1) if demands else None
 
 
 class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
@@ -218,6 +255,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self.learner = HouseLearner()
         # while history is replayed into a new learner, the live samples are not learnt
         self.history_running = False
+        # the meter's daily energy statistic was read (when it was, and whether it exists)
+        self._statistic_read_at: datetime | None = None
+        self.statistic_available = False
 
     @property
     def options(self) -> dict[str, Any]:
@@ -233,8 +273,61 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
     async def async_remove_store(self) -> None:
         await self._store.async_remove()
 
+    @property
+    def energy_statistic(self) -> str | None:
+        """The daily energy statistic of the meter (Dansk Fjernvarme), if the meter has one."""
+        return energy_statistic_id(self.hass, self.options.get(CONF_HEAT_ENERGY))
+
+    def meter_is_per_day(self) -> bool:
+        """Whether the meter gives the heat of each day instead of a meter reading.
+
+        Decided from the live sensor or remembered from earlier, never from a recorded state alone:
+        its state must never be diffed like a meter reading. Another meter drops the days of the
+        old one; its statistic or the history learns them again.
+        """
+        meter = self.options.get(CONF_HEAT_ENERGY)
+        learner = self.learner
+        if learner.meter_per_day and learner.meter_per_day != meter:
+            learner.meter_per_day, learner.meter_days = None, {}
+        if not meter:
+            return False
+        if learner.meter_per_day != meter and (
+            self.energy_statistic is not None or is_per_day_sensor(self.hass.states.get(meter))
+        ):
+            learner.meter_per_day = meter
+        return learner.meter_per_day == meter
+
+    async def _async_read_statistic(self, now: datetime) -> None:
+        """Read the recent days of the meter's daily energy statistic (once an hour)."""
+        if self.history_running or (
+            self._statistic_read_at is not None and now - self._statistic_read_at < STATISTIC_REFRESH
+        ):
+            return
+        self._statistic_read_at = now
+        statistic = self.energy_statistic if self.meter_is_per_day() else None
+        if statistic is None or "recorder" not in self.hass.config.components:
+            self.statistic_available = False
+            return
+        from .history import async_energy_days  # recorder is only imported when used
+
+        # recent days (the utility corrects them) and the whole year (the tariff's year)
+        start = min(
+            dt_util.start_of_local_day(now - timedelta(days=STATISTIC_DAYS)),
+            dt_util.start_of_local_day(now.replace(month=1, day=1)),
+        )
+        try:
+            days = await async_energy_days(self.hass, statistic, start)
+        except Exception:  # noqa: BLE001 - the advice must not fail because the recorder does
+            _LOGGER.warning("Could not read the heat used per day from %s", statistic, exc_info=True)
+            self.statistic_available = False
+            return
+        self.statistic_available = days is not None
+        self.learner.add_meter_days(days or {})
+
     async def _async_update_data(self) -> DegreeDealerData:
-        data = self.calculate(dt_util.now())
+        now = dt_util.now()
+        await self._async_read_statistic(now)
+        data = self.calculate(now)
         self._store.async_delay_save(self.learner.to_dict, SAVE_DELAY)
         return data
 
@@ -308,12 +401,19 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         outdoor = _number(get, options.get(CONF_OUTDOOR))
         if outdoor is None:
             outdoor = _number(get, options.get(CONF_WEATHER), "temperature")
+        meter = options.get(CONF_HEAT_ENERGY)
+        meter_state = get(meter) if meter else None
+        per_day = self.meter_is_per_day() or is_per_day_sensor(meter_state)
+        # the statistic is the better source: the sensor's date can belong to another day than its kWh
+        meter_days = day_energy_kwh(meter_state) if per_day and not self.statistic_available else {}
         return Snapshot(
             outdoor=outdoor,
             supply=_number(get, options.get(CONF_SUPPLY)),
             return_temperature=_number(get, options.get(CONF_RETURN)),
-            meter_kwh=_energy_kwh(get, options.get(CONF_HEAT_ENERGY)),
+            # a sensor with dated amounts per day is not a meter reading: its state must not be diffed
+            meter_kwh=None if per_day else _energy_kwh(get, meter),
             rooms=[(room, self._room(get, room, now)) for room in options[CONF_ROOMS]],
+            meter_days=meter_days,
         )
 
     # -- learning ---------------------------------------------------------------------
@@ -321,10 +421,21 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
     def learn(self, learner: HouseLearner, now: datetime, snapshot: Snapshot) -> None:
         options = self.options
         night = in_window(now, _parse_time(options[CONF_NIGHT_START]), _parse_time(options[CONF_NIGHT_END]))
+        margin = float(options[CONF_SETPOINT_MARGIN])
+        if snapshot.meter_days:
+            learner.add_meter_days(snapshot.meter_days)
+            learner.meter_per_day = options.get(CONF_HEAT_ENERGY)
         setpoints: list[float] = []
         for room, reading in snapshot.rooms:
             learner.room(room[ROOM_AREA]).update(
-                now, reading.temperature, reading.setpoint, reading.demand, snapshot.outdoor, night, paused=reading.window_open
+                now,
+                reading.temperature,
+                reading.setpoint,
+                reading.demand,
+                snapshot.outdoor,
+                night,
+                paused=reading.window_open,
+                margin=margin,
             )
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
@@ -338,6 +449,39 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         )
 
     # -- calculation ------------------------------------------------------------------
+
+    def _return_excess(self, data: DegreeDealerData, now: datetime) -> None:
+        """Return above target and the tariff the setback economics are charged with.
+
+        The tariff is settled on the year's return, so the measured return of this moment is
+        only used for the sensor when the tariff is missing.
+        """
+        options = self.options
+        learner = self.learner
+        meter_days = learner.meter_days
+        today = now.date().isoformat()
+        if entity_id := options.get(CONF_RETURN_TARIFF):
+            data.tariff = return_tariff(self.hass.states.get(entity_id))
+            # its rates are remembered also when the data behind it is old: the fallback charges
+            # the whole rise at the higher of them and the configured rate
+            if data.tariff is not None:
+                learner.last_tariff = asdict(data.tariff)
+            # Dansk Fjernvarme rewrites the sensor from its cache also when its sync fails: the
+            # newest day of heat (not a future one) tells whether the year's return is still current
+            newest = max((day for day in meter_days if day <= today), default=None)
+            if newest is None or newest < (now.date() - TARIFF_MAX_DATA_AGE).isoformat():
+                data.tariff = None
+        else:
+            learner.last_tariff = None
+        year = str(now.year)
+        year_kwh = sum(value for day, value in meter_days.items() if day.startswith(year) and day <= today)
+        data.year_kwh = year_kwh if year_kwh > 0 else None
+        if data.tariff is not None:
+            data.return_excess = round(data.tariff.annual_return - data.tariff.penalty_temperature, 1)
+            data.return_excess_basis = "annual"
+        elif data.return_temperature is not None and data.return_target is not None:
+            data.return_excess = round(data.return_temperature - data.return_target, 1)
+            data.return_excess_basis = "measured"
 
     def calculate(self, now: datetime) -> DegreeDealerData:
         options = self.options
@@ -379,16 +523,21 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     occupied=occupied if room.get(ROOM_MOTION) else None,
                     last_motion=reading.last_motion,
                     humidity=reading.humidity,
+                    fast_drop=room_learner.fast_drop,
+                    fast_time_constant=room_learner.fast_time_constant,
+                    slow_time_constant=room_learner.slow_time_constant,
                 )
             )
         data.indoor = _round(_mean(temperatures), 2)
 
         # return temperature target
-        expected = _number(self.hass.states.get, options.get(CONF_EXPECTED_RETURN))
+        # 0.0 is how utilities show a missing value: it must not become the target
+        expected = plausible_temperature(_number(self.hass.states.get, options.get(CONF_EXPECTED_RETURN)))
         if expected is not None:
             data.return_target, data.return_target_source = expected, "expected_return"
         else:
             data.return_target, data.return_target_source = float(options[CONF_TARGET_RETURN]), "configured"
+        self._return_excess(data, now)
 
         # advice for what the controller can control, from the valves
         data.control_mode = options[CONF_CONTROL_MODE]
@@ -422,6 +571,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         learnt_rate = learner.heat_up_rate()
         data.heat_up_rate_learnt = learnt_rate is not None
         data.heat_up_rate = learnt_rate if learnt_rate is not None else DEFAULT_HEAT_UP_RATE
+        data.fast_drop = learner.fast_drop()
+        data.fast_time_constant = learner.fast_time_constant()
+        data.slow_time_constant = learner.slow_time_constant()
         data.comfort = learner.comfort if learner.comfort is not None else _mean(setpoints)
 
         # night setback economics
@@ -436,6 +588,19 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             )
             if value is None
         ]
+        # without a usable tariff the whole rise is charged, at the higher of the configured rate and
+        # the last tariff (its rates and volume factor): the last tariff goes in without the year's
+        # heat. A chosen but unusable tariff with neither is missing data
+        return_penalty = float(options[CONF_RETURN_PENALTY])
+        tariff, year_kwh = data.tariff, data.year_kwh
+        if tariff is None and learner.last_tariff:
+            try:
+                tariff, year_kwh = ReturnTariff(**learner.last_tariff), None
+            except TypeError:
+                # stored by another version: no tariff rather than a failing update
+                learner.last_tariff = None
+        if options.get(CONF_RETURN_TARIFF) and tariff is None and return_penalty <= 0:
+            data.setback_missing.append("return_tariff")
         if not data.setback_missing:
             assert data.ua is not None and data.time_constant is not None
             assert data.comfort is not None and data.outdoor is not None
@@ -449,9 +614,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     time_constant=data.time_constant,
                     heat_up_rate=data.heat_up_rate,
                     heat_price=float(options[CONF_HEAT_PRICE]),
-                    return_penalty=float(options[CONF_RETURN_PENALTY]),
+                    return_penalty=return_penalty,
                     recovery_return_rise=float(options[CONF_RECOVERY_RETURN_RISE]),
                     min_room_temperature=float(options[CONF_MIN_ROOM_TEMP]),
+                    tariff=tariff,
+                    year_kwh=year_kwh,
                 ),
                 float(options[CONF_MAX_SETBACK]),
                 float(options[CONF_MIN_SAVING]),

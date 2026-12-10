@@ -6,11 +6,22 @@ import math
 
 import pytest
 
+from homeassistant.components.recorder.models import StatisticMeanType
+from homeassistant.components.recorder.statistics import async_add_external_statistics
 from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
-from custom_components.degree_dealer.history import FULL_DAY, HistoryReader, daily_records_from_statistics
+from custom_components.degree_dealer.history import (
+    FULL_DAY,
+    HistoryReader,
+    daily_records_from_statistics,
+    drop_statistics_readings,
+    energy_days_from_statistics,
+)
+from custom_components.degree_dealer.learning import HouseLearner
 
 from .conftest import set_climate, set_plant
 
@@ -55,6 +66,17 @@ def test_daily_records_from_statistics() -> None:
     assert records[2]["samples"] == 0 and records[2]["meter_kwh"] == 1120.0
 
 
+def test_statistics_readings_of_a_per_day_meter_are_dropped() -> None:
+    learner = HouseLearner(
+        days=[
+            {"date": "2025-12-01", "meter_kwh": 55.0, "source": "statistics"},
+            {"date": "2026-12-01", "meter_kwh": None, "samples": 288},
+        ]
+    )
+    drop_statistics_readings(learner)
+    assert [day["meter_kwh"] for day in learner.days] == [None, None]
+
+
 async def test_learns_a_night_from_the_recorded_states(hass: HomeAssistant, entry, freezer) -> None:
     tau = 40.0
     night = dt_util.start_of_local_day() - timedelta(days=2) + timedelta(hours=22)
@@ -85,3 +107,91 @@ async def test_learns_a_night_from_the_recorded_states(hass: HomeAssistant, entr
     assert living.time_constant == pytest.approx(tau, rel=0.15)
     state = hass.states.get("sensor.degree_dealer_cooling_time_constant")
     assert state is not None and float(state.state) == pytest.approx(tau, rel=0.15)
+
+
+async def test_a_per_day_meter_is_not_read_from_the_statistics(hass: HomeAssistant, entry, freezer) -> None:
+    """The statistics of a per-day sensor are amounts, not readings: only its dated days are used."""
+    now = dt_util.start_of_local_day() + timedelta(hours=12)
+    freezer.move_to(now - timedelta(days=1))
+    day = (now - timedelta(days=1)).date().isoformat()
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "heat_energy_entity_id": "sensor.energy_used"})
+    attributes = {"unit_of_measurement": "kWh", "state_class": "measurement", "date": day}
+    hass.states.async_set("sensor.energy_used", "60", attributes)
+    set_plant(hass)
+    await async_wait_recording_done(hass)
+    freezer.move_to(now)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    learner = entry.runtime_data.learner
+    assert learner.history["status"] == "done"
+    assert learner.meter_per_day == "sensor.energy_used"
+    assert learner.meter_days == {day: 60.0}
+    # no day was given the sensor's state as a meter reading
+    assert all(record.get("meter_kwh") is None for record in learner.days)
+
+
+def test_energy_days_are_local_days_also_when_the_clock_changes() -> None:
+    copenhagen = dt_util.get_time_zone("Europe/Copenhagen")
+
+    def midnight(day: str) -> float:
+        return datetime.fromisoformat(day).replace(tzinfo=copenhagen).timestamp()
+
+    default = dt_util.get_default_time_zone()
+    dt_util.set_default_time_zone(copenhagen)
+    try:
+        _check_clock_change(midnight)
+    finally:
+        dt_util.set_default_time_zone(default)
+
+
+def _check_clock_change(midnight) -> None:  # type: ignore[no-untyped-def]
+    rows = [
+        {"start": midnight("2026-03-28"), "change": 70.0},
+        {"start": midnight("2026-03-29"), "change": 66.0},  # 23 hours
+        {"start": midnight("2026-10-25"), "change": 40.0},  # 25 hours
+        {"start": midnight("2026-10-26"), "change": 0.0},  # no data yet
+        {"start": midnight("2026-10-27"), "change": None},
+    ]
+    assert energy_days_from_statistics(rows) == {"2026-03-28": 70.0, "2026-03-29": 66.0, "2026-10-25": 40.0}
+
+
+async def test_dansk_fjernvarme_days_come_from_its_statistic(hass: HomeAssistant, entry, freezer) -> None:
+    """Every day the statistic has, as far back as it goes, also before the recorded states."""
+    now = dt_util.start_of_local_day() + timedelta(hours=12)
+    freezer.move_to(now)
+    utility = MockConfigEntry(domain="kmd_easy_energy", entry_id="01ABCDEF")
+    utility.add_to_hass(hass)
+    energy = er.async_get(hass).async_get_or_create("sensor", "kmd_easy_energy", "latest_day_energy", config_entry=utility)
+    statistic_id = "kmd_easy_energy:energy_01abcdef"
+    metadata = {
+        "has_mean": False,
+        "has_sum": True,
+        "mean_type": StatisticMeanType.NONE,
+        "name": "Utility energy (hourly)",
+        "source": "kmd_easy_energy",
+        "statistic_id": statistic_id,
+        "unit_of_measurement": "kWh",
+        "unit_class": "energy",
+    }
+    days = [dt_util.start_of_local_day(now - timedelta(days=offset)) for offset in (400, 2, 1)]
+    values = [80.0, 54.0, 60.0]
+    total = 0.0
+    rows = []
+    for start, value in zip(days, values, strict=True):
+        total += value
+        rows.append({"start": start, "state": value, "sum": total})
+    async_add_external_statistics(hass, metadata, rows)
+    await async_wait_recording_done(hass)
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "heat_energy_entity_id": energy.entity_id})
+    hass.states.async_set(energy.entity_id, "60", {"unit_of_measurement": "kWh", "date": days[2].date().isoformat()})
+    set_plant(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    coordinator = entry.runtime_data
+    assert coordinator.statistic_available is True
+    learner = coordinator.learner
+    assert learner.history["status"] == "done"
+    assert learner.meter_days == {day.date().isoformat(): value for day, value in zip(days, values, strict=True)}
+    assert learner.meter_per_day == energy.entity_id

@@ -33,11 +33,13 @@ from .const import (
     CONF_RETURN_LIMIT_MIN,
     CONF_RETURN_PENALTY,
     CONF_ROOMS,
+    CONF_SETPOINT_MARGIN,
     CONF_SUPPLY,
     CONF_SUPPLY_MAX,
     CONF_SUPPLY_MIN,
     CONF_SUPPLY_REFERENCE,
     CONF_TARGET_RETURN,
+    CONF_RETURN_TARIFF,
     CONF_WEATHER,
     CONTROL_MODES,
     DEFAULT_NAME,
@@ -214,6 +216,7 @@ class _HeatingSteps:
                 vol.Optional(CONF_EXPECTED_RETURN, description=_suggested(options, CONF_EXPECTED_RETURN)): _entity(
                     ["sensor", "number", "input_number"]
                 ),
+                vol.Optional(CONF_RETURN_TARIFF, description=_suggested(options, CONF_RETURN_TARIFF)): _entity("sensor"),
                 vol.Required(CONF_TARGET_RETURN, default=options[CONF_TARGET_RETURN]): _number(10, 80, 0.5, "°C"),
             }
         )
@@ -237,6 +240,7 @@ class _HeatingSteps:
                 vol.Required(CONF_NIGHT_START, default=options[CONF_NIGHT_START]): selector.TimeSelector(),
                 vol.Required(CONF_NIGHT_END, default=options[CONF_NIGHT_END]): selector.TimeSelector(),
                 vol.Required(CONF_MANUAL_UA, default=options[CONF_MANUAL_UA]): _number(0, 5000, 1, "W/K"),
+                vol.Required(CONF_SETPOINT_MARGIN, default=options[CONF_SETPOINT_MARGIN]): _number(0.1, 1.0, 0.1, "K"),
             }
         )
         return self.async_show_form(step_id="economy", data_schema=schema)  # type: ignore[attr-defined]

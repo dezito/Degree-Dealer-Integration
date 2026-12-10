@@ -74,12 +74,14 @@
           "heat_energy_entity_id": "Wärmezähler (optional)",
           "meter_lag_days": "Verzögerung der Zählerdaten",
           "expected_return_entity_id": "Erwartete Rücklauftemperatur (optional)",
+          "return_tariff_entity_id": "Rücklauftemperatur-Tarif (optional)",
           "target_return_temperature": "Rücklaufziel"
         },
         "data_description": {
-          "heat_energy_entity_id": "Sensor mit dem Zählerstand in Wh, kWh, MWh, MJ oder GJ (ein steigender Gesamtwert).",
-          "meter_lag_days": "Tage, die die Zählerdaten zu spät kommen. 0 für einen lokalen Zähler, oft 1 für Daten vom Versorger.",
+          "heat_energy_entity_id": "Ein Energiesensor von Dansk Fjernvarme, z. B. Energy (latest day): Die Wärme jedes Tages wird dann aus seiner Tagesstatistik gelesen, so weit sie zurückreicht. Sonst ein Sensor mit dem Zählerstand in Wh, kWh, MWh, MJ oder GJ (ein steigender Gesamtwert) oder ein Sensor mit der Wärme eines Tages und diesem Tag in einem date-Attribut.",
+          "meter_lag_days": "Tage, die die Zählerdaten zu spät kommen. 0 für einen lokalen Zähler, oft 1 für Daten vom Versorger. Für Tage mit Datum nicht verwendet.",
           "expected_return_entity_id": "Die Rücklauftemperatur, die dein Versorger erwartet. Wird statt des festen Werts als Ziel verwendet.",
+          "return_tariff_entity_id": "Der Sensor Motivation tariff von Dansk Fjernvarme. Der Tarif wird auf die Rücklauftemperatur des Jahres abgerechnet: Eine Nachtabsenkung kostet nur Tarif, wenn sie den Jahresrücklauf über die Straftemperatur hebt, und sein Preis pro K ersetzt den festen Tarif. Gibt der Versorger einen Bonus, verliert eine Nachtabsenkung den Bonus, solange der Jahresrücklauf unter der Bonustemperatur liegt. Er braucht einen Zähler mit Tagesdaten (z. B. von Dansk Fjernvarme) und gilt nur, solange diese Daten höchstens drei Tage alt sind. Ohne einen brauchbaren Tarif wird der ganze Anstieg mit dem festen Tarif oder dem letzten Preis des Tarifs berechnet, je nachdem, was höher ist.",
           "target_return_temperature": "Wird verwendet, wenn keine erwartete Rücklauftemperatur gewählt ist."
         }
       },
@@ -95,17 +97,19 @@
           "max_setback": "Größte Absenkung",
           "night_start": "Nacht beginnt",
           "night_end": "Nacht endet",
-          "manual_heat_loss_coefficient": "Wärmeverlustkoeffizient (W/K)"
+          "manual_heat_loss_coefficient": "Wärmeverlustkoeffizient (W/K)",
+          "setpoint_margin": "Sollwertmarge"
         },
         "data_description": {
           "heat_price": "Dein variabler Preis pro kWh Wärme inkl. Abgaben.",
-          "return_penalty": "Zusatzkosten pro K Rücklauftemperatur pro MWh (Motivationstarif). 0, wenn dein Versorger keinen hat.",
+          "return_penalty": "Zusatzkosten pro K, die der Rücklauf über dem erwarteten Rücklauf liegt, pro MWh (Motivationstarif). Wird verwendet, wenn kein brauchbarer Tarif vorliegt; ein Aufheizen wird dann mit seinem ganzen Anstieg berechnet. 0, wenn dein Versorger keinen hat.",
           "recovery_return_rise": "Um wie viele K die Rücklauftemperatur steigt, während das Haus nach einer Absenkung wieder aufheizt.",
           "min_saving": "Eine Absenkung wird nur empfohlen, wenn sie pro Nacht mindestens so viel spart.",
           "min_room_temperature": "Die Absenkung lässt die Räume nie darunter fallen (Schimmel und Komfort).",
           "max_setback": "Größte Absenkung in K unter der Komforttemperatur.",
           "night_end": "Zu dieser Zeit müssen die Räume wieder Komforttemperatur haben.",
-          "manual_heat_loss_coefficient": "0, um ihn aus den Zählerdaten zu lernen. Setze ihn, wenn du keine Zählerdaten hast oder den Wert kennst."
+          "manual_heat_loss_coefficient": "0, um ihn aus den Zählerdaten zu lernen. Setze ihn, wenn du keine Zählerdaten hast oder den Wert kennst.",
+          "setpoint_margin": "Ein Raum, der höchstens so viele K unter seinem Sollwert liegt, hat ihn erreicht; weiter darunter gilt er als kalt."
         }
       },
       "dashboard": {
@@ -191,12 +195,14 @@
           "heat_energy_entity_id": "Wärmezähler (optional)",
           "meter_lag_days": "Verzögerung der Zählerdaten",
           "expected_return_entity_id": "Erwartete Rücklauftemperatur (optional)",
+          "return_tariff_entity_id": "Rücklauftemperatur-Tarif (optional)",
           "target_return_temperature": "Rücklaufziel"
         },
         "data_description": {
-          "heat_energy_entity_id": "Sensor mit dem Zählerstand in Wh, kWh, MWh, MJ oder GJ (ein steigender Gesamtwert).",
-          "meter_lag_days": "Tage, die die Zählerdaten zu spät kommen. 0 für einen lokalen Zähler, oft 1 für Daten vom Versorger.",
+          "heat_energy_entity_id": "Ein Energiesensor von Dansk Fjernvarme, z. B. Energy (latest day): Die Wärme jedes Tages wird dann aus seiner Tagesstatistik gelesen, so weit sie zurückreicht. Sonst ein Sensor mit dem Zählerstand in Wh, kWh, MWh, MJ oder GJ (ein steigender Gesamtwert) oder ein Sensor mit der Wärme eines Tages und diesem Tag in einem date-Attribut.",
+          "meter_lag_days": "Tage, die die Zählerdaten zu spät kommen. 0 für einen lokalen Zähler, oft 1 für Daten vom Versorger. Für Tage mit Datum nicht verwendet.",
           "expected_return_entity_id": "Die Rücklauftemperatur, die dein Versorger erwartet. Wird statt des festen Werts als Ziel verwendet.",
+          "return_tariff_entity_id": "Der Sensor Motivation tariff von Dansk Fjernvarme. Der Tarif wird auf die Rücklauftemperatur des Jahres abgerechnet: Eine Nachtabsenkung kostet nur Tarif, wenn sie den Jahresrücklauf über die Straftemperatur hebt, und sein Preis pro K ersetzt den festen Tarif. Gibt der Versorger einen Bonus, verliert eine Nachtabsenkung den Bonus, solange der Jahresrücklauf unter der Bonustemperatur liegt. Er braucht einen Zähler mit Tagesdaten (z. B. von Dansk Fjernvarme) und gilt nur, solange diese Daten höchstens drei Tage alt sind. Ohne einen brauchbaren Tarif wird der ganze Anstieg mit dem festen Tarif oder dem letzten Preis des Tarifs berechnet, je nachdem, was höher ist.",
           "target_return_temperature": "Wird verwendet, wenn keine erwartete Rücklauftemperatur gewählt ist."
         }
       },
@@ -212,17 +218,19 @@
           "max_setback": "Größte Absenkung",
           "night_start": "Nacht beginnt",
           "night_end": "Nacht endet",
-          "manual_heat_loss_coefficient": "Wärmeverlustkoeffizient (W/K)"
+          "manual_heat_loss_coefficient": "Wärmeverlustkoeffizient (W/K)",
+          "setpoint_margin": "Sollwertmarge"
         },
         "data_description": {
           "heat_price": "Dein variabler Preis pro kWh Wärme inkl. Abgaben.",
-          "return_penalty": "Zusatzkosten pro K Rücklauftemperatur pro MWh (Motivationstarif). 0, wenn dein Versorger keinen hat.",
+          "return_penalty": "Zusatzkosten pro K, die der Rücklauf über dem erwarteten Rücklauf liegt, pro MWh (Motivationstarif). Wird verwendet, wenn kein brauchbarer Tarif vorliegt; ein Aufheizen wird dann mit seinem ganzen Anstieg berechnet. 0, wenn dein Versorger keinen hat.",
           "recovery_return_rise": "Um wie viele K die Rücklauftemperatur steigt, während das Haus nach einer Absenkung wieder aufheizt.",
           "min_saving": "Eine Absenkung wird nur empfohlen, wenn sie pro Nacht mindestens so viel spart.",
           "min_room_temperature": "Die Absenkung lässt die Räume nie darunter fallen (Schimmel und Komfort).",
           "max_setback": "Größte Absenkung in K unter der Komforttemperatur.",
           "night_end": "Zu dieser Zeit müssen die Räume wieder Komforttemperatur haben.",
-          "manual_heat_loss_coefficient": "0, um ihn aus den Zählerdaten zu lernen. Setze ihn, wenn du keine Zählerdaten hast oder den Wert kennst."
+          "manual_heat_loss_coefficient": "0, um ihn aus den Zählerdaten zu lernen. Setze ihn, wenn du keine Zählerdaten hast oder den Wert kennst.",
+          "setpoint_margin": "Ein Raum, der höchstens so viele K unter seinem Sollwert liegt, hat ihn erreicht; weiter darunter gilt er als kalt."
         }
       },
       "dashboard": {

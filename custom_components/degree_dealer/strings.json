@@ -74,12 +74,14 @@
           "heat_energy_entity_id": "Heat meter (optional)",
           "meter_lag_days": "Meter data delay",
           "expected_return_entity_id": "Expected return temperature (optional)",
+          "return_tariff_entity_id": "Return temperature tariff (optional)",
           "target_return_temperature": "Return temperature target"
         },
         "data_description": {
-          "heat_energy_entity_id": "Sensor with the meter reading in Wh, kWh, MWh, MJ or GJ (a total that increases).",
-          "meter_lag_days": "Days the meter readings arrive late. 0 for a local meter, often 1 for data from the utility.",
+          "heat_energy_entity_id": "A Dansk Fjernvarme energy sensor, e.g. Energy (latest day): the heat of each day is then read from its daily statistic, as far back as it goes. Otherwise a sensor with the meter reading in Wh, kWh, MWh, MJ or GJ (a total that increases), or a sensor with the heat of one day and that day in a date attribute.",
+          "meter_lag_days": "Days the meter readings arrive late. 0 for a local meter, often 1 for data from the utility. Not used for days with a date.",
           "expected_return_entity_id": "The return temperature your utility expects. Used as the target instead of the fixed value.",
+          "return_tariff_entity_id": "The Motivation tariff sensor from Dansk Fjernvarme. The tariff is settled on the year's return temperature: a night setback only costs tariff when it lifts the year's return above the penalty temperature, and its price per K replaces the fixed tariff. If the utility gives a bonus, a night setback loses bonus while the year's return is below the bonus temperature. It needs a meter with daily data (e.g. Dansk Fjernvarme's) and is only trusted while that data is at most three days old. Without a usable tariff the whole rise is charged at the fixed tariff or the tariff's last price, whichever is higher.",
           "target_return_temperature": "Used when no expected return temperature is chosen."
         }
       },
@@ -95,17 +97,19 @@
           "max_setback": "Largest setback",
           "night_start": "Night starts",
           "night_end": "Night ends",
-          "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)"
+          "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)",
+          "setpoint_margin": "Setpoint margin"
         },
         "data_description": {
           "heat_price": "Your variable price per kWh of heat including taxes.",
-          "return_penalty": "Extra cost per K return temperature per MWh (motivation tariff). 0 if your utility has none.",
+          "return_penalty": "Extra cost per K the return is above the expected return, per MWh (motivation tariff). Used when no usable tariff is available; a recovery is then charged its whole rise. 0 if your utility has none.",
           "recovery_return_rise": "How many K the return temperature rises while the house heats back up after a setback.",
           "min_saving": "A setback is only advised when it saves at least this per night.",
           "min_room_temperature": "The setback never lets the rooms go below this (mould and comfort).",
           "max_setback": "Largest setback in K below the comfort temperature.",
           "night_end": "The rooms must be back at comfort temperature at this time.",
-          "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value."
+          "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
+          "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold."
         }
       },
       "dashboard": {
@@ -191,12 +195,14 @@
           "heat_energy_entity_id": "Heat meter (optional)",
           "meter_lag_days": "Meter data delay",
           "expected_return_entity_id": "Expected return temperature (optional)",
+          "return_tariff_entity_id": "Return temperature tariff (optional)",
           "target_return_temperature": "Return temperature target"
         },
         "data_description": {
-          "heat_energy_entity_id": "Sensor with the meter reading in Wh, kWh, MWh, MJ or GJ (a total that increases).",
-          "meter_lag_days": "Days the meter readings arrive late. 0 for a local meter, often 1 for data from the utility.",
+          "heat_energy_entity_id": "A Dansk Fjernvarme energy sensor, e.g. Energy (latest day): the heat of each day is then read from its daily statistic, as far back as it goes. Otherwise a sensor with the meter reading in Wh, kWh, MWh, MJ or GJ (a total that increases), or a sensor with the heat of one day and that day in a date attribute.",
+          "meter_lag_days": "Days the meter readings arrive late. 0 for a local meter, often 1 for data from the utility. Not used for days with a date.",
           "expected_return_entity_id": "The return temperature your utility expects. Used as the target instead of the fixed value.",
+          "return_tariff_entity_id": "The Motivation tariff sensor from Dansk Fjernvarme. The tariff is settled on the year's return temperature: a night setback only costs tariff when it lifts the year's return above the penalty temperature, and its price per K replaces the fixed tariff. If the utility gives a bonus, a night setback loses bonus while the year's return is below the bonus temperature. It needs a meter with daily data (e.g. Dansk Fjernvarme's) and is only trusted while that data is at most three days old. Without a usable tariff the whole rise is charged at the fixed tariff or the tariff's last price, whichever is higher.",
           "target_return_temperature": "Used when no expected return temperature is chosen."
         }
       },
@@ -212,17 +218,19 @@
           "max_setback": "Largest setback",
           "night_start": "Night starts",
           "night_end": "Night ends",
-          "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)"
+          "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)",
+          "setpoint_margin": "Setpoint margin"
         },
         "data_description": {
           "heat_price": "Your variable price per kWh of heat including taxes.",
-          "return_penalty": "Extra cost per K return temperature per MWh (motivation tariff). 0 if your utility has none.",
+          "return_penalty": "Extra cost per K the return is above the expected return, per MWh (motivation tariff). Used when no usable tariff is available; a recovery is then charged its whole rise. 0 if your utility has none.",
           "recovery_return_rise": "How many K the return temperature rises while the house heats back up after a setback.",
           "min_saving": "A setback is only advised when it saves at least this per night.",
           "min_room_temperature": "The setback never lets the rooms go below this (mould and comfort).",
           "max_setback": "Largest setback in K below the comfort temperature.",
           "night_end": "The rooms must be back at comfort temperature at this time.",
-          "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value."
+          "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
+          "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold."
         }
       },
       "dashboard": {

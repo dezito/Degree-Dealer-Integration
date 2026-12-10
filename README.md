@@ -36,11 +36,19 @@ Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for
    temperature sensors, valve demand sensors, windows/doors, motion/presence and humidity
    sensors in it. Check and adjust them, and optionally keep a room out of the advice
    (e.g. a bathroom with floor heating).
-3. **Meter data** (optional): a heat meter reading (Wh/kWh/MWh/MJ/GJ), how many days the data
-   arrives late, and the utility's expected return temperature or a fixed target.
+3. **Meter data** (optional): a [Dansk Fjernvarme](https://github.com/DKAnord/fjernvarme-dk-ha)
+   energy sensor (e.g. *Energy (latest day)*; the heat of each day is then read from its daily
+   statistic), a heat meter reading (Wh/kWh/MWh/MJ/GJ) or a sensor with one day's heat and its
+   `date` attribute; how many days a meter reading arrives late; the utility's expected return
+   temperature or a fixed target; and Dansk Fjernvarme's *Motivation tariff* sensor (the return
+   tariff is settled on the year's return temperature; its price replaces the fixed tariff). The
+   tariff is only trusted while the meter's newest day is at most three days old. Without it a
+   recovery is charged its whole rise at the fixed tariff or the tariff's last price, whichever
+   is higher; with neither, no setback is advised.
 4. **Economy and setback**: heat price, return temperature tariff, night window, lowest room
-   temperature, largest setback and the minimum saving. The heat loss coefficient can be set
-   by hand when there is no meter data.
+   temperature, largest setback, the minimum saving and the setpoint margin (how far below its
+   setpoint a room still counts as having reached it). The heat loss coefficient can be set by
+   hand when there is no meter data.
 5. **Dashboard**: whether to add the Degree Dealer dashboard to the sidebar.
 
 Everything can be changed later under *Configure*.
@@ -86,9 +94,9 @@ in the raw configuration editor.
 | Recommended supply temperature | Supply control: advised supply; attributes `action` (raise/lower/hold), `reason`, `current`, `key_room` |
 | Recommended return limit | Return limit control: advised return limit; same attributes |
 | Cooling (supply - return) | Supply minus return temperature |
-| Return above target | Return temperature minus the expected/target return |
-| Heat loss coefficient | UA in W/K, learnt from daily meter data against indoor-outdoor temperature |
-| Cooling time constant | How slowly the house cools down (learnt at night while the valves are closed) |
+| Return above target | The year's return minus the tariff's penalty temperature (attribute `basis`: `annual`, with `annual_return`, `penalty_temperature` and `year_kwh`), or the measured return minus the expected/target return (`measured`) |
+| Heat loss coefficient | UA in W/K, learnt from daily meter data against indoor-outdoor temperature; outlier days are left out (`days_rejected`) |
+| Cooling time constant | How slowly the house cools down (learnt at night while the valves are closed); attributes `fast_drop`, `fast_time_constant` and `slow_time_constant` for the two stages of cooling |
 | Heat-up rate | How fast the rooms heat up (K/h) |
 | Night setback | Most profitable setback in K for the next night (0 = not worth it); attributes with saving, tariff cost, net and recovery start |
 | Days learnt | Number of days with recorded data; attributes about learning from the history |

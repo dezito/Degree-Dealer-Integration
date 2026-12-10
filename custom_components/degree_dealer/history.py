@@ -17,7 +17,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.recorder import get_instance, history
-from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.components.recorder.statistics import get_metadata, statistics_during_period
 from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
@@ -32,6 +32,7 @@ from .const import (
     ROOM_TEMPERATURES,
 )
 from .learning import MAX_DAYS, HouseLearner
+from .meters import day_energy_kwh
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator
@@ -99,6 +100,33 @@ def daily_records_from_statistics(
     return records
 
 
+def energy_days_from_statistics(rows: list[dict[str, Any]]) -> dict[str, float]:
+    """{ISO date: kWh} from daily rows with a change (the local day the bucket starts)."""
+    days: dict[str, float] = {}
+    for row in rows:
+        change = row.get("change")
+        # 0 kWh is a day without data, not a day without heat
+        if change is None or change <= 0:
+            continue
+        days[dt_util.as_local(dt_util.utc_from_timestamp(row["start"])).date().isoformat()] = float(change)
+    return days
+
+
+async def async_energy_days(hass: HomeAssistant, statistic_id: str, start: datetime) -> dict[str, float] | None:
+    """Heat used per day from a statistic with a sum (e.g. Dansk Fjernvarme's daily energy).
+
+    None when the recorder has no such statistic.
+    """
+    instance = get_instance(hass)
+    metadata = await instance.async_add_executor_job(partial(get_metadata, hass, statistic_ids={statistic_id}))
+    if statistic_id not in metadata:
+        return None
+    statistics = await instance.async_add_executor_job(
+        statistics_during_period, hass, start, None, {statistic_id}, "day", UNITS, {"change"}
+    )
+    return energy_days_from_statistics(statistics.get(statistic_id, []))
+
+
 def _entity_ids(options: dict[str, Any]) -> list[str]:
     ids = [options.get(key) for key in (CONF_SUPPLY, CONF_RETURN, CONF_OUTDOOR, CONF_WEATHER, CONF_HEAT_ENERGY)]
     for room in options.get(CONF_ROOMS, []):
@@ -107,10 +135,18 @@ def _entity_ids(options: dict[str, Any]) -> list[str]:
     return sorted({entity_id for entity_id in ids if entity_id})
 
 
+def drop_statistics_readings(learner: HouseLearner) -> None:
+    """Forget the meter values read from the long-term statistics of a per-day meter."""
+    for record in learner.days:
+        if record.get("source") == "statistics":
+            record["meter_kwh"] = None
+
+
 async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDealerCoordinator) -> HouseLearner:
     """A new learner built from everything the recorder has."""
     learner = HouseLearner()
     started = dt_util.now()
+    learner.last_tariff = coordinator.learner.last_tariff
     if "recorder" not in hass.config.components:
         learner.history = {"status": "no_recorder", "learnt_at": started.isoformat()}
         return learner
@@ -121,15 +157,32 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
     options = coordinator.options
     states_start = dt_util.start_of_local_day(started - timedelta(days=instance.keep_days))
 
+    # a meter that gives the heat of each day has no readings to diff: its state statistics are
+    # left out. Its days come from its daily energy statistic, else from what the live learner
+    # kept plus the current state
+    meter_id = options.get(CONF_HEAT_ENERGY)
+    if meter_id and coordinator.meter_is_per_day():
+        learner.meter_per_day = meter_id
+        statistic = coordinator.energy_statistic
+        days = await async_energy_days(hass, statistic, STATISTICS_START) if statistic else None
+        # the replay must not overwrite these days with the sensor's (its date can be another day's)
+        coordinator.statistic_available = days is not None
+        if days is None:
+            learner.add_meter_days(dict(coordinator.learner.meter_days))
+            learner.add_meter_days(day_energy_kwh(hass.states.get(meter_id)))
+        else:
+            learner.add_meter_days(days)
+        meter_id = None
+
     # 1. statistics for the days before the recorded states
     temperature_ids = sorted({entity_id for room in options.get(CONF_ROOMS, []) for entity_id in room.get(ROOM_TEMPERATURES) or []})
-    statistic_ids = {*temperature_ids, *(options.get(key) for key in (CONF_OUTDOOR, CONF_HEAT_ENERGY) if options.get(key))}
+    statistic_ids = {*temperature_ids, *(entity_id for entity_id in (options.get(CONF_OUTDOOR), meter_id) if entity_id)}
     statistics_days = 0
     if statistic_ids:
         statistics = await instance.async_add_executor_job(
             statistics_during_period, hass, STATISTICS_START, states_start, statistic_ids, "day", UNITS, {"mean", "state"}
         )
-        records = daily_records_from_statistics(statistics, temperature_ids, options.get(CONF_OUTDOOR), options.get(CONF_HEAT_ENERGY))
+        records = daily_records_from_statistics(statistics, temperature_ids, options.get(CONF_OUTDOOR), meter_id)
         learner.days = records[-MAX_DAYS:]
         statistics_days = sum(1 for record in learner.days if record["samples"])
 
@@ -162,6 +215,10 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
             first_day = first_day or moment.date()
         moment = chunk_end
         await asyncio.sleep(0)  # let Home Assistant work between the days
+
+    if learner.meter_per_day:
+        # found to be per-day only during the replay: its statistics were amounts, not readings
+        drop_statistics_readings(learner)
 
     learner.history = {
         "status": "done",

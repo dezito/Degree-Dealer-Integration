@@ -96,12 +96,16 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
         result["flow_id"], {ROOM_CLIMATES: ["climate.bath_trv"], ROOM_EXCLUDE: True}
     )
     assert result["step_id"] == "meter"
+    hass.states.async_set("sensor.motivation_tariff", "neutral", {"return_temp_basis": "annual"})
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"meter_lag_days": 1, "target_return_temperature": 35}
+        result["flow_id"], {"meter_lag_days": 1, "target_return_temperature": 35, "return_tariff_entity_id": "sensor.motivation_tariff"}
     )
     assert result["step_id"] == "economy"
     economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.9})
+    assert economy["setpoint_margin"] == 0.3
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.9, "setpoint_margin": 0.5}
+    )
     assert result["step_id"] == "dashboard"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"dashboard": False})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -110,6 +114,8 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
     options = result["options"]
     assert options[CONF_HEAT_PRICE] == 0.9
     assert options["meter_lag_days"] == 1
+    assert options["return_tariff_entity_id"] == "sensor.motivation_tariff"
+    assert options["setpoint_margin"] == 0.5
     assert [room[ROOM_AREA] for room in options[CONF_ROOMS]] == [areas["living"], areas["bath"]]
     assert options[CONF_ROOMS][0][ROOM_MOTION] == []
     assert options[CONF_ROOMS][1][ROOM_EXCLUDE] is True

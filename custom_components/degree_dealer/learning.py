@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from statistics import median
 from typing import Any
 
-from .model import cooling_time_constant
+from .model import cooling_time_constant, fit_cooling_curve
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
 LEARN_SMOOTHING = 0.2  # weight of a new time constant / heat-up rate
@@ -19,13 +19,21 @@ COOLING_MAX_HOURS = 8.0
 COOLING_MIN_DROP = 0.3  # K
 COOLING_MIN_ABOVE_OUTDOOR = 5.0  # K
 TIME_CONSTANT_RANGE = (5.0, 1000.0)  # h
+# a larger drop right after the valve closes is a draught, a sensor in the sun or a moved
+# thermostat, not the radiator cooling down
+MAX_FAST_DROP = 5.0  # K
+
+# a cooling curve starts at the valve closing only when the valve was seen open this recently
+# (a sensor gap or a restart would otherwise put hour 0 somewhere after the fast stage)
+VALVE_CLOSED_WITHIN = timedelta(minutes=15)
 
 HEATING_MIN_DEMAND = 50.0  # %
 HEATING_MIN_HOURS = 0.5
 HEATING_MIN_RISE = 0.3  # K
 HEAT_UP_RATE_RANGE = (0.05, 10.0)  # K/h
 
-COLD_MARGIN = 0.5  # K below the setpoint before a room counts as cold
+# a room within this margin below its setpoint has reached it (the user can change it)
+DEFAULT_SETPOINT_MARGIN = 0.3  # K
 MAX_DAYS = 1100  # about three years: the history goes as far back as the recorder has data
 MIN_DAY_SAMPLES = 200  # of 288 at one sample per 5 minutes
 # warmer days are left out of the heat loss fit: sun and people heat the house, so the
@@ -53,6 +61,15 @@ class RoomLearner:
     time_constant_samples: int = 0
     heat_up_rate: float | None = None
     heat_up_rate_samples: int = 0
+    # the two stages of cooling (fit_cooling_curve), measured from the moment the valve closed
+    fast_drop: float | None = None
+    fast_time_constant: float | None = None
+    curve_samples: int = 0
+    slow_time_constant: float | None = None
+    slow_time_constant_samples: int = 0
+    # when the valve was last seen open: a cooling episode starting soon after starts at the
+    # moment it closed, so its curve holds the fast stage
+    valve_open_at: str | None = None
 
     def update(
         self,
@@ -63,24 +80,31 @@ class RoomLearner:
         outdoor: float | None,
         night: bool,
         paused: bool = False,
+        margin: float = DEFAULT_SETPOINT_MARGIN,
     ) -> None:
-        """paused: a window or door is open, so nothing the room does now says anything about the house."""
+        """paused: a window or door is open, so nothing the room does now says anything about the house.
+
+        margin: within this many K below the setpoint the room has reached it.
+        """
         if paused:
             self.cooling = None
             self.heating = None
             self.cold_since = None
+            self.valve_open_at = None
             return
         if raw_demand is not None:
             self.demand = _blend(self.demand, raw_demand, DEMAND_SMOOTHING)
+            if raw_demand > 1.0:
+                self.valve_open_at = now.isoformat()
         if temperature is None:
             return
-        cold = setpoint is not None and temperature < setpoint - COLD_MARGIN
+        cold = setpoint is not None and temperature < setpoint - margin
         if not cold:
             self.cold_since = None
         elif self.cold_since is None:
             self.cold_since = now.isoformat()
-        self._update_cooling(now, temperature, setpoint, raw_demand, outdoor, night)
-        self._update_heating(now, temperature, setpoint, raw_demand)
+        self._update_cooling(now, temperature, setpoint, raw_demand, outdoor, night, margin)
+        self._update_heating(now, temperature, setpoint, raw_demand, margin)
 
     def cold_minutes(self, now: datetime) -> float:
         since = _time(self.cold_since)
@@ -94,25 +118,36 @@ class RoomLearner:
         raw_demand: float | None,
         outdoor: float | None,
         night: bool,
+        margin: float = DEFAULT_SETPOINT_MARGIN,
     ) -> None:
         # only at night: sun and cooking would make the house look better insulated than it is
-        idle = raw_demand is not None and raw_demand <= 1.0 and (setpoint is None or temperature >= setpoint - 0.2)
+        idle = raw_demand is not None and raw_demand <= 1.0 and (setpoint is None or temperature >= setpoint - margin)
         if not (idle and night and outdoor is not None):
             self._finish_cooling()
             return
         episode = self.cooling
         if episode is None:
             self.cooling = {"start": now.isoformat(), "t0": None, "temp0": None, "outdoor_sum": 0.0, "outdoor_count": 0}
+            if (opened := _time(self.valve_open_at)) is not None and now - opened <= VALVE_CLOSED_WITHIN:
+                # every sample (hours, °C, outdoor °C) from the moment the valve closed: the first
+                # hour holds the fast stage. An episode that starts later (the night starts, a
+                # window closes, a long night goes on) has no fast stage to fit.
+                self.cooling["curve"] = [[0.0, round(temperature, 2), round(outdoor, 2)]]
             return
         start = _time(episode["start"])
         if start is None or (now - start).total_seconds() / 3600 > COOLING_MAX_HOURS:
             self._finish_cooling()
             return
+        hours = (now - start).total_seconds() / 3600
+        # an episode stored before curves were recorded gets none: it would not start at hour 0
+        if "curve" in episode:
+            episode["curve"].append([round(hours, 4), round(temperature, 2), round(outdoor, 2)])
         if episode["t0"] is None:
-            if (now - start).total_seconds() / 3600 >= COOLING_SETTLE_HOURS:
+            if hours >= COOLING_SETTLE_HOURS:
                 episode["t0"] = now.isoformat()
                 episode["temp0"] = temperature
             return
+        # the single time constant uses the outdoor mean after the settling time
         episode["outdoor_sum"] += outdoor
         episode["outdoor_count"] += 1
         episode["t1"] = now.isoformat()
@@ -120,7 +155,10 @@ class RoomLearner:
 
     def _finish_cooling(self) -> None:
         episode, self.cooling = self.cooling, None
-        if not episode or episode.get("t1") is None or not episode["outdoor_count"]:
+        if not episode:
+            return
+        self._learn_curve(episode)
+        if episode.get("t1") is None or not episode.get("outdoor_count"):
             return
         hours = (datetime.fromisoformat(episode["t1"]) - datetime.fromisoformat(episode["t0"])).total_seconds() / 3600
         temp0, temp1 = episode["temp0"], episode["temp1"]
@@ -133,12 +171,38 @@ class RoomLearner:
         self.time_constant = _blend(self.time_constant, tau, LEARN_SMOOTHING)
         self.time_constant_samples += 1
 
-    def _update_heating(self, now: datetime, temperature: float, setpoint: float | None, raw_demand: float | None) -> None:
+    def _learn_curve(self, episode: dict[str, Any]) -> None:
+        """The fast drop and, when enough of it was seen, the slow time constant of one episode."""
+        points = [point for point in episode.get("curve") or [] if len(point) == 3]
+        if not points or points[0][0] != 0.0 or points[-1][0] < COOLING_MIN_HOURS:
+            return
+        curve = [(float(hours), float(temp)) for hours, temp, _ in points]
+        outdoor = sum(float(point[2]) for point in points) / len(points)
+        if curve[0][1] - curve[-1][1] < COOLING_MIN_DROP or curve[0][1] - outdoor < COOLING_MIN_ABOVE_OUTDOOR:
+            return
+        fit = fit_cooling_curve(curve, outdoor)
+        if fit is None or fit.fast_drop > MAX_FAST_DROP:
+            return
+        self.fast_drop = _blend(self.fast_drop, fit.fast_drop, LEARN_SMOOTHING)
+        self.fast_time_constant = _blend(self.fast_time_constant, fit.fast_time_constant, LEARN_SMOOTHING)
+        self.curve_samples += 1
+        if fit.slow_time_constant is not None:
+            self.slow_time_constant = _blend(self.slow_time_constant, fit.slow_time_constant, LEARN_SMOOTHING)
+            self.slow_time_constant_samples += 1
+
+    def _update_heating(
+        self,
+        now: datetime,
+        temperature: float,
+        setpoint: float | None,
+        raw_demand: float | None,
+        margin: float = DEFAULT_SETPOINT_MARGIN,
+    ) -> None:
         heating = (
             raw_demand is not None
             and raw_demand >= HEATING_MIN_DEMAND
             and setpoint is not None
-            and temperature < setpoint - 0.3
+            and temperature < setpoint - margin
         )
         if heating:
             if self.heating is None:
@@ -167,6 +231,12 @@ class RoomLearner:
             "time_constant_samples": self.time_constant_samples,
             "heat_up_rate": self.heat_up_rate,
             "heat_up_rate_samples": self.heat_up_rate_samples,
+            "fast_drop": self.fast_drop,
+            "fast_time_constant": self.fast_time_constant,
+            "curve_samples": self.curve_samples,
+            "slow_time_constant": self.slow_time_constant,
+            "slow_time_constant_samples": self.slow_time_constant_samples,
+            "valve_open_at": self.valve_open_at,
         }
 
     @classmethod
@@ -187,9 +257,25 @@ class HouseLearner:
     comfort: float | None = None
     # result of learning from the recorder history (None = not done yet)
     history: dict[str, Any] | None = None
+    # heat used per day (ISO date -> kWh) from a meter sensor with dated daily values
+    meter_days: dict[str, float] = field(default_factory=dict)
+    # the meter entity that gives the heat of each day (its state must never be diffed as a reading)
+    meter_per_day: str | None = None
+    # the return tariff last read (model.ReturnTariff fields): when the tariff is missing its rates
+    # and volume factor are still charged on the whole rise, so a missing tariff never makes a
+    # setback cheaper
+    last_tariff: dict[str, Any] | None = None
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
+
+    def add_meter_days(self, series: dict[str, float]) -> None:
+        """Dated daily energy; a later value for a day replaces the earlier one (utilities correct data)."""
+        if not series:
+            return
+        self.meter_days.update(series)
+        if len(self.meter_days) > MAX_DAYS:
+            self.meter_days = dict(sorted(self.meter_days.items())[-MAX_DAYS:])
 
     def add_sample(self, now: datetime, values: dict[str, float | None], meter_kwh: float | None) -> None:
         """Add one sample to today's means; the first sample of a new day closes the previous one."""
@@ -217,13 +303,20 @@ class HouseLearner:
         self.comfort = _blend(self.comfort, setpoint, COMFORT_SMOOTHING)
 
     def heat_loss_samples(self, lag_days: int = 0) -> list[tuple[float, float]]:
-        """(indoor - outdoor, kWh) per full day. lag_days: meter data that arrives days late."""
+        """(indoor - outdoor, kWh) per full day.
+
+        A dated daily value from the meter belongs to its own day. Without one the energy is the
+        difference of the meter readings at the day's end; lag_days: readings that arrive days late.
+        """
         by_date = {date.fromisoformat(day["date"]): day for day in self.days}
         samples = []
         for day, record in sorted(by_date.items()):
             if record.get("samples", 0) < MIN_DAY_SAMPLES or record.get("indoor") is None or record.get("outdoor") is None:
                 continue
             if record["outdoor"] >= HEATING_LIMIT:
+                continue
+            if (dated := self.meter_days.get(day.isoformat())) is not None:
+                samples.append((record["indoor"] - record["outdoor"], dated))
                 continue
             end = by_date.get(day + timedelta(days=lag_days))
             previous = by_date.get(day + timedelta(days=lag_days - 1))
@@ -242,6 +335,19 @@ class HouseLearner:
         values = [room.heat_up_rate for room in self.rooms.values() if room.heat_up_rate is not None]
         return median(values) if values else None
 
+    def _median_of(self, name: str) -> float | None:
+        values = [value for room in self.rooms.values() if (value := getattr(room, name)) is not None]
+        return median(values) if values else None
+
+    def fast_drop(self) -> float | None:
+        return self._median_of("fast_drop")
+
+    def fast_time_constant(self) -> float | None:
+        return self._median_of("fast_time_constant")
+
+    def slow_time_constant(self) -> float | None:
+        return self._median_of("slow_time_constant")
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "rooms": {entity_id: room.to_dict() for entity_id, room in self.rooms.items()},
@@ -251,6 +357,9 @@ class HouseLearner:
             "counts": self.counts,
             "comfort": self.comfort,
             "history": self.history,
+            "meter_days": self.meter_days,
+            "meter_per_day": self.meter_per_day,
+            "last_tariff": self.last_tariff,
         }
 
     @classmethod
@@ -263,4 +372,7 @@ class HouseLearner:
             counts=dict(data.get("counts", {})),
             comfort=data.get("comfort"),
             history=data.get("history"),
+            meter_days={str(day): float(value) for day, value in (data.get("meter_days") or {}).items()},
+            meter_per_day=data.get("meter_per_day"),
+            last_tariff=data.get("last_tariff"),
         )

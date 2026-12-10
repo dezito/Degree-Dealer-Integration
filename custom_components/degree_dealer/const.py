@@ -54,6 +54,8 @@ OCCUPIED_MINUTES = 30
 CONF_HEAT_ENERGY = "heat_energy_entity_id"
 CONF_METER_LAG = "meter_lag_days"
 CONF_EXPECTED_RETURN = "expected_return_entity_id"
+# the utility's motivation tariff on the year's return (Dansk Fjernvarme's sensor)
+CONF_RETURN_TARIFF = "return_tariff_entity_id"
 CONF_TARGET_RETURN = "target_return_temperature"
 
 # Economy and setback
@@ -66,6 +68,8 @@ CONF_MAX_SETBACK = "max_setback"
 CONF_NIGHT_START = "night_start"
 CONF_NIGHT_END = "night_end"
 CONF_MANUAL_UA = "manual_heat_loss_coefficient"
+# a room within this margin below its setpoint has reached it; further below it is cold
+CONF_SETPOINT_MARGIN = "setpoint_margin"
 
 PLANT_KEYS = (
     CONF_SUPPLY,
@@ -80,7 +84,7 @@ PLANT_KEYS = (
     CONF_RETURN_LIMIT_MIN,
     CONF_RETURN_LIMIT_MAX,
 )
-METER_KEYS = (CONF_HEAT_ENERGY, CONF_METER_LAG, CONF_EXPECTED_RETURN, CONF_TARGET_RETURN)
+METER_KEYS = (CONF_HEAT_ENERGY, CONF_METER_LAG, CONF_EXPECTED_RETURN, CONF_RETURN_TARIFF, CONF_TARGET_RETURN)
 ECONOMY_KEYS = (
     CONF_HEAT_PRICE,
     CONF_RETURN_PENALTY,
@@ -91,6 +95,7 @@ ECONOMY_KEYS = (
     CONF_NIGHT_START,
     CONF_NIGHT_END,
     CONF_MANUAL_UA,
+    CONF_SETPOINT_MARGIN,
 )
 
 # Sidebar dashboard
@@ -120,5 +125,6 @@ def default_options() -> dict[str, Any]:
         CONF_NIGHT_START: "22:00:00",
         CONF_NIGHT_END: "06:00:00",
         CONF_MANUAL_UA: 0.0,
+        CONF_SETPOINT_MARGIN: 0.3,
         CONF_DASHBOARD: True,
     }

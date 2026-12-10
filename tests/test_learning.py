@@ -73,10 +73,135 @@ def test_daily_records_give_heat_loss_samples_with_meter_lag() -> None:
     assert house.heat_loss_samples(1)[0] == (20.0, 51.0)
 
 
+def test_dated_meter_days_beat_the_meter_lag() -> None:
+    house = HouseLearner()
+    start = datetime(2026, 11, 1, 0, 0, tzinfo=TZ)
+    for day in range(3):
+        for step in range(288):
+            house.add_sample(start + timedelta(days=day) + step * STEP, {"indoor": 21.0, "outdoor": 1.0 + day}, None)
+    house.add_sample(start + timedelta(days=3), {"indoor": 21.0, "outdoor": 4.0}, None)
+    house.add_meter_days({"2026-11-01": 60.0, "2026-11-02": 55.0})
+    house.add_meter_days({"2026-11-02": 56.0})  # the utility corrected the day
+    # each dated value belongs to its own day, whatever the configured lag; 3 Nov has no value
+    assert house.heat_loss_samples(2) == [(20.0, 60.0), (19.0, 56.0)]
+    restored = HouseLearner.from_dict(house.to_dict())
+    assert restored.meter_days == house.meter_days
+    # stores from before dated meter days still load
+    assert HouseLearner.from_dict({}).meter_days == {}
+
+
+def test_setpoint_margin_decides_when_a_room_is_cold() -> None:
+    now = datetime(2026, 11, 3, 8, 0, tzinfo=TZ)
+    room = RoomLearner()
+    room.update(now, 21.6, 22.0, 30.0, 0.0, night=False, margin=0.5)
+    assert room.cold_since is None  # 0.4 K below: reached within a 0.5 K margin
+    room.update(now + STEP, 21.6, 22.0, 30.0, 0.0, night=False, margin=0.3)
+    assert room.cold_since is not None
+
+
+def test_room_learns_both_cooling_stages_from_the_moment_the_valve_closes() -> None:
+    room = RoomLearner()
+    outdoor = 3.0
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    room.update(start - STEP, 23.0, 22.0, 60.0, outdoor, night=True)  # the valve is still open
+    for step in range(7 * 12 + 1):  # 7 hours with the valve closed
+        hours = step / 12
+        temp = outdoor + 19.0 * math.exp(-hours / 150) + 1.0 * math.exp(-hours / 1.0)
+        room.update(start + step * STEP, temp, 17.0, 0.0, outdoor, night=True)
+    room.update(start + 85 * STEP, 19.0, 22.0, 100.0, outdoor, night=True)  # heating starts again
+    assert room.fast_drop == pytest.approx(1.0, abs=0.1)
+    assert room.fast_time_constant == 1.0
+    assert room.slow_time_constant == pytest.approx(150, rel=0.1)
+    assert (room.curve_samples, room.slow_time_constant_samples) == (1, 1)
+    # the single time constant mixes both stages and comes out shorter than the slow one
+    assert room.time_constant is not None and room.time_constant < 150
+    restored = RoomLearner.from_dict(room.to_dict())
+    assert restored.slow_time_constant == room.slow_time_constant
+
+
+def test_single_time_constant_uses_the_outdoor_mean_after_settling() -> None:
+    # a warm outdoor reading in the first half hour (the settling time) must not count
+    room = RoomLearner()
+    tau, outdoor = 60.0, 0.0
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        hours = step / 12
+        temp = outdoor + 21 * math.exp(-hours / tau)
+        room.update(start + step * STEP, temp, 17.0, 0.0, 10.0 if hours < 0.5 else outdoor, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, outdoor, night=True)
+    assert room.time_constant == pytest.approx(tau, rel=0.02)
+
+
+def test_episode_stored_before_curves_still_gives_the_single_time_constant() -> None:
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    old = {"start": start.isoformat(), "t0": None, "temp0": None, "outdoor_sum": 0.0, "outdoor_count": 0}
+    room = RoomLearner.from_dict({"cooling": old})
+    for step in range(1, 5 * 12):
+        room.update(start + step * STEP, 21 * math.exp(-step / 12 / 60.0), 17.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant == pytest.approx(60.0, rel=0.02)
+    assert room.curve_samples == 0
+
+
+def test_implausible_fast_drop_is_not_learnt() -> None:
+    room = RoomLearner()
+    outdoor = 3.0
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    room.update(start - STEP, 25.0, 22.0, 60.0, outdoor, night=True)
+    for step in range(7 * 12 + 1):
+        hours = step / 12
+        temp = outdoor + 15.0 * math.exp(-hours / 150) + 6.0 * math.exp(-hours / 1.0)
+        room.update(start + step * STEP, temp, 17.0, 0.0, outdoor, night=True)
+    room.update(start + 85 * STEP, 17.0, 22.0, 100.0, outdoor, night=True)
+    assert room.curve_samples == 0
+    assert room.fast_drop is None
+
+
+def test_no_curve_when_the_valve_was_not_seen_closing() -> None:
+    # the valve closed before the night window started: the fast stage happened unseen
+    room = RoomLearner()
+    outdoor = 3.0
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    room.update(start - STEP, 22.5, 22.0, 0.0, outdoor, night=False)
+    for step in range(7 * 12 + 1):
+        hours = step / 12
+        room.update(start + step * STEP, outdoor + 19.0 * math.exp(-hours / 150), 17.0, 0.0, outdoor, night=True)
+    room.update(start + 85 * STEP, 19.0, 22.0, 100.0, outdoor, night=True)
+    assert room.curve_samples == 0
+    assert room.time_constant == pytest.approx(150, rel=0.05)
+
+
+def test_valve_seen_open_long_ago_gives_no_curve() -> None:
+    # the temperature sensor was gone while the valve closed: hour 0 would be after the fast stage
+    room = RoomLearner()
+    outdoor = 3.0
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    room.update(start - timedelta(hours=2), 23.0, 22.0, 60.0, outdoor, night=True)
+    for step in range(7 * 12 + 1):
+        hours = step / 12
+        room.update(start + step * STEP, outdoor + 19.0 * math.exp(-hours / 150), 17.0, 0.0, outdoor, night=True)
+    room.update(start + 85 * STEP, 19.0, 22.0, 100.0, outdoor, night=True)
+    assert room.curve_samples == 0
+
+
+def test_an_open_window_forgets_the_open_valve() -> None:
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    room.update(start, 23.0, 22.0, 60.0, 3.0, night=True)
+    assert RoomLearner.from_dict(room.to_dict()).valve_open_at == start.isoformat()
+    room.update(start + STEP, 22.9, 22.0, 0.0, 3.0, night=True, paused=True)
+    assert room.valve_open_at is None
+
+
 def test_learner_survives_a_restart() -> None:
     house = HouseLearner()
     house.room("living").time_constant = 42.0
     house.update_comfort(21.0)
+    house.meter_per_day = "sensor.energy_used"
+    house.last_tariff = {"annual_return": 32.2, "penalty_temperature": 39.3, "penalty_rate": 0.006562}
     restored = HouseLearner.from_dict(house.to_dict())
     assert restored.time_constant() == 42.0
     assert restored.comfort == 21.0
+    assert restored.meter_per_day == "sensor.energy_used"
+    assert restored.last_tariff == house.last_tariff
+    assert HouseLearner.from_dict({}).meter_per_day is None

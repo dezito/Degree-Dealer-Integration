@@ -156,7 +156,8 @@ SETBACK = """\
 - [[missing_ua]]{% endif %}{% if 'time_constant' in m %}
 - [[missing_tau]]{% endif %}{% if 'comfort_temperature' in m %}
 - [[missing_comfort]]{% endif %}{% if 'outdoor_temperature' in m %}
-- [[missing_outdoor]]{% endif %}
+- [[missing_outdoor]]{% endif %}{% if 'return_tariff' in m %}
+- [[missing_tariff]]{% endif %}
 {% else %}
 {% if state_attr(e, 'worth_it') %}**[[setback_worth_it]]: {{ states(e) }} K**{% else %}**[[setback_not_worth_it]]**{% endif %}
 
@@ -179,12 +180,16 @@ SETBACK = """\
 MODEL = """\
 {% set e = '<<heat_loss>>' %}{% set source = state_attr(e, 'source') %}
 {% set h = '<<learning>>' %}{% set status = state_attr(h, 'history_status') %}
+{% set t = '<<tau>>' %}
 | | |
 |---|---|
 | [[source]] | {% if source == 'manual' %}[[source_manual]]{% elif source == 'learnt' %}[[source_learnt]]{% else %}[[not_learnt]]{% endif %} |
 | [[days_used]] | {{ state_attr(e, 'days_used') }} |
+| [[days_rejected]] | {{ state_attr(e, 'days_rejected') or 0 }} |
 | [[base_load]] | {{ state_attr(e, 'base_load_kwh_per_day') if state_attr(e, 'base_load_kwh_per_day') is not none else '-' }} kWh |
 | [[r2]] | {{ state_attr(e, 'r2') if state_attr(e, 'r2') is not none else '-' }} |
+| [[fast_drop]] | {{ state_attr(t, 'fast_drop') if state_attr(t, 'fast_drop') is not none else '-' }} K / {{ state_attr(t, 'fast_time_constant') if state_attr(t, 'fast_time_constant') is not none else '-' }} h |
+| [[slow_time_constant]] | {{ state_attr(t, 'slow_time_constant') if state_attr(t, 'slow_time_constant') is not none else '-' }} h |
 | [[history]] | {% if status == 'running' %}[[history_running]]{% elif status == 'done' %}[[history_done]]{% elif status == 'failed' %}[[history_failed]]{% elif status == 'no_recorder' %}[[history_no_recorder]]{% else %}-{% endif %} |
 {% if status == 'done' %}| [[history_first_day]] | {{ state_attr(h, 'history_first_day') or '-' }} |
 | [[history_statistics_days]] | {{ state_attr(h, 'history_statistics_days') }} |
@@ -204,6 +209,8 @@ ROOM = """\
 | [[room_humidity]] | {{ r.humidity if r.humidity is not none else '-' }} % |
 | [[room_cold]] | {{ r.cold_minutes }} min |
 | [[room_time_constant]] | {{ r.time_constant if r.time_constant is not none else '-' }} h |
+| [[fast_drop]] | {{ r.fast_drop if r.fast_drop is not none else '-' }} K / {{ r.fast_time_constant if r.fast_time_constant is not none else '-' }} h |
+| [[slow_time_constant]] | {{ r.slow_time_constant if r.slow_time_constant is not none else '-' }} h |
 | [[room_heat_up_rate]] | {{ r.heat_up_rate if r.heat_up_rate is not none else '-' }} K/h |
 | [[room_supply]] | {% if r.exclude_from_supply %}[[ignored]]{% else %}[[used]]{% endif %} |
 {% else %}[[no_data]]{% endif %}"""
@@ -231,6 +238,7 @@ def build_dashboard(
         "setback": sensors.get("night_setback") or "",
         "heat_loss": sensors.get("heat_loss_coefficient") or "",
         "learning": sensors.get("learning_days") or "",
+        "tau": sensors.get("time_constant") or "",
         "indoor": sensors.get("indoor_temperature") or "",
         "currency": currency,
     }

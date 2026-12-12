@@ -9,6 +9,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.degree_dealer.learning import HouseLearner
+
 from .conftest import set_climate, set_plant
 
 
@@ -441,7 +443,9 @@ async def test_open_window_keeps_the_room_out_of_the_supply_advice(hass: HomeAss
     assert rooms[0]["window_open"] is True
 
 
-async def test_manual_heat_loss_gives_a_setback_plan(hass: HomeAssistant, entry) -> None:
+async def test_manual_heat_loss_gives_a_setback_plan(hass: HomeAssistant, entry, monkeypatch) -> None:
+    # a learnt heat-up rate: with a guessed one the setback is held to 1 K
+    monkeypatch.setattr(HouseLearner, "heat_up_rate", lambda self: 1.0)
     coordinator_options = {**entry.options, "manual_heat_loss_coefficient": 200.0}
     hass.config_entries.async_update_entry(entry, options=coordinator_options)
     set_plant(hass, outdoor=0)

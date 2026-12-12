@@ -88,6 +88,20 @@ from .model import (
     in_window,
     next_window,
     plan_setback,
+    recent_window,
+)
+from .nights import (
+    NIGHT_TAIL,
+    PLAN_LEAD,
+    TEST_DEPTHS,
+    choose_test_depth,
+    comfort_cap,
+    depth_cap,
+    depth_counts,
+    learnt_return_rise,
+    merge_nights,
+    recoverable_depth,
+    recovery_start,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -233,6 +247,19 @@ class DegreeDealerData:
     setback: SetbackOption | None = None
     setback_options: list[SetbackOption] = field(default_factory=list)
     setback_missing: list[str] = field(default_factory=list)
+    # the depth fixed for the coming night (nights.py), what the model alone would pick, the
+    # deepest setback allowed, the valid nights per test depth and the return rise learnt
+    night_plan: dict[str, Any] | None = None
+    # what the plan would be if it were fixed now (before the night only)
+    night_preview: dict[str, Any] | None = None
+    model_best: float | None = None
+    depth_cap: float | None = None
+    test_counts: dict[float, int] = field(default_factory=dict)
+    return_rise: float | None = None
+    return_rise_learnt: bool = False
+    exploring: bool = False
+    last_night: dict[str, Any] | None = None
+    night_running: bool = False
     learning_days: int = 0
     history: dict[str, Any] = field(default_factory=dict)
 
@@ -341,7 +368,21 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self.learner.history = {"status": "running", "started_at": dt_util.now().isoformat()}
         self.async_update_listeners()
         try:
-            self.learner = await async_learn_from_history(self.hass, self)
+            learner = await async_learn_from_history(self.hass, self)
+            # not learnt: the switch and tonight's plan as they are now (they can change meanwhile)
+            learner.exploring, learner.night_plan = self.learner.exploring, self.learner.night_plan
+            # nights the live learner finished meanwhile keep their verdict
+            learner.nights = merge_nights(self.learner.nights, learner.nights)
+            # the night being recorded keeps the plan it had (the plan is gone after the night)
+            live = self.learner.night
+            if learner.night and any(night.get("start") == learner.night.get("start") for night in learner.nights):
+                learner.night = None  # finished live while the replay ran
+            elif live and learner.night is None:
+                learner.night = live  # the replay could not start a record of it
+            elif live and learner.night and live.get("start") == learner.night.get("start"):
+                learner.night["plan"] = live.get("plan")
+                learner.night["planned_recovery"] = live.get("planned_recovery")
+            self.learner = learner
         except Exception:  # noqa: BLE001 - a failing history must not break live learning
             _LOGGER.exception("Learning from the history failed")
             self.learner.history = {"status": "failed", "learnt_at": dt_util.now().isoformat()}
@@ -349,6 +390,15 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             self.history_running = False
         await self.async_save()
         await self.async_refresh()
+
+    async def async_set_exploring(self, exploring: bool) -> None:
+        """Switch trying setbacks on or off (from the coming night's plan on)."""
+        self.learner.exploring = exploring
+        if self.data is not None and self.data.window is not None:
+            # only the plan is worked out again: a refresh would also take a learning sample
+            self._plan_night(self.data, dt_util.now())
+        await self.async_save()
+        self.async_update_listeners()
 
     # -- reading ----------------------------------------------------------------------
 
@@ -442,6 +492,16 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         if setpoints and not night:
             learner.update_comfort(sum(setpoints) / len(setpoints))
         indoor = _mean([reading.temperature for _, reading in snapshot.rooms if reading.temperature is not None])
+        learner.observe_night(
+            now,
+            recent_window(now, _parse_time(options[CONF_NIGHT_START]), _parse_time(options[CONF_NIGHT_END]), NIGHT_TAIL),
+            indoor,
+            _mean(setpoints),
+            snapshot.return_temperature,
+            snapshot.outdoor,
+            any(reading.window_open for _, reading in snapshot.rooms),
+            margin,
+        )
         learner.add_sample(
             now,
             {"indoor": indoor, "outdoor": snapshot.outdoor, "supply": snapshot.supply, "return": snapshot.return_temperature},
@@ -601,10 +661,16 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 learner.last_tariff = None
         if options.get(CONF_RETURN_TARIFF) and tariff is None and return_penalty <= 0:
             data.setback_missing.append("return_tariff")
+        # the return rise measured in recoveries replaces the configured one once enough nights had one
+        configured_rise = float(options[CONF_RECOVERY_RETURN_RISE])
+        learnt_rise = learnt_return_rise(learner.nights, configured_rise)
+        data.return_rise_learnt = learnt_rise is not None
+        data.return_rise = learnt_rise if learnt_rise is not None else configured_rise
         if not data.setback_missing:
             assert data.ua is not None and data.time_constant is not None
             assert data.comfort is not None and data.outdoor is not None
-            hours = (data.window[1] - data.window[0]).total_seconds() / 3600
+            # real time: a night with a clock change is an hour shorter or longer
+            hours = (data.window[1].astimezone(dt_util.UTC) - data.window[0].astimezone(dt_util.UTC)).total_seconds() / 3600
             data.setback, data.setback_options = plan_setback(
                 SetbackInputs(
                     comfort=data.comfort,
@@ -615,7 +681,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     heat_up_rate=data.heat_up_rate,
                     heat_price=float(options[CONF_HEAT_PRICE]),
                     return_penalty=return_penalty,
-                    recovery_return_rise=float(options[CONF_RECOVERY_RETURN_RISE]),
+                    recovery_return_rise=data.return_rise,
                     min_room_temperature=float(options[CONF_MIN_ROOM_TEMP]),
                     tariff=tariff,
                     year_kwh=year_kwh,
@@ -623,4 +689,74 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 float(options[CONF_MAX_SETBACK]),
                 float(options[CONF_MIN_SAVING]),
             )
+        self._plan_night(data, now)
         return data
+
+    def _plan_night(self, data: DegreeDealerData, now: datetime) -> None:
+        """Fix the depth of the coming night an hour before it starts and keep it until it ends.
+
+        The owner's automation applies it, so it must not move during the night. Trying setbacks
+        picks the test depth with the fewest nights; otherwise the most profitable depth within
+        the cap that saves the minimum. Both stay within the settings and below a depth that kept
+        missing comfort.
+        """
+        options = self.options
+        learner = self.learner
+        assert data.window is not None
+        window_start, window_end = data.window
+        data.exploring = learner.exploring
+        data.last_night = learner.nights[-1] if learner.nights else None
+        data.test_counts = depth_counts(learner.nights)
+        if not data.setback_missing:
+            data.model_best = data.setback.depth if data.setback else 0.0
+        if data.comfort is not None:
+            data.depth_cap = comfort_cap(
+                learner.nights,
+                depth_cap(data.comfort, float(options[CONF_MIN_ROOM_TEMP]), float(options[CONF_MAX_SETBACK])),
+            )
+            if not data.heat_up_rate_learnt:
+                # the start time rests on a guessed heat-up rate: no deeper than the shallowest
+                # test, for a test night and the model's pick alike
+                data.depth_cap = min(data.depth_cap, TEST_DEPTHS[0])
+        plan = learner.night_plan
+        if plan is not None and plan.get("start") != window_start.isoformat():
+            plan = learner.night_plan = None  # an earlier night
+        data.night_running = now >= window_start
+        # what the plan would be now: shown before the night, fixed once in time for the automation
+        choice = None
+        if data.depth_cap is not None:
+            cap = data.depth_cap
+            mode, depth = None, None
+            # a test depth must leave time to cool before heating starts; one that does not is
+            # skipped (it would never get a valid night) and the model picks instead
+            rate = data.heat_up_rate or DEFAULT_HEAT_UP_RATE
+            test_cap = min(cap, recoverable_depth(window_start, window_end, rate))
+            if learner.exploring and (test := choose_test_depth(learner.nights, test_cap)) is not None:
+                mode, depth = "test", test
+            elif not data.setback_missing:
+                # the best depth within the cap that still saves the minimum (its own net, not the
+                # model's best cut down)
+                allowed = [
+                    option
+                    for option in data.setback_options
+                    if option.depth <= cap + 1e-9 and option.net >= float(options[CONF_MIN_SAVING])
+                ]
+                mode, depth = "advice", max(allowed, key=lambda option: option.net).depth if allowed else 0.0
+            if mode is not None and depth is not None:
+                recovery = recovery_start(window_start, window_end, depth, rate)
+                if recovery is None:
+                    mode, depth = "advice", 0.0  # cannot be recovered within the night
+                choice = {
+                    "start": window_start.isoformat(),
+                    "end": window_end.isoformat(),
+                    "depth": depth,
+                    "mode": mode,
+                    "recovery_start": recovery.isoformat() if recovery else None,
+                    "model_best": data.model_best,
+                }
+        # a night without a plan by its start gets none: the automation has applied its own by then
+        deciding = window_start - PLAN_LEAD <= now < window_start
+        if plan is None and deciding and choice is not None:
+            plan = learner.night_plan = {**choice, "decided_at": now.isoformat()}
+        data.night_plan = plan
+        data.night_preview = None if plan is not None or data.night_running else choice

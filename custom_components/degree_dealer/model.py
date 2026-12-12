@@ -20,6 +20,8 @@ DEMAND_HIGH = 90.0
 STARVED_MINUTES = 30.0
 
 SIMULATION_STEP = 0.1  # h
+# heating starts as early as a room that cooled the whole setback needs, plus this margin
+RECOVERY_MARGIN_HOURS = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -374,32 +376,45 @@ def return_tariff_cost(inputs: SetbackInputs, recovery_kwh: float) -> float:
     return min(cost, max(tariff.penalty_rate, tariff.bonus_rate) * kelvin_kwh)
 
 
-def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
-    """Let the house cool to comfort - depth and heat it back up just in time.
+def recovery_offset(hours: float, depth: float, heat_up_rate: float) -> float | None:
+    """Hours after the night start to go back to the day setpoint (None: no setback).
 
-    The saving is the lower heat loss while the house is cooler (UA * K-hours below comfort).
-    The heat stored in the house is put back during recovery, which raises the return
-    temperature. The tariff is settled on the year's return, so only the part of the rise that
-    ends above the penalty temperature (or below a bonus temperature) costs money.
+    Early enough for a room that cooled the whole depth, whatever the cooling time constant: it
+    is the time Degree Dealer publishes, so the economics are worked out with it too. 0 means
+    the setback cannot be recovered within the night.
+    """
+    if depth <= 0 or heat_up_rate <= 0:
+        return None
+    return max(hours - depth / heat_up_rate - RECOVERY_MARGIN_HOURS, 0.0)
+
+
+def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
+    """Let the house cool towards comfort - depth and heat it back up at the published time.
+
+    Heating starts at recovery_offset (as if the house cooled the whole depth), so a house that
+    cools slowly is warm again early and saves less. The saving is the lower heat loss while the
+    house is cooler (UA * K-hours below comfort). The heat stored in the house is put back during
+    recovery, which raises the return temperature. The tariff is settled on the year's return,
+    so only the part of the rise that ends above the penalty temperature (or below a bonus
+    temperature) costs money.
     """
     comfort = inputs.comfort
     floor = min(max(comfort - depth, inputs.min_room_temperature), comfort)
     decay = math.exp(-SIMULATION_STEP / inputs.time_constant)
     steps = max(round(inputs.hours / SIMULATION_STEP), 0)
+    start = recovery_offset(inputs.hours, depth, inputs.heat_up_rate) or 0.0
     temp = lowest = comfort
     kelvin_hours = 0.0
-    recovery_start: float | None = None
+    recovery_hours = 0.0
     for step in range(steps):
-        remaining = inputs.hours - step * SIMULATION_STEP
-        if (comfort - temp) / inputs.heat_up_rate >= remaining - 1e-9 and temp < comfort:
-            if recovery_start is None:
-                recovery_start = step * SIMULATION_STEP
-            temp = min(comfort, temp + inputs.heat_up_rate * SIMULATION_STEP)
+        if step * SIMULATION_STEP >= start - 1e-9:
+            if temp < comfort:
+                temp = min(comfort, temp + inputs.heat_up_rate * SIMULATION_STEP)
+                recovery_hours += SIMULATION_STEP
         else:
             temp = max(floor, inputs.outdoor + (temp - inputs.outdoor) * decay) if temp > inputs.outdoor else temp
         lowest = min(lowest, temp)
         kelvin_hours += (comfort - temp) * SIMULATION_STEP
-    recovery_hours = inputs.hours - recovery_start if recovery_start is not None else 0.0
     saving_kwh = inputs.ua * kelvin_hours / 1000
     # stored heat (C = UA * tau) plus the normal heat loss while recovering
     recovery_kwh = (
@@ -426,7 +441,9 @@ def plan_setback(
     options = []
     depth = step
     while depth <= max_setback + 1e-9:
-        options.append(simulate_setback(inputs, round(depth, 2)))
+        # a depth that cannot be recovered within the night is no option
+        if recovery_offset(inputs.hours, depth, inputs.heat_up_rate):
+            options.append(simulate_setback(inputs, round(depth, 2)))
         depth += step
     worth_it = [option for option in options if option.net >= min_saving]
     best = max(worth_it, key=lambda option: option.net) if worth_it else None
@@ -444,6 +461,19 @@ def next_window(now: datetime, start: time, end: time) -> tuple[datetime, dateti
         if now < window_end:
             return window_start, window_end
     raise AssertionError("unreachable")
+
+
+def recent_window(now: datetime, start: time, end: time, tail: timedelta) -> tuple[datetime, datetime] | None:
+    """The window that is running now or ended less than tail ago (the latest one)."""
+    tz = now.tzinfo
+    for day in (now.date(), now.date() - timedelta(days=1)):
+        window_start = datetime.combine(day, start, tzinfo=tz)
+        window_end = datetime.combine(day, end, tzinfo=tz)
+        if window_end <= window_start:
+            window_end = datetime.combine(day + timedelta(days=1), end, tzinfo=tz)
+        if window_start <= now < window_end + tail:
+            return window_start, window_end
+    return None
 
 
 def in_window(now: datetime, start: time, end: time) -> bool:

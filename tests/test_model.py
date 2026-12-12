@@ -20,6 +20,7 @@ from custom_components.degree_dealer.model import (
     in_window,
     next_window,
     plan_setback,
+    recovery_offset,
     return_tariff_cost,
     simulate_setback,
 )
@@ -233,6 +234,27 @@ def test_setback_saves_and_is_back_at_comfort_in_time() -> None:
     assert option.saving_kwh > 0
     assert option.recovery_hours > 0
     assert option.penalty_cost == 0.0
+
+
+def test_heating_starts_at_the_published_time() -> None:
+    # 8 h night, 2 K at 1 K/h: heating starts after 5.5 h, as if the house cooled the whole 2 K
+    assert recovery_offset(8.0, 2.0, 1.0) == 5.5
+    assert recovery_offset(8.0, 9.0, 1.0) == 0.0
+    assert recovery_offset(8.0, 0.0, 1.0) is None
+    option = simulate_setback(_inputs(), 2.0)
+    assert option.lowest_temperature == 19.0  # 21 °C cools past 19 °C within 5.5 h (tau 40 h)
+    assert option.recovery_hours == pytest.approx(2.0, abs=0.11)
+    # a slowly cooling house is warm again long before the night ends: heating only while it is cold
+    heavy = simulate_setback(_inputs(time_constant=300), 2.0)
+    assert heavy.recovery_hours < 0.6
+    # the saving is no more than the depth held until heating starts
+    assert option.saving_kwh <= 200 * 2.0 * 5.5 / 1000
+
+
+def test_a_setback_that_cannot_be_recovered_is_no_option() -> None:
+    # 8 h night at 0.4 K/h: 3 K needs 7.5 h of heating plus the margin
+    _, options = plan_setback(_inputs(heat_up_rate=0.4), max_setback=4, min_saving=0.0)
+    assert [option.depth for option in options] == [0.5, 1.0, 1.5, 2.0, 2.5]
 
 
 def test_heavy_house_barely_saves() -> None:

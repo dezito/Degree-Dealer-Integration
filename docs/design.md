@@ -118,7 +118,14 @@ not matter; close to it, set the setback depth by hand.
   0 kWh is a missing day. Another meter drops the days of the old one; its statistic or
   the history learns them again. Days far off the first fit (median absolute deviation)
   are left out and the line is fitted again.
-- Cooling rate (time constant) is learnt from night-time room cooling. A room cools in
+- Cooling rate (time constant) is learnt from night-time room cooling, only while the
+  setpoint is below the room temperature by more than the setpoint margin and the valve is
+  closed: a room held at its setpoint is heated on and off and would look far better
+  insulated than it is. An episode in which the room, after the first half hour, warms up
+  more than 0.15 K above its lowest temperature so far (sun, people, a neighbouring room) is
+  dropped as a whole. With a shallow setback (1 K) the room reaches its setpoint within a
+  few hours, so only slowly cooling rooms give a sample: deeper setbacks are needed to learn
+  the time constant well. A room cools in
   two stages: the radiator and the air at the thermostat fall within an hour or two
   (fast drop), then the walls and furniture cool over days (slow time constant). Each
   episode that starts when the valve is seen closing within the night window is recorded
@@ -130,10 +137,72 @@ not matter; close to it, set the setback depth by hand.
   The setback simulation still uses the single time constant; a two-node room model
   needs nights with deeper setbacks to identify the slow stage reliably.
 - A room within the setpoint margin (default 0.3 K) below its setpoint has reached it;
-  further below it is cold. The margin also ends heat-up and starts cooling episodes.
-- Degree Dealer chooses both whether and how deep (1-4 K).
-- The real recovery penalty is measured by comparing nights with and without
-  setback against the next day's return and cooling figures.
+  further below it is cold. The margin also ends heat-up; a cooling episode runs only while
+  the room is more than the margin above its setpoint.
+- Degree Dealer chooses both whether and how deep (up to the largest setback).
+
+### The night plan and what each night did (`nights.py`)
+
+Degree Dealer never writes a setpoint; the owner's automation applies the setback. So the
+depth must not move during the night:
+
+- The plan for a night is fixed once, in the hour before the night starts, and kept until
+  the night ends (stored, so a restart keeps it). A night without a plan by its start gets
+  none (the automation has applied its own value by then): the sensor is unknown. Before the
+  plan is fixed the sensor shows what it would be if fixed now (`mode: preview`,
+  `preview_mode`). "Learn from history" keeps the plan and the switch as they are when it
+  ends, and the nights recorded live: the replay does not know a past night's plan, so its
+  records are not judged for comfort and only fill in nights (by overlapping time) the live
+  records lack. The night being recorded keeps its plan, and the live record when the replay
+  has none.
+- Depth: with *Try setbacks* on, the test depth (1, 2, 3 K) with the fewest valid nights,
+  the shallowest first, until each has three (also when the model says a setback does not
+  pay or is still learning). A test depth must leave the house two hours to cool before
+  heating starts; a deeper one is skipped. Until the heat-up rate is learnt the start time
+  rests on the 1 K/h default, so the cap is 1 K for a test night and the model's pick alike. Otherwise the most profitable depth that is within the cap and
+  still saves the minimum on its own (not the model's best cut down), else 0. The cap is the
+  largest setback and the lowest room temperature (for the mean comfort, in half degrees),
+  lowered below a depth that kept missing comfort.
+- `recovery_start` = night end − depth ÷ heat-up rate − 30 minutes, on real time (a night with
+  a clock change is an hour shorter or longer): early enough for a room that cooled all the
+  way to the night setpoint, whatever the cooling time constant. A setback that cannot be
+  recovered within the night becomes 0 (and is no option in the economics). The setback economics use the same start
+  (`model.recovery_offset`): the simulated house cools until then and heats at the heat-up
+  rate until it is at comfort, so a slowly cooling house saves less than a just-in-time
+  recovery would suggest. The automation goes back to the day setpoint then.
+
+Every night is recorded (live and in the history replay, through `learn()`), from the
+night's start to three hours after its end: the setback the thermostats really had (comfort
+− the lowest setpoint before the recovery), the lowest room temperature, when the setpoints
+went back up by at least 0.5 K (recovery start), when the room was back within the setpoint
+margin of its temperature at the start (but not above comfort), the mean outdoor temperature
+and the return rise (peak after the recovery start − mean before it). A record only starts
+within 30 minutes of the night start, while the house is still at its day temperature. An
+open window before the house is warm again (until 15 minutes after the night end), or more
+than 20 % of the expected samples (one per 5 minutes) missing, makes the night invalid: a
+restart or outage in the night leaves a gap.
+
+- Comfort is judged only when the recovery started at the plan's `recovery_start` (20
+  minutes slack either way: the automation may run every 10 minutes). A later switch back (a
+  fixed-time schedule, a night without a plan) is late by design, an earlier one (by hand)
+  warm by design. A depth that missed comfort
+  (warm again later than 15 minutes after the night end) in at least half of two or more
+  judged nights caps the depth 0.5 K below it.
+- The return rise of a night needs six return samples before the recovery, three after it,
+  and the house warm again; a window stops the peak (the valves open for the window), and
+  drops the rise when the house was not warm yet. More than 20 % missing return samples drops
+  it too. Only nights in which the house cooled at
+  least 1 K count. After five such nights the upper quartile replaces the configured rise in
+  the economics; until ten it can only raise it, and it is never below 0.5 K. The rise depends
+  mostly on the valves opening fully, not on the depth (a deeper setback recovers longer,
+  which the recovery energy covers). Measured against the night's return with closed valves
+  it is more likely too high than too low; hot-water circulation that keeps the night return
+  high would make it too low, which the floor and the ten nights guard against.
+- The last 120 nights with a setback are kept, and the last 14 without one, so nights
+  without a setback do not push out what the setbacks taught.
+- Known limit: nights tried at a depth the model does not pick still cost or save what they
+  do; three nights per depth keeps that small. The comparison of nights against the next
+  day's heat is not done yet (the meter gives whole days, and the weather differs).
 
 ## Design rules
 

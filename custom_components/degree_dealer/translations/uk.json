@@ -297,6 +297,11 @@
       "learning_days": {
         "name": "Днів навчання"
       }
+    },
+    "switch": {
+      "explore_setback": {
+        "name": "Пробувати зниження"
+      }
     }
   }
 }

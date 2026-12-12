@@ -131,6 +131,33 @@ async def test_a_per_day_meter_is_not_read_from_the_statistics(hass: HomeAssista
     assert all(record.get("meter_kwh") is None for record in learner.days)
 
 
+async def test_learning_again_keeps_the_nights_and_the_plan(hass: HomeAssistant, entry, freezer) -> None:
+    """The replay does not know a past night's plan: the live records keep their comfort verdict."""
+    now = dt_util.start_of_local_day() + timedelta(hours=12)
+    freezer.move_to(now - timedelta(days=2))
+    set_plant(hass)
+    set_climate(hass, "climate.living_trv", 21.0, 21.0, "idle")
+    await async_wait_recording_done(hass)
+    freezer.move_to(now)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coordinator = entry.runtime_data
+    assert coordinator.learner.history["status"] == "done"
+    # a cold morning last night, inside the recorded states
+    night = (now - timedelta(days=1)).replace(hour=22).isoformat()
+    record = {"date": night[:10], "start": night, "depth": 2.0, "valid": True, "comfort_reached": False}
+    plan = {"start": now.replace(hour=22).isoformat(), "depth": 1.0, "mode": "test"}
+    coordinator.learner.nights = [record]
+    coordinator.learner.exploring = True
+    coordinator.learner.night_plan = plan
+    await coordinator.async_learn_from_history()
+    learner = coordinator.learner
+    assert learner.history["status"] == "done"
+    assert (learner.exploring, learner.night_plan) == (True, plan)
+    # the recorded night once, with its verdict
+    assert [night for night in learner.nights if night["date"] == record["date"]] == [record]
+
+
 def test_energy_days_are_local_days_also_when_the_clock_changes() -> None:
     copenhagen = dt_util.get_time_zone("Europe/Copenhagen")
 

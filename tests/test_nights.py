@@ -1,0 +1,335 @@
+"""Night records and the setback plan (pure functions)."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from custom_components.degree_dealer.model import recent_window
+from custom_components.degree_dealer.nights import (
+    NIGHTS_MAX,
+    NIGHTS_WITHOUT_SETBACK_MAX,
+    choose_test_depth,
+    comfort_cap,
+    depth_cap,
+    depth_counts,
+    finish_night,
+    learnt_return_rise,
+    merge_nights,
+    new_night,
+    observe_night,
+    recoverable_depth,
+    recovery_start,
+    trim_nights,
+)
+
+TZ = ZoneInfo("Europe/Copenhagen")
+START = datetime(2026, 1, 10, 21, 0, tzinfo=TZ)
+END = datetime(2026, 1, 11, 7, 0, tzinfo=TZ)
+MARGIN = 0.3
+
+
+PLANNED = "planned"
+
+
+def _run(
+    depth: float,
+    recovery_hour: float | None,
+    warm_hour: float | None,
+    *,
+    rise: float = 5.0,
+    window_at=None,
+    drop_samples=0,
+    gap: tuple[float, float] | None = None,
+    planned=PLANNED,
+    return_gap: tuple[float, float] | None = None,
+):
+    """A night at 22 °C comfort, the setpoint down by depth, back up at recovery_hour after start.
+
+    The plan said heating starts at recovery_hour unless planned is given; samples every 5 minutes.
+    """
+    if planned == PLANNED:
+        planned = (START + timedelta(hours=recovery_hour)).isoformat() if recovery_hour is not None else None
+    night = new_night(START, END, 22.0, 22.0, "test", planned)
+    step = timedelta(minutes=5)
+    now = START
+    i = 0
+    while now < END + timedelta(hours=1):
+        hours = (now - START).total_seconds() / 3600
+        if gap is not None and gap[0] <= hours < gap[1]:
+            now += step
+            continue
+        recovered = recovery_hour is not None and hours >= recovery_hour
+        setpoint = 22.0 if recovered else 22.0 - depth
+        warm = warm_hour is not None and hours >= warm_hour
+        indoor = 22.0 if warm else 22.0 - depth * min(hours / 5, 1.0)
+        ret = 30.0 + rise if recovered else 30.0
+        if return_gap is not None and return_gap[0] <= hours < return_gap[1]:
+            ret = None
+        missing = i < drop_samples
+        observe_night(
+            night,
+            now,
+            None if missing else indoor,
+            setpoint,
+            ret,
+            2.0,
+            window_at is not None and abs(hours - window_at) < 0.01,
+            MARGIN,
+        )
+        now += step
+        i += 1
+    return finish_night(night)
+
+
+def test_finished_night_records_depth_recovery_and_return_rise():
+    record = _run(2.0, 8.0, 9.0)
+    assert record["valid"] is True
+    assert record["depth"] == 2.0
+    assert record["lowest"] == 20.0
+    assert record["drop"] == 2.0
+    assert record["recovery_start"] == (START + timedelta(hours=8)).isoformat()
+    assert record["comfort_reached"] is True
+    assert record["return_rise"] == 5.0
+    assert record["outdoor"] == 2.0
+    assert record["date"] == "2026-01-10"
+
+
+def test_comfort_missed_when_room_is_late():
+    record = _run(2.0, 8.0, 10.5)
+    assert record["comfort_reached"] is False
+
+
+def test_recovery_without_a_plan_or_later_than_planned_is_not_judged():
+    # the owner's own schedule switches back at the end: late by design, not a miss
+    record = _run(2.0, 10.0, 11.0, planned=None)
+    assert record["recovery_start"] == END.isoformat()
+    assert record["comfort_reached"] is None
+    # a few minutes before the end, but an hour after the plan said
+    planned = (START + timedelta(hours=8.9)).isoformat()
+    assert _run(2.0, 9.9, 11.0, planned=planned)["comfort_reached"] is None
+    # within the slack of the plan: judged
+    assert _run(2.0, 9.15, 11.0, planned=planned)["comfort_reached"] is False
+
+
+def test_recovery_earlier_than_planned_is_not_judged():
+    # switched back by hand two hours early: warm by design, not a verdict on the depth
+    planned = (START + timedelta(hours=8)).isoformat()
+    assert _run(2.0, 6.0, 7.0, planned=planned)["comfort_reached"] is None
+
+
+def test_return_rise_needs_the_house_warm_again():
+    assert _run(2.0, 8.0, None)["return_rise"] is None
+    # a window opened after the verdict but before the house is warm cuts the peak
+    record = _run(2.0, 8.0, 11.0, window_at=10.5)
+    assert record["comfort_reached"] is False
+    assert record["return_rise"] is None
+
+
+def test_comfort_target_is_not_above_comfort():
+    # a warm evening (house above comfort at the start) does not make the morning a miss
+    night = new_night(START, END, 21.0, 22.5, "test", (START + timedelta(hours=8)).isoformat())
+    now = START
+    while now < END + timedelta(hours=1):
+        hours = (now - START).total_seconds() / 3600
+        recovered = hours >= 8
+        indoor = 21.0 if hours >= 9 else 20.0
+        observe_night(night, now, indoor, 21.0 if recovered else 19.0, 30.0, 2.0, False, MARGIN)
+        now += timedelta(minutes=5)
+    assert finish_night(night)["comfort_reached"] is True
+
+
+def test_a_gap_in_the_samples_makes_the_night_invalid():
+    # a restart or an outage of three hours: not a valid night for the depth counts
+    assert _run(2.0, 8.0, 9.0, gap=(2.0, 5.0))["reason"] == "missing"
+    assert _run(2.0, 8.0, 9.0, gap=(2.0, 3.0))["valid"] is True
+
+
+def test_return_rise_needs_return_samples():
+    # the return sensor away during the recovery: no rise, but the night is still valid
+    record = _run(2.0, 8.0, 9.0, return_gap=(7.5, 11.0))
+    assert record["valid"] is True
+    assert record["return_rise"] is None
+
+
+def test_no_setback_records_no_recovery():
+    record = _run(0.0, 8.0, None)
+    assert record["depth"] == 0.0
+    assert record["recovery_start"] is None
+    assert record["comfort_reached"] is None
+    assert record["return_rise"] is None
+
+
+def test_open_window_makes_the_night_invalid():
+    assert _run(2.0, 8.0, 9.0, window_at=3.0)["reason"] == "window"
+
+
+def test_open_window_after_comfort_is_ignored():
+    record = _run(2.0, 8.0, 9.0, window_at=9.5)
+    assert record["valid"] is True
+    # but the return peak is not taken from it
+    assert record["return_rise"] == 5.0
+
+
+def test_open_window_after_the_verdict_keeps_a_cold_morning():
+    # not warm by 07:15; airing at 07:30 must not hide the miss
+    record = _run(2.0, 8.0, 11.0, window_at=10.5)
+    assert record["valid"] is True
+    assert record["comfort_reached"] is False
+
+
+def test_many_missing_samples_make_the_night_invalid():
+    # 120 samples in the night, 30 missing: over 20 %
+    assert _run(2.0, 8.0, 9.0, drop_samples=30)["reason"] == "missing"
+    assert _run(2.0, 8.0, 9.0, drop_samples=10)["valid"] is True
+
+
+def _record(depth, comfort_reached=True, valid=True, rise=None, drop=2.0):
+    return {
+        "depth": depth,
+        "comfort_reached": comfort_reached,
+        "valid": valid,
+        "return_rise": rise,
+        "drop": drop,
+        "recovery_start": "2026-01-11T04:30:00+01:00",
+    }
+
+
+def test_depth_counts_use_valid_nights_within_tolerance():
+    nights = [_record(1.0), _record(1.2), _record(2.0, valid=False), _record(2.4), _record(3.0)]
+    assert depth_counts(nights) == {1.0: 2, 2.0: 0, 3.0: 1}
+
+
+def test_choose_test_depth_takes_fewest_then_shallowest_and_respects_cap():
+    assert choose_test_depth([], 3.0) == 1.0
+    nights = [_record(1.0)] * 3 + [_record(2.0)]
+    assert choose_test_depth(nights, 3.0) == 3.0
+    assert choose_test_depth(nights, 2.5) == 2.0
+    full = [_record(depth) for depth in (1.0, 2.0, 3.0) for _ in range(3)]
+    assert choose_test_depth(full, 3.0) is None
+    assert choose_test_depth([], 0.5) is None
+
+
+def test_comfort_cap_lowers_below_a_depth_that_keeps_missing():
+    assert comfort_cap([_record(3.0, False)], 3.0) == 3.0  # one night is not enough
+    nights = [_record(3.0, False), _record(3.0, True), _record(2.0), _record(2.0)]
+    assert comfort_cap(nights, 3.0) == 2.5
+    # the shallowest failing depth wins, and the cap never rises
+    nights += [_record(2.0, False), _record(2.0, False)]
+    assert comfort_cap(nights, 3.0) == 1.5
+    assert comfort_cap(nights, 1.0) == 1.0
+    # unjudged nights (owner's old automation) do not count
+    assert comfort_cap([_record(2.0, None)] * 4, 3.0) == 3.0
+    # a real depth that is not a half degree: the cap is still in half degrees
+    assert comfort_cap([_record(2.4, False)] * 2, 3.0) == 1.5
+
+
+def test_learnt_return_rise_needs_five_nights_that_really_cooled():
+    nights = [_record(2.0, rise=r) for r in (2.0, 3.0, 4.0, 5.0)]
+    assert learnt_return_rise(nights, 3.0) is None
+    nights.append(_record(2.0, rise=0.0, drop=0.3))  # the house hardly cooled (a mild night): ignored
+    assert learnt_return_rise(nights, 3.0) is None
+    nights.append(_record(2.0, rise=6.0))
+    assert learnt_return_rise(nights, 3.0) == 5.5
+    # until ten nights it can only raise the configured rise
+    assert learnt_return_rise(nights, 6.0) == 6.0
+
+
+def test_learnt_return_rise_has_a_floor():
+    nights = [_record(2.0, rise=0.1) for _ in range(10)]
+    assert learnt_return_rise(nights, 3.0) == 0.5
+
+
+def test_depth_cap_in_half_degrees():
+    assert depth_cap(22.0, 19.0, 4.0) == 3.0
+    assert depth_cap(22.0, 20.3, 4.0) == 1.5
+    assert depth_cap(22.0, 21.0, 0.8) == 0.5
+    assert depth_cap(22.0, 23.0, 4.0) == 0.0
+    # a smoothed comfort just under 21 °C still allows 3 K above 18 °C
+    assert depth_cap(20.9999, 18.0, 4.0) == 3.0
+
+
+def test_recovery_start_is_conservative_and_inside_the_window():
+    assert recovery_start(START, END, 2.0, 1.0) == END - timedelta(hours=2, minutes=30)
+    # cannot be recovered within the night: no setback
+    assert recovery_start(START, END, 30.0, 1.0) is None
+    assert recovery_start(START, END, 0.0, 1.0) is None
+    assert recovery_start(START, END, 2.0, 0.0) is None
+
+
+def test_recoverable_test_depth_leaves_time_to_cool():
+    # 10 h night: 30 minutes margin and two hours of cooling leave 7.5 h of heating
+    assert recoverable_depth(START, END, 1.0) == 7.5
+    assert recoverable_depth(START, END, 0.3) == 2.0
+    assert recoverable_depth(START, END, 0.0) == 0.0
+
+
+def test_nights_without_a_setback_do_not_push_out_the_setbacks():
+    setbacks = [{"start": f"s{i}", "depth": 2.0} for i in range(NIGHTS_MAX)]
+    others = [{"start": f"o{i}", "depth": 0.0} for i in range(30)]
+    kept = trim_nights(setbacks + others)
+    assert kept == setbacks + others[-NIGHTS_WITHOUT_SETBACK_MAX:]
+
+
+def test_merge_keeps_the_recorded_verdict_and_adds_missing_nights():
+    recorded = {"start": datetime(2026, 1, 9, 21, tzinfo=TZ).isoformat(), "depth": 2.0, "comfort_reached": False}
+    replayed_same = {**recorded, "comfort_reached": None}
+    replayed_new = {"start": datetime(2026, 1, 8, 21, tzinfo=TZ).isoformat(), "depth": 1.0, "comfort_reached": None}
+    assert merge_nights([recorded], [replayed_new, replayed_same]) == [replayed_new, recorded]
+    # after the night window moved, the replay's record of the same night has another start
+    moved = {**replayed_same, "start": datetime(2026, 1, 9, 22, tzinfo=TZ).isoformat(), "date": "2026-01-09"}
+    assert merge_nights([{**recorded, "date": "2026-01-09"}], [moved]) == [{**recorded, "date": "2026-01-09"}]
+
+
+def test_merge_matches_a_night_whose_start_moved_past_midnight():
+    kept = {
+        "start": datetime(2026, 1, 9, 23, 30, tzinfo=TZ).isoformat(),
+        "end": datetime(2026, 1, 10, 7, 0, tzinfo=TZ).isoformat(),
+        "depth": 2.0,
+        "comfort_reached": False,
+    }
+    moved = {
+        "start": datetime(2026, 1, 10, 0, 30, tzinfo=TZ).isoformat(),
+        "end": datetime(2026, 1, 10, 7, 0, tzinfo=TZ).isoformat(),
+        "depth": 2.0,
+        "comfort_reached": None,
+    }
+    following = {
+        "start": datetime(2026, 1, 11, 0, 30, tzinfo=TZ).isoformat(),
+        "end": datetime(2026, 1, 11, 7, 0, tzinfo=TZ).isoformat(),
+        "depth": 2.0,
+    }
+    assert merge_nights([kept], [moved, following]) == [kept, following]
+
+
+def test_recovery_start_on_the_night_of_the_clock_change():
+    # 21:00 CET to 07:00 CEST is nine real hours: 6 K at 1 K/h plus 30 minutes leaves 2.5 hours
+    start = datetime(2026, 3, 28, 21, 0, tzinfo=TZ)
+    end = datetime(2026, 3, 29, 7, 0, tzinfo=TZ)
+    recovery = recovery_start(start, end, 6.0, 1.0)
+    assert recovery == datetime(2026, 3, 28, 23, 30, tzinfo=TZ)
+
+
+def test_recent_window_over_midnight_and_tail():
+    from datetime import time
+
+    tail = timedelta(hours=3)
+    evening = datetime(2026, 1, 10, 22, 0, tzinfo=TZ)
+    assert recent_window(evening, time(21), time(7), tail) == (START, END)
+    morning = datetime(2026, 1, 11, 9, 0, tzinfo=TZ)
+    assert recent_window(morning, time(21), time(7), tail) == (START, END)
+    afternoon = datetime(2026, 1, 11, 15, 0, tzinfo=TZ)
+    assert recent_window(afternoon, time(21), time(7), tail) is None
+
+
+def test_recent_window_across_dst_change():
+    from datetime import time
+
+    # the night of the spring change: still 21:00 to 07:00 on the wall clock, an hour shorter
+    from datetime import UTC
+
+    now = datetime(2026, 3, 29, 3, 30, tzinfo=TZ)
+    window = recent_window(now, time(21), time(7), timedelta(hours=3))
+    assert window is not None
+    start, end = window
+    assert (start.hour, end.hour) == (21, 7)
+    assert end.astimezone(UTC) - start.astimezone(UTC) == timedelta(hours=9)

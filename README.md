@@ -68,7 +68,9 @@ in the background:
 
 Only days below 12 °C outside are used for the heat loss coefficient (on warmer days sun and
 people heat the house). The button **Learn from history** forgets what was learnt and starts
-over, e.g. after changing rooms or sensors.
+over, e.g. after changing rooms or sensors. It keeps tonight's fixed setback, the *Try setbacks*
+switch and the nights recorded live (with their plan and whether the house was warm in time);
+the replay only adds nights they lack.
 
 ## Dashboard
 
@@ -76,8 +78,9 @@ Degree Dealer adds a dashboard to the sidebar (in Home Assistant's language: Eng
 German, Polish or Ukrainian). It only uses built-in cards:
 
 - **Overview**: status (indoor temperature, the recommendation (supply or return limit) with the reason, heat demand,
-  return above target, cooling), a 48 hour graph of supply and return, the night setback with
-  every depth's saving, tariff cost and net result, and the house model.
+  return above target, cooling), a 48 hour graph of supply and return, the night setback (the
+  night's plan, the nights tried per depth, last night, and every depth's saving, tariff cost
+  and net result) with the *Try setbacks* switch, and the house model.
 - **Rooms**: one section per area with temperature, setpoint, valve demand, window/door,
   in use, humidity, time constant and heat-up rate, and the room's own entities.
 
@@ -96,11 +99,55 @@ in the raw configuration editor.
 | Cooling (supply - return) | Supply minus return temperature |
 | Return above target | The year's return minus the tariff's penalty temperature (attribute `basis`: `annual`, with `annual_return`, `penalty_temperature` and `year_kwh`), or the measured return minus the expected/target return (`measured`) |
 | Heat loss coefficient | UA in W/K, learnt from daily meter data against indoor-outdoor temperature; outlier days are left out (`days_rejected`) |
-| Cooling time constant | How slowly the house cools down (learnt at night while the valves are closed); attributes `fast_drop`, `fast_time_constant` and `slow_time_constant` for the two stages of cooling |
+| Cooling time constant | How slowly the house cools down (learnt at night while the setpoint is below the room temperature and the valves are closed; a measurement in which the room warms up is dropped); attributes `fast_drop`, `fast_time_constant` and `slow_time_constant` for the two stages of cooling |
 | Heat-up rate | How fast the rooms heat up (K/h) |
-| Night setback | Most profitable setback in K for the next night (0 = not worth it); attributes with saving, tariff cost, net and recovery start |
+| Night setback | Setback in K for the coming night (0 = not worth it), fixed an hour before the night and kept until it ends; unknown in a night that has no fixed setback. Attributes `mode` (`test`, `advice`, `preview` before it is fixed, or none in a night without a fixed setback), `recovery_start` (when to go back to the day setpoint), `model_best`, `depth_cap`, `test_nights`, `return_rise`, `last_night`, and saving, tariff cost and net per depth |
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
 | Learn from history (button) | Start over from the recorder history |
+| Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick) |
+
+## Using the night setback
+
+Degree Dealer does not change setpoints. Let your own automation apply the setback: at the
+start of the night set the night setpoint to the day setpoint minus the *Night setback*
+sensor, and go back to the day setpoint at its `recovery_start` attribute (or at the end of
+the night when there is none). When the sensor is unknown, keep your own setback. For example
+(adjust the entities and the night window):
+
+```yaml
+triggers:
+  - trigger: time
+    at: "21:00:00"
+    id: night
+  - trigger: template
+    value_template: >-
+      {{ state_attr('sensor.degree_dealer_night_setback', 'recovery_start') is not none
+         and now() >= as_datetime(state_attr('sensor.degree_dealer_night_setback', 'recovery_start')) }}
+    id: day
+  - trigger: time  # the end of the night, for a night without a fixed setback
+    at: "07:00:00"
+    id: day
+actions:
+  - action: climate.set_temperature
+    target:
+      entity_id: climate.living_room
+    data:
+      temperature: >-
+        {% set day = states('input_number.day_temperature') | float %}
+        {% set setback = states('sensor.degree_dealer_night_setback') | float(1.0) %}
+        {{ day - setback if trigger.id == 'night' else day }}
+```
+
+Every night is recorded (the setback the thermostats had, the lowest temperature, whether the
+house was warm again at the end of the night, and the return rise), so a setback that leaves
+the house cold in the morning is not used again (judged only when heating started at
+`recovery_start`), and the return rise measured replaces the configured one after five nights
+in which the house cooled at least 1 K (until ten nights it can only raise it). The night
+window in Degree Dealer's settings must match your automation's.
+
+The setback is for the house mean comfort temperature: a room with a lower day setpoint can go
+below the lowest room temperature, so clamp each room in the automation if that matters
+(`[day - setback, 17] | max`).
 
 While a window or door in a room is open, the room pauses learning and does not decide the
 advice.

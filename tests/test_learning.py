@@ -26,6 +26,91 @@ def test_room_learns_time_constant_from_a_night_without_heating() -> None:
     assert room.time_constant_samples == 1
 
 
+def test_a_room_held_at_its_setpoint_learns_no_time_constant() -> None:
+    # setpoint 21 °C: the thermostat keeps the room around it with the valve mostly closed, so
+    # the slow drift says nothing about how the house cools (it gave time constants near 100 h)
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        room.update(start + step * STEP, 21.25 - step * 0.007, 21.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 20.6, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant is None
+    assert room.time_constant_samples == 0
+
+
+def test_a_room_that_warms_up_drops_the_measurement() -> None:
+    room = RoomLearner()
+    outdoor = 0.0
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    room.update(start - STEP, 21.0, 21.0, 60.0, outdoor, night=True)  # the valve is still open
+    for step in range(6 * 12):
+        hours = step / 12
+        temp = outdoor + 21 * math.exp(-hours / 60.0)
+        if 24 <= step < 30:
+            temp += 0.3  # half an hour of something heating the room
+        room.update(start + step * STEP, temp, 17.0, 0.0, outdoor, night=True)
+    room.update(start + 73 * STEP, 18.0, 21.0, 100.0, outdoor, night=True)  # heating starts again
+    # the cooling before and after it is not learnt either
+    assert room.time_constant is None
+    assert room.curve_samples == 0
+    # the next night learns again
+    night = start + timedelta(days=1)
+    for step in range(5 * 12):
+        room.update(night + step * STEP, outdoor + 21 * math.exp(-step / 12 / 60.0), 17.0, 0.0, outdoor, night=True)
+    room.update(night + 61 * STEP, 18.0, 21.0, 100.0, outdoor, night=True)
+    assert room.time_constant == pytest.approx(60.0, rel=0.02)
+
+
+def test_a_rise_in_the_first_half_hour_is_the_radiator_cooling_down() -> None:
+    # the setpoint just dropped and the radiator still warms the sensor: not a reason to drop it
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        temp = 21 * math.exp(-step / 12 / 60.0)
+        if step in (2, 3):
+            temp += 0.3
+        room.update(start + step * STEP, temp, 17.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant == pytest.approx(60.0, rel=0.02)
+
+
+def test_a_room_without_a_setpoint_learns_no_time_constant() -> None:
+    # without a setpoint there is no telling whether the thermostat lets the room cool
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        room.update(start + step * STEP, 21 * math.exp(-step / 12 / 60.0), None, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant is None
+
+
+def test_a_dropped_measurement_survives_a_restart() -> None:
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(3 * 12):
+        temp = 21 * math.exp(-step / 12 / 60.0) + (0.3 if step == 30 else 0.0)
+        room.update(start + step * STEP, temp, 17.0, 0.0, 0.0, night=True)
+    assert room.cooling is not None and room.cooling["dropped"]
+    room = RoomLearner.from_dict(room.to_dict())
+    for step in range(36, 5 * 12):
+        room.update(start + step * STEP, 21 * math.exp(-step / 12 / 60.0), 17.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant is None
+    assert room.cooling is None
+
+
+def test_one_sensor_step_up_does_not_drop_the_measurement() -> None:
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        temp = 21 * math.exp(-step / 12 / 60.0)
+        if step == 30:
+            temp += 0.1  # the sensor flickers one step
+        room.update(start + step * STEP, temp, 17.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant == pytest.approx(60.0, rel=0.02)
+
+
 def test_open_window_cancels_the_episode() -> None:
     room = RoomLearner()
     start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)

@@ -297,6 +297,11 @@
       "learning_days": {
         "name": "Days learnt"
       }
+    },
+    "switch": {
+      "explore_setback": {
+        "name": "Try setbacks"
+      }
     }
   }
 }

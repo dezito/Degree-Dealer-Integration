@@ -63,6 +63,7 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
         {"area_id": "bad", "name": "Bad", "climate_entity_ids": ["climate.bad"]},
     ]
     sensors["learn_from_history"] = "button.dd_learn_from_history"
+    sensors["explore_setback"] = "switch.dd_explore_setback"
     config = build_dashboard(texts, sensors, {**plant, "return_limit": "number.limit"}, rooms, "DKK", "supply")
     overview, rooms_view = config["views"]
     assert overview["title"] == "Overblik"
@@ -74,6 +75,8 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     assert "sensor.dd_return_limit_advice" not in entities
     button = next(card for card in tiles if card["entity"] == "button.dd_learn_from_history")
     assert button["tap_action"]["perform_action"] == "button.press"
+    switch = next(card for card in tiles if card["entity"] == "switch.dd_explore_setback")
+    assert switch["tap_action"]["action"] == "toggle"
     graph = next(card for card in _cards(config) if card["type"] == "history-graph")
     # the outdoor sensor is not configured, so it is left out
     assert graph["entities"] == ["sensor.supply", "sensor.return", "sensor.dd_supply_advice"]
@@ -126,6 +129,64 @@ async def test_dashboard_is_added_to_the_sidebar_and_editable(hass: HomeAssistan
         assert "Traceback" not in rendered
     room_text = dd._fill(ROOM, load_texts("en"), indoor="sensor.degree_dealer_indoor_temperature", area=entry.options["rooms"][0]["area_id"])
     assert "40.0 %" in Template(room_text, hass).async_render(parse_result=False)
+
+    # a test night with a recorded last night
+    hass.states.async_set(
+        "sensor.test_setback",
+        "2.0",
+        {
+            "mode": "test",
+            "preview_mode": None,
+            "window_start": "2026-01-10T21:00:00+01:00",
+            "window_end": "2026-01-11T07:00:00+01:00",
+            "comfort_temperature": 22.0,
+            "outdoor_temperature": 1.0,
+            "recovery_start": "2026-01-11T04:30:00+01:00",
+            "model_best": 0.0,
+            "exploring": True,
+            "test_nights": {"1": 3, "2": 1, "3": 0},
+            "test_nights_wanted": 3,
+            "return_rise": 4.0,
+            "return_rise_learnt": False,
+            "last_night": {"date": "2026-01-09", "depth": 1.0, "lowest": 21.1, "comfort_reached": False, "return_rise": 3.5, "valid": True},
+            "options": [],
+            "missing": [],
+        },
+    )
+    setback_text = dd._fill(SETBACK, load_texts("en"), setback="sensor.test_setback", currency="DKK")
+    rendered = Template(setback_text, hass).async_render(parse_result=False)
+    for expected in ("Test setback tonight: 2.0 K", "Trying a depth", "1 K: 3/3, 2 K: 1/3, 3 K: 0/3", "cold morning", "3.5 K"):
+        assert expected in rendered, expected
+    preview = {
+        **hass.states.get("sensor.test_setback").attributes,
+        "mode": "preview",
+        "preview_mode": "test",
+        "last_night": None,
+    }
+    hass.states.async_set("sensor.test_setback", "1.0", preview)
+    rendered = Template(setback_text, hass).async_render(parse_result=False)
+    assert "Test setback tonight: 1.0 K" in rendered and "(Trying a depth)" in rendered
+    texts = load_texts("en")
+    # trying setbacks while the model still learns: the test depth and what is missing
+    hass.states.async_set("sensor.test_setback", "1.0", {**preview, "missing": ["time_constant"]})
+    rendered = Template(setback_text, hass).async_render(parse_result=False)
+    assert "Test setback tonight: 1.0 K" in rendered and texts["missing_tau"] in rendered
+    # a night without a fixed setback
+    hass.states.async_set("sensor.test_setback", "unknown", {**preview, "mode": None, "preview_mode": None})
+    rendered = Template(setback_text, hass).async_render(parse_result=False)
+    assert texts["setback_no_plan"] in rendered and texts["mode_preview"] not in rendered
+    # unknown while the model learns (exploring off): what is missing, not "no plan"
+    hass.states.async_set("sensor.test_setback", "unknown", {**preview, "mode": None, "preview_mode": None, "missing": ["time_constant"]})
+    rendered = Template(setback_text, hass).async_render(parse_result=False)
+    assert texts["setback_no_plan"] not in rendered and texts["missing_tau"] in rendered
+    # unavailable, without attributes: renders, without claiming there is no plan
+    hass.states.async_set("sensor.test_setback", "unavailable", {})
+    rendered = Template(setback_text, hass).async_render(parse_result=False)
+    assert texts["setback_no_plan"] not in rendered
+    # the model's pick: not worth it
+    hass.states.async_set("sensor.test_setback", "0.0", {**preview, "mode": "advice", "preview_mode": None})
+    rendered = Template(setback_text, hass).async_render(parse_result=False)
+    assert texts["setback_not_worth_it"] in rendered and texts["mode_advice"] in rendered
 
     await dashboard.async_save({"views": [{"title": "Mine"}]})
     assert (await dashboard.async_load(False))["views"][0]["title"] == "Mine"

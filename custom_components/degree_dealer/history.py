@@ -33,6 +33,7 @@ from .const import (
 )
 from .learning import MAX_DAYS, HouseLearner
 from .meters import day_energy_kwh
+from .nights import merge_nights
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator
@@ -147,6 +148,12 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
     learner = HouseLearner()
     started = dt_util.now()
     learner.last_tariff = coordinator.learner.last_tariff
+    # the switch and the depth the automation is applying tonight are not learnt: they are kept
+    learner.exploring = coordinator.learner.exploring
+    learner.night_plan = coordinator.learner.night_plan
+    # the nights recorded live are kept (with their plan and comfort verdict)
+    kept_nights = list(coordinator.learner.nights)
+    learner.nights = kept_nights
     if "recorder" not in hass.config.components:
         learner.history = {"status": "no_recorder", "learnt_at": started.isoformat()}
         return learner
@@ -156,6 +163,8 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
         return learner
     options = coordinator.options
     states_start = dt_util.start_of_local_day(started - timedelta(days=instance.keep_days))
+    # the replay records the nights again; the recorded ones are merged back at the end
+    learner.nights = []
 
     # a meter that gives the heat of each day has no readings to diff: its state statistics are
     # left out. Its days come from its daily energy statistic, else from what the live learner
@@ -219,6 +228,8 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
     if learner.meter_per_day:
         # found to be per-day only during the replay: its statistics were amounts, not readings
         drop_statistics_readings(learner)
+    # a recorded night keeps its plan and comfort verdict (the replay does not know a past plan)
+    learner.nights = merge_nights(kept_nights, learner.nights)
 
     learner.history = {
         "status": "done",

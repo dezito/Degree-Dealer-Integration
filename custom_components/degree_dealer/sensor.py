@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
-from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
@@ -16,6 +15,7 @@ from . import DegreeDealerConfigEntry
 from .const import CONF_CONTROL_MODE, CONTROL_RETURN, CONTROL_SUPPLY
 from .coordinator import DegreeDealerCoordinator, DegreeDealerData
 from .entity import DegreeDealerEntity
+from .nights import TEST_NIGHTS
 
 # the entities read the coordinator's data and change only the integration's own settings
 PARALLEL_UPDATES = 0
@@ -78,26 +78,46 @@ def _heat_loss(data: DegreeDealerData) -> dict[str, Any]:
     }
 
 
+def _night(data: DegreeDealerData) -> dict[str, Any] | None:
+    """The plan fixed for the coming night, else what it would be if fixed now.
+
+    During a night without a plan there is none, so the automation keeps its own value rather
+    than following a number that moves in the night. None also while the model is learnt.
+    """
+    return data.night_plan or data.night_preview
+
+
 def _setback_depth(data: DegreeDealerData) -> float | None:
-    """0 when a setback does not pay, unknown while the house model is still being learnt."""
-    if data.setback_missing:
-        return None
-    return data.setback.depth if data.setback else 0.0
+    night = _night(data)
+    return night["depth"] if night else None
 
 
 def _setback(data: DegreeDealerData) -> dict[str, Any]:
     best = data.setback
     window = data.window
-    recovery_start = None
-    if best and window and best.recovery_hours:
-        recovery_start = (window[1] - timedelta(hours=best.recovery_hours)).isoformat()
+    plan = data.night_plan
+    night = _night(data)
     return {
+        # test: a depth being tried, advice: the model's pick, preview: not fixed yet, None: a
+        # night without a fixed setback (or nothing to show yet)
+        "mode": plan["mode"] if plan else ("preview" if data.night_preview else None),
+        "preview_mode": data.night_preview["mode"] if data.night_preview else None,
         "worth_it": best is not None,
         "window_start": window[0].isoformat() if window else None,
         "window_end": window[1].isoformat() if window else None,
         "comfort_temperature": _round(data.comfort),
         "outdoor_temperature": data.outdoor,
-        "recovery_start": recovery_start,
+        # back to the day setpoint: early enough for a room that cooled to the night setpoint
+        "recovery_start": night["recovery_start"] if night else None,
+        "decided_at": plan["decided_at"] if plan else None,
+        "model_best": data.model_best,
+        "depth_cap": data.depth_cap,
+        "exploring": data.exploring,
+        "test_nights": {f"{depth:g}": count for depth, count in data.test_counts.items()},
+        "test_nights_wanted": TEST_NIGHTS,
+        "return_rise": data.return_rise,
+        "return_rise_learnt": data.return_rise_learnt,
+        "last_night": data.last_night,
         **({f"best_{key}": value for key, value in asdict(best).items()} if best else {}),
         "best_net": round(best.net, 2) if best else None,
         "options": [{**asdict(option), "net": round(option.net, 2)} for option in data.setback_options],

@@ -1,0 +1,468 @@
+"""Nights: what a setback did (recorded from the samples) and the plan for the next night.
+
+Plain dicts and pure functions, so the live updates, the history replay and the store share
+them. The owner's own automation applies the depth; Degree Dealer never writes a setpoint.
+"""
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+import math
+from statistics import quantiles
+from typing import Any
+
+from .model import RECOVERY_MARGIN_HOURS, recovery_offset
+
+# the depths tried while trying setbacks is switched on, and the valid nights wanted of each
+TEST_DEPTHS = (1.0, 2.0, 3.0)
+TEST_NIGHTS = 3
+# a test depth must leave the house this long to cool before heating starts
+TEST_MIN_COOLING_HOURS = 2.0
+# a night counts for a depth within this
+DEPTH_TOLERANCE = 0.25  # K
+# the plan for a night is fixed this long before it starts, so the automation has it in time
+PLAN_LEAD = timedelta(hours=1)
+# a night is watched this long after it ends, in case the recovery runs late
+NIGHT_TAIL = timedelta(hours=3)
+# a record must start this soon after the night starts (not after a restart in the middle)
+NIGHT_START_GRACE = timedelta(minutes=30)
+# the live updates and the history replay take a sample this often
+SAMPLE_INTERVAL = timedelta(minutes=5)
+# the setpoints went back up by at least this: the recovery started
+RECOVERY_STEP = 0.5  # K
+# back within the setpoint margin this late after the night end at the latest
+COMFORT_GRACE = timedelta(minutes=15)
+# comfort is only judged when heating started this soon after the plan's recovery start (the
+# automation may run every 10 minutes); a later start is the automation's, not the depth's
+JUDGE_SLACK = timedelta(minutes=20)
+# a depth that missed comfort in at least this share of at least this many judged nights is
+# not used again (the depths below it still are)
+COMFORT_MISS_SHARE = 0.5
+COMFORT_MIN_NIGHTS = 2
+# the return rise of a night needs this many return samples before and after the recovery start
+RETURN_MIN_BEFORE = 6
+RETURN_MIN_AFTER = 3
+# and a house that really cooled (indoor start - lowest)
+RISE_MIN_DROP = 1.0  # K
+# the learnt return rise (upper quartile) is used after this many nights; until the second
+# count it can only raise the configured one, and it is never below the floor
+RETURN_RISE_MIN_NIGHTS = 5
+RETURN_RISE_TRUST_NIGHTS = 10
+RETURN_RISE_FLOOR = 0.5  # K
+# the heat-up rate of the house is learnt from the recoveries of the last nights (house mean,
+# from the start of heating until warm again), so a gradual heat-up, valve presetting and the
+# thermostats' own control are in it: the lower quartile of the last nights, once enough had one
+RECOVERY_RATE_NIGHTS = 5
+RECOVERY_RATE_MIN_NIGHTS = 3
+# a recovery counts when the house rose at least this much; a shorter one than this counts as
+# taking this long (slower than it was: a sensor dropping out of the house mean can lift it
+# across the target in one sample, and a fast house must still learn its rate under 1 K)
+RECOVERY_RATE_MIN_RISE = 0.3  # K
+RECOVERY_RATE_MIN_HOURS = 0.5
+# one that was not warm again before the watch ended counts as a bound (rise so far / time so
+# far) when it was watched at least this long: dropping it would make the house look faster.
+# Without the minimum rise it gives none: a house that did not warm up says nothing about how
+# fast it can, and a rate near zero would stop every setback and so every new measurement
+RECOVERY_RATE_MIN_BOUND_HOURS = 1.0
+# slower rates are raised to the lower end; faster ones are not plausible for a whole house
+# (a glitch) and give none
+RECOVERY_RATE_RANGE = (0.05, 3.0)  # K/h
+# only rates from nights this recent count: last season's house, presetting or automation is
+# not this one's, and a rate too slow to allow a setback ages out (back to the 1 K cap)
+RECOVERY_RATE_MAX_AGE = timedelta(days=30)
+# the median room setpoint going up starts the recovery only when the mean went up this much
+# too (in a larger house, one room changed by hand is not a recovery)
+RECOVERY_MEAN_STEP = 0.25  # K
+# a night with more samples than this share missing is not used
+MAX_MISSING_SHARE = 0.2
+NIGHTS_MAX = 120  # with a setback
+NIGHTS_WITHOUT_SETBACK_MAX = 14
+
+
+def _time(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
+def new_night(
+    start: datetime,
+    end: datetime,
+    comfort: float,
+    indoor: float,
+    plan: str | None,
+    planned_recovery: str | None = None,
+    rate_learnt: bool | None = None,
+) -> dict[str, Any]:
+    """A record for the night from start to end; indoor is the house before it cooled."""
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "comfort": comfort,
+        "indoor_start": indoor,
+        "plan": plan,
+        "planned_recovery": planned_recovery,
+        # whether the plan's recovery start rested on a learnt heat-up rate
+        "rate_learnt": rate_learnt,
+        "setpoint_min": None,
+        "setpoint_median_min": None,
+        "lowest": None,
+        "recovery_start": None,
+        "indoor_recovery": None,
+        "comfort_at": None,
+        "indoor_comfort": None,
+        "indoor_last": None,
+        "last_at": None,
+        "return_sum": 0.0,
+        "return_count": 0,
+        "return_peak": None,
+        "return_after": 0,
+        "return_missing": 0,
+        "return_stopped": False,
+        "outdoor_sum": 0.0,
+        "outdoor_count": 0,
+        "samples": 0,
+        "missing": 0,
+        "invalid": None,
+    }
+
+
+def observe_night(
+    night: dict[str, Any],
+    now: datetime,
+    indoor: float | None,
+    setpoint: float | None,
+    return_temperature: float | None,
+    outdoor: float | None,
+    window_open: bool,
+    margin: float,
+    setpoint_median: float | None = None,
+) -> None:
+    """One sample (house means) during the night or the watch after it.
+
+    setpoint_median: the median of the room setpoints. A gradual heat-up raises the rooms one
+    step at a time, not all at once, so the recovery has started when most rooms went up
+    (the median) even while the mean is still less than a step up.
+    """
+    end = datetime.fromisoformat(night["end"])
+    in_night = now < end
+    recovering = night["recovery_start"] is not None
+    if window_open:
+        # until the comfort verdict: a window opened after it must not hide a cold morning
+        if night["comfort_at"] is None and now <= end + COMFORT_GRACE:
+            night["invalid"] = "window"
+        # the valves open for the window, not for the recovery; before the house is warm again
+        # the peak is not complete yet
+        night["return_stopped"] = True
+        if night["comfort_at"] is None:
+            night["return_cut"] = True
+    if in_night:
+        night["samples"] += 1
+        if indoor is None or setpoint is None:
+            night["missing"] += 1
+        if setpoint is not None and not recovering:
+            night["setpoint_min"] = setpoint if night["setpoint_min"] is None else min(night["setpoint_min"], setpoint)
+        if setpoint_median is not None and not recovering:
+            # .get: a night stored by an earlier version has no median yet
+            low_median = night.get("setpoint_median_min")
+            night["setpoint_median_min"] = setpoint_median if low_median is None else min(low_median, setpoint_median)
+        if indoor is not None:
+            night["lowest"] = indoor if night["lowest"] is None else min(night["lowest"], indoor)
+        if outdoor is not None:
+            night["outdoor_sum"] += outdoor
+            night["outdoor_count"] += 1
+    low = night["setpoint_min"]
+    low_median = night.get("setpoint_median_min")
+    rose = setpoint is not None and low is not None and (
+        setpoint >= low + RECOVERY_STEP
+        or (
+            setpoint >= low + RECOVERY_MEAN_STEP
+            and setpoint_median is not None
+            and low_median is not None
+            and setpoint_median >= low_median + RECOVERY_STEP
+        )
+    )
+    if not recovering and low is not None and night["comfort"] - low >= RECOVERY_STEP and rose:
+        night["recovery_start"] = now.isoformat()
+        recovering = True
+    if recovering and night["comfort_at"] is None and indoor is not None:
+        # the house when heating started (the first sample with a temperature) and the latest
+        # one, for the heat-up rate of a recovery that is not warm again before the watch ends
+        if night.get("indoor_recovery") is None:
+            night["indoor_recovery"] = indoor
+        night["indoor_last"] = indoor
+        night["last_at"] = now.isoformat()
+    if return_temperature is None:
+        if in_night or recovering:
+            night["return_missing"] += 1
+    elif recovering:
+        if not night["return_stopped"]:
+            peak = night["return_peak"]
+            night["return_peak"] = return_temperature if peak is None else max(peak, return_temperature)
+            night["return_after"] += 1
+    elif in_night:
+        night["return_sum"] += return_temperature
+        night["return_count"] += 1
+    # warm again: within the margin of where it started, but not above comfort (a warm evening)
+    target = min(night["indoor_start"], night["comfort"]) - margin
+    if recovering and night["comfort_at"] is None and indoor is not None and indoor >= target:
+        night["comfort_at"] = now.isoformat()
+        night["indoor_comfort"] = indoor
+
+
+def _recovery_rate(night: dict[str, Any], recovery: datetime | None, comfort_at: datetime | None) -> tuple[float | None, bool]:
+    """The house's heat-up rate in this night's recovery and whether it is only a bound.
+
+    From the start of heating until warm again. A recovery that was not warm again before the
+    watch ended gives the rate so far (rise so far over time so far): it was still heating,
+    and dropping the night would make the house look faster. A window during the recovery
+    leaves the night out.
+    """
+    start_temp = night.get("indoor_recovery")
+    if recovery is None or start_temp is None or night.get("return_cut"):
+        return None, False
+    if comfort_at is not None:
+        temp, at, bound = night.get("indoor_comfort"), comfort_at, False
+    else:
+        temp, at, bound = night.get("indoor_last"), _time(night.get("last_at")), True
+    if temp is None or at is None:
+        return None, False
+    hours = (at - recovery).total_seconds() / 3600
+    rise = temp - start_temp
+    if rise < RECOVERY_RATE_MIN_RISE or (bound and hours < RECOVERY_RATE_MIN_BOUND_HOURS):
+        return None, False
+    low, high = RECOVERY_RATE_RANGE
+    rate = rise / max(hours, RECOVERY_RATE_MIN_HOURS)
+    if rate > high:
+        return None, False
+    return round(max(rate, low), 3), bound
+
+
+def finish_night(night: dict[str, Any]) -> dict[str, Any]:
+    """What the night did: depth, lowest temperature, recovery, comfort and return rise."""
+    start = datetime.fromisoformat(night["start"])
+    end = datetime.fromisoformat(night["end"])
+    low = night["setpoint_min"]
+    depth = round(night["comfort"] - low, 1) if low is not None else None
+    recovery = _time(night["recovery_start"])
+    comfort_at = _time(night["comfort_at"])
+    planned = _time(night["planned_recovery"])
+    # only a recovery that started when the plan said is judged: a later one (the owner's own
+    # schedule, a restart) is late by design, an earlier one (by hand) warm by design
+    # nor one planned on a guessed heat-up rate: a miss would be the guess's, and capping the
+    # depth for it would keep the house from ever measuring its rate
+    comfort_reached = None
+    if (
+        recovery is not None
+        and planned is not None
+        and night.get("rate_learnt") is True
+        and abs(recovery - planned) <= JUDGE_SLACK
+    ):
+        comfort_reached = comfort_at is not None and comfort_at <= end + COMFORT_GRACE
+    # samples the night should have had (a restart or an outage leaves a gap)
+    expected = max(round((end.astimezone(UTC) - start.astimezone(UTC)) / SAMPLE_INTERVAL), 1)
+    missing = night["missing"] + max(expected - night["samples"], 0)
+    return_rise = None
+    # the whole recovery must be seen: until the house was warm again, without a window cutting it
+    if (
+        night["return_peak"] is not None
+        and comfort_at is not None
+        and not night.get("return_cut")
+        and night["return_count"] >= RETURN_MIN_BEFORE
+        and night["return_after"] >= RETURN_MIN_AFTER
+        and night["return_missing"] <= expected * MAX_MISSING_SHARE
+    ):
+        return_rise = round(night["return_peak"] - night["return_sum"] / night["return_count"], 1)
+    reason = night["invalid"]
+    if reason is None and (not night["samples"] or missing > expected * MAX_MISSING_SHARE):
+        reason = "missing"
+    lowest = night["lowest"]
+    rate, rate_bound = _recovery_rate(night, recovery, comfort_at) if reason is None else (None, False)
+    return {
+        "date": night["start"][:10],
+        "start": night["start"],
+        "end": night["end"],
+        "plan": night["plan"],
+        "depth": depth,
+        "lowest": round(lowest, 2) if lowest is not None else None,
+        "drop": round(night["indoor_start"] - lowest, 2) if lowest is not None else None,
+        "planned_recovery": night["planned_recovery"],
+        "recovery_start": night["recovery_start"],
+        "comfort_at": night["comfort_at"],
+        "comfort_reached": comfort_reached,
+        "return_rise": return_rise,
+        "heat_up_rate": rate,
+        "heat_up_rate_bound": rate_bound,
+        "outdoor": round(night["outdoor_sum"] / night["outdoor_count"], 1) if night["outdoor_count"] else None,
+        "valid": reason is None,
+        "reason": reason,
+    }
+
+
+def _near(night: dict[str, Any], depth: float) -> bool:
+    return night.get("valid") and night.get("depth") is not None and abs(night["depth"] - depth) <= DEPTH_TOLERANCE
+
+
+def depth_counts(nights: list[dict[str, Any]], depths: tuple[float, ...] = TEST_DEPTHS) -> dict[float, int]:
+    """Valid nights with each depth (whoever set it)."""
+    return {depth: sum(1 for night in nights if _near(night, depth)) for depth in depths}
+
+
+def comfort_cap(nights: list[dict[str, Any]], cap: float) -> float:
+    """The deepest setback still allowed: below each depth that kept missing comfort."""
+    judged = [night for night in nights if night.get("valid") and night.get("comfort_reached") is not None and night.get("depth")]
+    for depth in sorted({night["depth"] for night in judged}):
+        near = [night for night in judged if abs(night["depth"] - depth) <= DEPTH_TOLERANCE]
+        missed = sum(1 for night in near if not night["comfort_reached"])
+        if len(near) >= COMFORT_MIN_NIGHTS and missed >= COMFORT_MISS_SHARE * len(near):
+            return min(cap, _half_degrees(depth - 0.5))
+    return cap
+
+
+def _recent(night: dict[str, Any], now: datetime) -> bool:
+    try:
+        return now - datetime.fromisoformat(night["end"]) <= RECOVERY_RATE_MAX_AGE
+    except (KeyError, TypeError, ValueError):
+        return False  # stored by another version
+
+
+def _usable_rate(night: dict[str, Any]) -> bool:
+    """A rate within today's rules (an earlier version clamped instead of dropping)."""
+    rate = night.get("heat_up_rate")
+    if not isinstance(rate, int | float):
+        return False
+    low, high = RECOVERY_RATE_RANGE
+    # a bound at the floor is an earlier version's night that did not warm up at all
+    return low <= rate <= high and not (night.get("heat_up_rate_bound") and rate <= low)
+
+
+def learnt_heat_up_rate(nights: list[dict[str, Any]], now: datetime) -> float | None:
+    """How fast the house heats up again after a night (lower quartile of the last nights).
+
+    Only the last nights count, and only recent ones: a gradual heat-up or a new valve
+    presetting makes the older ones too fast. None until enough nights had a recovery: the
+    setback stays capped then.
+    """
+    rates = [
+        night["heat_up_rate"]
+        for night in nights
+        if night.get("valid") and _usable_rate(night) and _recent(night, now)
+    ][-RECOVERY_RATE_NIGHTS:]
+    if len(rates) < RECOVERY_RATE_MIN_NIGHTS:
+        return None
+    return round(quantiles(rates, n=4, method="inclusive")[0], 3)
+
+
+def learnt_return_rise(nights: list[dict[str, Any]], configured: float) -> float | None:
+    """The return rise of a recovery (upper quartile), once enough nights had one.
+
+    Only nights in which the house really cooled and heated back up count. The rise depends
+    mostly on the valves opening fully, not on the depth (a deeper setback recovers longer,
+    which recovery_kwh covers). Measured against the night's return with closed valves, it is
+    more likely too high than too low; until enough nights it can only raise the configured one.
+    """
+    rises = [
+        night["return_rise"]
+        for night in nights
+        if night.get("valid")
+        and night.get("return_rise") is not None
+        and night.get("recovery_start")
+        and (night.get("drop") or 0) >= RISE_MIN_DROP
+    ]
+    if len(rises) < RETURN_RISE_MIN_NIGHTS:
+        return None
+    rise = quantiles(rises, n=4)[2]
+    if len(rises) < RETURN_RISE_TRUST_NIGHTS:
+        rise = max(rise, configured)
+    return round(max(rise, RETURN_RISE_FLOOR), 1)
+
+
+def choose_test_depth(nights: list[dict[str, Any]], cap: float) -> float | None:
+    """The allowed test depth with the fewest valid nights (the shallowest first), until each has enough."""
+    counts = depth_counts(nights)
+    open_depths = [depth for depth in TEST_DEPTHS if depth <= cap + 1e-9 and counts[depth] < TEST_NIGHTS]
+    if not open_depths:
+        return None
+    return min(open_depths, key=lambda depth: (counts[depth], depth))
+
+
+def _half_degrees(value: float) -> float:
+    # rounded first: a smoothed comfort of 20.9999 must still allow 3 K above 18 °C
+    return max(math.floor(round(value, 2) * 2) / 2, 0.0)
+
+
+def depth_cap(comfort: float, min_room_temperature: float, max_setback: float) -> float:
+    """The deepest setback the settings allow, in half degrees."""
+    return _half_degrees(min(max_setback, comfort - min_room_temperature))
+
+
+def _hours(window_start: datetime, window_end: datetime) -> float:
+    return (window_end.astimezone(UTC) - window_start.astimezone(UTC)).total_seconds() / 3600
+
+
+def recoverable_depth(window_start: datetime, window_end: datetime, heat_up_rate: float) -> float:
+    """The deepest test that still leaves the house time to cool before heating starts."""
+    hours = _hours(window_start, window_end) - RECOVERY_MARGIN_HOURS - TEST_MIN_COOLING_HOURS
+    return _half_degrees(hours * heat_up_rate) if heat_up_rate > 0 else 0.0
+
+
+def trim_nights(nights: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The nights kept: the last NIGHTS_MAX with a setback and the last few without one.
+
+    Nights without a setback must not push out the test nights, the misses and the return
+    rises learnt from setbacks. The order (by start) is kept.
+    """
+    setback = [night for night in nights if (night.get("depth") or 0) >= RECOVERY_STEP]
+    other = [night for night in nights if (night.get("depth") or 0) < RECOVERY_STEP]
+    keep = {id(night) for night in setback[-NIGHTS_MAX:] + other[-NIGHTS_WITHOUT_SETBACK_MAX:]}
+    return [night for night in nights if id(night) in keep]
+
+
+def _start(night: dict[str, Any]) -> datetime:
+    try:
+        return datetime.fromisoformat(night["start"]).astimezone(UTC)
+    except (KeyError, TypeError, ValueError):
+        return datetime.min.replace(tzinfo=UTC)
+
+
+def _span(night: dict[str, Any]) -> tuple[datetime, datetime] | None:
+    try:
+        return (
+            datetime.fromisoformat(night["start"]).astimezone(UTC),
+            datetime.fromisoformat(night["end"]).astimezone(UTC),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def merge_nights(kept: list[dict[str, Any]], replayed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Recorded nights plus the replayed ones they lack.
+
+    A recorded night keeps its plan and comfort verdict: the replay does not know the plan a
+    past night had, so its record of that night is not judged.
+    """
+    # by time: after a change of the night window the same night has another start (perhaps on
+    # another date), and must not be counted twice
+    spans = [span for night in kept if (span := _span(night)) is not None]
+    # a record without its end (stored by another version) is matched by its date
+    dates = {str(night.get("start"))[:10] for night in kept if _span(night) is None}
+
+    def known(night: dict[str, Any]) -> bool:
+        span = _span(night)
+        if span is not None and any(span[0] < end and start < span[1] for start, end in spans):
+            return True
+        return str(night.get("start"))[:10] in dates
+
+    nights = kept + [night for night in replayed if not known(night)]
+    return trim_nights(sorted(nights, key=_start))
+
+
+def recovery_start(window_start: datetime, window_end: datetime, depth: float, heat_up_rate: float) -> datetime | None:
+    """When to go back to the day setpoint: early enough for a room that cooled the whole depth.
+
+    The same rule as the setback economics (model.recovery_offset), on real time (a night with a
+    clock change is an hour shorter or longer). None: no setback, or one that cannot be
+    recovered within the night.
+    """
+    start = window_start.astimezone(UTC)
+    offset = recovery_offset(_hours(window_start, window_end), depth, heat_up_rate)
+    if not offset:
+        return None
+    return (start + timedelta(hours=offset)).astimezone(window_start.tzinfo)

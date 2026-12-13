@@ -56,10 +56,10 @@ alongside implementing the request. Point out assumptions that look wrong.
   `strings.json` in every language. Still missing before a HACS submission:
   `custom_components/degree_dealer/brand/icon.png`, the HACS and hassfest
   workflows, and README install and removal sections.
-- Releases: `hacs.json` has `zip_release` with `filename: degree_dealer.zip`,
-  so HACS installs from that release asset (its download count is the install
-  count). `.github/workflows/release.yml` builds it from
-  `custom_components/degree_dealer/` (files at the zip root) when a release is
+- Releases: `hacs.json` does not use `zip_release` yet, so HACS installs the
+  tagged source and Home Assistant shows the `version` in `manifest.json`: set it
+  before tagging. `.github/workflows/release.yml` still builds `degree_dealer.zip`
+  from `custom_components/degree_dealer/` (files at the zip root) when a release is
   published; run it by hand with a tag for a release that lacks the zip. It
   sets `manifest.json` `version` in the zip from the tag (`v0.1.0` -> `0.1.0`)
   after `.github/check_version.py` has rejected versions Home Assistant won't
@@ -81,6 +81,16 @@ alongside implementing the request. Point out assumptions that look wrong.
 - Rooms are Home Assistant areas. `discovery.py` pre-fills each room with the
   area's thermostats, temperature, valve, window/door, motion and humidity
   entities; the user can adjust them in the flow.
+- Night setback: Degree Dealer never writes setpoints; it publishes tonight's depth
+  and `recovery_start`, and the user's own automation applies them. The night plan
+  is fixed only in the hour before the night starts and kept until the night ends.
+  The economics use the same recovery start as the published `recovery_start`
+  (`model.recovery_offset`). Comfort is judged only for nights whose recovery
+  started at the plan's time. The heat-up rate is the house's, learnt from the last
+  nights' recoveries (`nights.learnt_heat_up_rate`: at least three of the last five
+  within 30 days). While it is not learnt, the setback is capped at 1 K and comfort is
+  not judged. The comfort temperature is learnt only from setpoints unchanged for
+  three hours.
 
 ## Code map
 
@@ -96,10 +106,13 @@ custom_components/degree_dealer/
 ├── history.py       First start / button: statistics + replay of recorded states
 ├── button.py        Learn from history
 ├── entity.py        Base entity (device, translation key)
-├── learning.py      Stored learning: daily records, time constant, heat-up rate
+├── learning.py      Stored learning: daily records, time constant, room heat-up rates
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
 ├── model.py         Pure maths: heat loss fit, supply advice, setback economics
-└── sensor.py        The published sensors
+├── nights.py        Night records and the night plan: test depths, cap, recovery start,
+│                    house heat-up rate
+├── sensor.py        The published sensors
+└── switch.py        Try setbacks (test nights at 1, 2 and 3 K)
 ```
 
 ## Tests

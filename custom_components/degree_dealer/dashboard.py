@@ -112,6 +112,8 @@ def _tile(entity_id: str) -> dict[str, Any]:
     card: dict[str, Any] = {"type": "tile", "entity": entity_id}
     if entity_id.startswith("button."):
         card["tap_action"] = {"action": "perform-action", "perform_action": "button.press", "target": {"entity_id": entity_id}}
+    elif entity_id.startswith("switch."):
+        card["tap_action"] = {"action": "toggle"}
     return card
 
 
@@ -149,33 +151,41 @@ ADVICE = (
 )
 
 SETBACK = """\
-{% set e = '<<setback>>' %}
-{% if states(e) in ['unknown', 'unavailable'] %}
-**[[setback_learning]]**
-{% set m = state_attr(e, 'missing') or [] %}{% if 'heat_loss_coefficient' in m %}
+{% set e = '<<setback>>' %}{% set mode = state_attr(e, 'mode') %}{% set pm = state_attr(e, 'preview_mode') %}{% set m = state_attr(e, 'missing') or [] %}
+{% if states(e) in ['unknown', 'unavailable'] %}{% if not m and states(e) == 'unknown' and state_attr(e, 'window_start') is not none %}**[[setback_no_plan]]**{% endif %}
+{% elif mode == 'test' or pm == 'test' %}**[[setback_test]]: {{ states(e) }} K**
+{% elif states(e) | float(0) > 0 %}**[[setback_worth_it]]: {{ states(e) }} K**
+{% else %}**[[setback_not_worth_it]]**
+{% endif %}
+{% if m %}**[[setback_learning]]**
+{% if 'heat_loss_coefficient' in m %}
 - [[missing_ua]]{% endif %}{% if 'time_constant' in m %}
 - [[missing_tau]]{% endif %}{% if 'comfort_temperature' in m %}
 - [[missing_comfort]]{% endif %}{% if 'outdoor_temperature' in m %}
 - [[missing_outdoor]]{% endif %}{% if 'return_tariff' in m %}
 - [[missing_tariff]]{% endif %}
-{% else %}
-{% if state_attr(e, 'worth_it') %}**[[setback_worth_it]]: {{ states(e) }} K**{% else %}**[[setback_not_worth_it]]**{% endif %}
+{% endif %}
 
 | | |
 |---|---|
-| [[setback_window]] | {{ as_timestamp(state_attr(e, 'window_start')) | timestamp_custom('%H:%M') }} - {{ as_timestamp(state_attr(e, 'window_end')) | timestamp_custom('%H:%M') }} |
+| [[setback_mode]] | {% if mode == 'test' %}[[mode_test]]{% elif mode == 'advice' %}[[mode_advice]]{% elif mode == 'preview' %}[[mode_preview]]{% if pm == 'test' %} ([[mode_test]]){% endif %}{% else %}-{% endif %} |
+| [[setback_window]] | {% if state_attr(e, 'window_start') and state_attr(e, 'window_end') %}{{ as_timestamp(state_attr(e, 'window_start')) | timestamp_custom('%H:%M') }} - {{ as_timestamp(state_attr(e, 'window_end')) | timestamp_custom('%H:%M') }}{% else %}-{% endif %} |
 | [[comfort]] | {{ state_attr(e, 'comfort_temperature') }} °C |
 | [[outdoor]] | {{ state_attr(e, 'outdoor_temperature') }} °C |
-{% if state_attr(e, 'worth_it') %}| [[lowest_temperature]] | {{ state_attr(e, 'best_lowest_temperature') }} °C |
 | [[recovery_start]] | {{ as_timestamp(state_attr(e, 'recovery_start')) | timestamp_custom('%H:%M') if state_attr(e, 'recovery_start') else '-' }} |
+| [[model_best]] | {{ state_attr(e, 'model_best') if state_attr(e, 'model_best') is not none else '-' }} K |
+| [[explore]] | {% if state_attr(e, 'exploring') %}[[explore_on]]{% else %}[[explore_off]]{% endif %} |
+| [[test_nights]] | {% for depth, count in (state_attr(e, 'test_nights') or {}).items() %}{{ depth }} K: {{ count }}/{{ state_attr(e, 'test_nights_wanted') }}{% if not loop.last %}, {% endif %}{% endfor %} |
+| [[return_rise]] | {{ state_attr(e, 'return_rise') }} K ({% if state_attr(e, 'return_rise_learnt') %}[[learnt]]{% else %}[[configured]]{% endif %}) |
+{% set n = state_attr(e, 'last_night') %}{% if n %}| [[last_night]] | {{ n.date }}: {{ n.depth if n.depth is not none else '-' }} K, [[lowest_temperature]] {{ n.lowest if n.lowest is not none else '-' }} °C, {% if n.comfort_reached is none %}[[comfort_unknown]]{% elif n.comfort_reached %}[[comfort_ok]]{% else %}[[comfort_missed]]{% endif %}{% if n.return_rise is not none %}, [[return_rise]] {{ n.return_rise }} K{% endif %}{% if not n.valid %} ([[night_invalid]]){% endif %} |
+{% endif %}{% if state_attr(e, 'worth_it') %}| [[lowest_temperature]] | {{ state_attr(e, 'best_lowest_temperature') }} °C |
 | [[net]] | {{ state_attr(e, 'best_net') }} <<currency>> |
 {% endif %}
 {% set options = state_attr(e, 'options') or [] %}{% if options %}
 | [[depth]] | [[saving]] | [[penalty]] | [[net]] |
 |---|---|---|---|
 {% for o in options %}| {{ o.depth }} K | {{ o.saving_kwh }} kWh / {{ o.saving_cost }} <<currency>> | {{ o.penalty_cost }} <<currency>> | {{ o.net }} <<currency>> |
-{% endfor %}{% endif %}
-{% endif %}"""
+{% endfor %}{% endif %}"""
 
 MODEL = """\
 {% set e = '<<heat_loss>>' %}{% set source = state_attr(e, 'source') %}
@@ -263,7 +273,7 @@ def build_dashboard(
     setback = [
         _heading(texts["section_setback"], "mdi:weather-night"),
         _read_more(texts, "help_setback"),
-        *_tiles([sensors.get("night_setback")]),
+        *_tiles([sensors.get("night_setback"), sensors.get("explore_setback")]),
         _markdown(_fill(SETBACK, texts, **values)),
     ]
     model = [
@@ -375,6 +385,7 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
     registry = er.async_get(hass)
     sensors = {key: registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}") for key in SENSOR_KEYS}
     sensors["learn_from_history"] = registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_learn_from_history")
+    sensors["explore_setback"] = registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_explore_setback")
     plant = {
         "supply": options.get(CONF_SUPPLY),
         "return": options.get(CONF_RETURN),

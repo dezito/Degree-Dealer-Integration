@@ -7,10 +7,16 @@ from statistics import median
 from typing import Any
 
 from .model import cooling_time_constant, fit_cooling_curve
+from .nights import NIGHT_START_GRACE, finish_night, learnt_heat_up_rate, new_night, observe_night, trim_nights
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
 LEARN_SMOOTHING = 0.2  # weight of a new time constant / heat-up rate
 COMFORT_SMOOTHING = 0.05
+# the comfort temperature is only learnt from setpoints that have not changed for this long: a
+# gradual heat-up (and its fallback after three hours) passes the lower steps on its way up
+COMFORT_STEADY = timedelta(hours=3)
+# a change of the mean setpoint smaller than this is rounding, not a change
+SETPOINT_CHANGE = 0.05  # K
 
 # cooling: the thermostat sits next to the radiator, which is still warm right after the valve closes
 COOLING_SETTLE_HOURS = 0.5
@@ -22,10 +28,24 @@ TIME_CONSTANT_RANGE = (5.0, 1000.0)  # h
 # a larger drop right after the valve closes is a draught, a sensor in the sun or a moved
 # thermostat, not the radiator cooling down
 MAX_FAST_DROP = 5.0  # K
+# a room that warms up more than this above the lowest temperature of the episode is heated by
+# something (sun, people, a neighbouring room, the radiator after all): the whole episode is
+# dropped. A little more than one 0.1 K step of the sensors
+COOLING_MAX_RISE = 0.15  # K
 
 # a cooling curve starts at the valve closing only when the valve was seen open this recently
 # (a sensor gap or a restart would otherwise put hour 0 somewhere after the fast stage)
 VALVE_CLOSED_WITHIN = timedelta(minutes=15)
+
+NIGHT_PLAN_KEYS = ("start", "end", "depth", "mode", "recovery_start", "decided_at")
+
+
+def _night_plan(value: Any) -> dict[str, Any] | None:
+    """A stored night plan, if it has what the sensor reads."""
+    if not isinstance(value, dict) or any(key not in value for key in NIGHT_PLAN_KEYS):
+        return None
+    return value if isinstance(value["depth"], (int, float)) else None
+
 
 HEATING_MIN_DEMAND = 50.0  # %
 HEATING_MIN_HOURS = 0.5
@@ -120,19 +140,35 @@ class RoomLearner:
         night: bool,
         margin: float = DEFAULT_SETPOINT_MARGIN,
     ) -> None:
-        # only at night: sun and cooking would make the house look better insulated than it is
-        idle = raw_demand is not None and raw_demand <= 1.0 and (setpoint is None or temperature >= setpoint - margin)
+        # only while the setpoint lets the room cool (above it by more than the margin): a room
+        # held at its setpoint is heated on and off and would look far better insulated than it
+        # is. Only at night: sun and cooking would do the same
+        idle = (
+            raw_demand is not None
+            and raw_demand <= 1.0
+            and setpoint is not None
+            and temperature > setpoint + margin
+        )
         if not (idle and night and outdoor is not None):
             self._finish_cooling()
             return
         episode = self.cooling
         if episode is None:
-            self.cooling = {"start": now.isoformat(), "t0": None, "temp0": None, "outdoor_sum": 0.0, "outdoor_count": 0}
+            self.cooling = {
+                "start": now.isoformat(),
+                "t0": None,
+                "temp0": None,
+                "outdoor_sum": 0.0,
+                "outdoor_count": 0,
+            }
             if (opened := _time(self.valve_open_at)) is not None and now - opened <= VALVE_CLOSED_WITHIN:
                 # every sample (hours, °C, outdoor °C) from the moment the valve closed: the first
                 # hour holds the fast stage. An episode that starts later (the night starts, a
                 # window closes, a long night goes on) has no fast stage to fit.
                 self.cooling["curve"] = [[0.0, round(temperature, 2), round(outdoor, 2)]]
+            return
+        if episode.get("dropped"):
+            # the room warmed up in this episode: nothing is learnt until it ends
             return
         start = _time(episode["start"])
         if start is None or (now - start).total_seconds() / 3600 > COOLING_MAX_HOURS:
@@ -146,7 +182,15 @@ class RoomLearner:
             if hours >= COOLING_SETTLE_HOURS:
                 episode["t0"] = now.isoformat()
                 episode["temp0"] = temperature
+                episode["low"] = round(temperature, 2)
             return
+        # a rise is only judged after the settling time: the radiator's after-heat can still lift
+        # the sensor right after the setpoint drops
+        low = episode.get("low", round(episode["temp0"], 2))
+        if round(temperature - low, 2) > COOLING_MAX_RISE:
+            self.cooling = {"start": episode["start"], "dropped": True}
+            return
+        episode["low"] = min(low, round(temperature, 2))
         # the single time constant uses the outdoor mean after the settling time
         episode["outdoor_sum"] += outdoor
         episode["outdoor_count"] += 1
@@ -265,6 +309,15 @@ class HouseLearner:
     # and volume factor are still charged on the whole rise, so a missing tariff never makes a
     # setback cheaper
     last_tariff: dict[str, Any] | None = None
+    # trying setbacks of different depths (the switch), the plan fixed for the coming night and
+    # the nights recorded (nights.py)
+    exploring: bool = False
+    night_plan: dict[str, Any] | None = None
+    night: dict[str, Any] | None = None
+    nights: list[dict[str, Any]] = field(default_factory=list)
+    # the mean setpoint last seen and when it last changed (for the comfort temperature)
+    setpoint_last: float | None = None
+    setpoint_changed: str | None = None
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
@@ -299,6 +352,71 @@ class HouseLearner:
         self.days = [day for day in self.days if day["date"] != self.day] + [record]
         self.days = self.days[-MAX_DAYS:]
 
+    def observe_night(
+        self,
+        now: datetime,
+        window: tuple[datetime, datetime] | None,
+        indoor: float | None,
+        setpoint: float | None,
+        return_temperature: float | None,
+        outdoor: float | None,
+        window_open: bool,
+        margin: float,
+        setpoint_median: float | None = None,
+    ) -> None:
+        """Record what the night does: window is the night now running or just ended (with its watch)."""
+        night = self.night
+        if night is not None and (window is None or night.get("start") != window[0].isoformat()):
+            self._finish_night()
+            night = None
+        if window is None:
+            return
+        start, end = window
+        if night is None:
+            # only from the start of the night: the house must still be at its day temperature
+            if now >= end or now - start > NIGHT_START_GRACE or indoor is None or self.comfort is None:
+                return
+            plan = self.night_plan if self.night_plan and self.night_plan.get("start") == start.isoformat() else None
+            night = self.night = new_night(
+                start,
+                end,
+                self.comfort,
+                indoor,
+                plan.get("mode") if plan else None,
+                plan.get("recovery_start") if plan else None,
+                plan.get("rate_learnt") if plan else None,
+            )
+        try:
+            observe_night(night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin, setpoint_median)
+        except (KeyError, TypeError, ValueError):
+            self.night = None  # stored by another version
+
+    def _finish_night(self) -> None:
+        night, self.night = self.night, None
+        if not night:
+            return
+        try:
+            record = finish_night(night)
+        except (KeyError, TypeError, ValueError):
+            return  # stored by another version
+        self.nights = trim_nights([old for old in self.nights if old.get("start") != record["start"]] + [record])
+
+    def track_setpoint(self, now: datetime, setpoint: float | None) -> None:
+        """Note when the mean setpoint changed (every sample, day and night)."""
+        if setpoint is None:
+            return
+        if self.setpoint_last is not None and abs(setpoint - self.setpoint_last) > SETPOINT_CHANGE:
+            self.setpoint_changed = now.isoformat()
+        self.setpoint_last = setpoint
+
+    def setpoint_steady(self, now: datetime) -> bool:
+        """The setpoints have not changed for COMFORT_STEADY (a gradual heat-up is over)."""
+        try:
+            changed = _time(self.setpoint_changed)
+        except (TypeError, ValueError):
+            return True  # stored by another version
+        return changed is None or now - changed >= COMFORT_STEADY
+
     def update_comfort(self, setpoint: float) -> None:
         self.comfort = _blend(self.comfort, setpoint, COMFORT_SMOOTHING)
 
@@ -331,9 +449,14 @@ class HouseLearner:
         values = [room.time_constant for room in self.rooms.values() if room.time_constant is not None]
         return median(values) if values else None
 
-    def heat_up_rate(self) -> float | None:
-        values = [room.heat_up_rate for room in self.rooms.values() if room.heat_up_rate is not None]
-        return median(values) if values else None
+    def heat_up_rate(self, now: datetime) -> float | None:
+        """The house's heat-up rate, learnt from the recoveries of the last nights.
+
+        Not the rooms' own rates: they are only learnt from a setpoint far above the room, which
+        a gradual heat-up never gives, and they are faster than a recovery with the owner's own
+        automation, valve presetting and thermostats in it.
+        """
+        return learnt_heat_up_rate(self.nights, now)
 
     def _median_of(self, name: str) -> float | None:
         values = [value for room in self.rooms.values() if (value := getattr(room, name)) is not None]
@@ -360,10 +483,17 @@ class HouseLearner:
             "meter_days": self.meter_days,
             "meter_per_day": self.meter_per_day,
             "last_tariff": self.last_tariff,
+            "exploring": self.exploring,
+            "night_plan": self.night_plan,
+            "night": self.night,
+            "nights": self.nights,
+            "setpoint_last": self.setpoint_last,
+            "setpoint_changed": self.setpoint_changed,
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> HouseLearner:
+        """Read back what to_dict stored; a night plan stored by another version is dropped."""
         return cls(
             rooms={entity_id: RoomLearner.from_dict(room) for entity_id, room in data.get("rooms", {}).items()},
             days=list(data.get("days", [])),
@@ -375,4 +505,10 @@ class HouseLearner:
             meter_days={str(day): float(value) for day, value in (data.get("meter_days") or {}).items()},
             meter_per_day=data.get("meter_per_day"),
             last_tariff=data.get("last_tariff"),
+            exploring=bool(data.get("exploring", False)),
+            night_plan=_night_plan(data.get("night_plan")),
+            night=data.get("night") if isinstance(data.get("night"), dict) else None,
+            nights=[night for night in data.get("nights") or [] if isinstance(night, dict)],
+            setpoint_last=data["setpoint_last"] if isinstance(data.get("setpoint_last"), (int, float)) else None,
+            setpoint_changed=data["setpoint_changed"] if isinstance(data.get("setpoint_changed"), str) else None,
         )

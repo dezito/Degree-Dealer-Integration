@@ -9,7 +9,7 @@ from homeassistant.const import Platform
 DOMAIN = "degree_dealer"
 MANUFACTURER = "Degree Dealer"
 DEFAULT_NAME = "Degree Dealer"
-PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
 UPDATE_INTERVAL = timedelta(minutes=5)
 STORAGE_VERSION = 1

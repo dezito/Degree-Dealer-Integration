@@ -1,7 +1,7 @@
 """Learning the house: daily records, cooling time constant and heat-up rate."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import math
 from zoneinfo import ZoneInfo
 
@@ -24,6 +24,91 @@ def test_room_learns_time_constant_from_a_night_without_heating() -> None:
     room.update(start + 61 * STEP, 18.0, 21.0, 100.0, outdoor, night=True)  # heating starts again
     assert room.time_constant == pytest.approx(tau, rel=0.02)
     assert room.time_constant_samples == 1
+
+
+def test_a_room_held_at_its_setpoint_learns_no_time_constant() -> None:
+    # setpoint 21 °C: the thermostat keeps the room around it with the valve mostly closed, so
+    # the slow drift says nothing about how the house cools (it gave time constants near 100 h)
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        room.update(start + step * STEP, 21.25 - step * 0.007, 21.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 20.6, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant is None
+    assert room.time_constant_samples == 0
+
+
+def test_a_room_that_warms_up_drops_the_measurement() -> None:
+    room = RoomLearner()
+    outdoor = 0.0
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    room.update(start - STEP, 21.0, 21.0, 60.0, outdoor, night=True)  # the valve is still open
+    for step in range(6 * 12):
+        hours = step / 12
+        temp = outdoor + 21 * math.exp(-hours / 60.0)
+        if 24 <= step < 30:
+            temp += 0.3  # half an hour of something heating the room
+        room.update(start + step * STEP, temp, 17.0, 0.0, outdoor, night=True)
+    room.update(start + 73 * STEP, 18.0, 21.0, 100.0, outdoor, night=True)  # heating starts again
+    # the cooling before and after it is not learnt either
+    assert room.time_constant is None
+    assert room.curve_samples == 0
+    # the next night learns again
+    night = start + timedelta(days=1)
+    for step in range(5 * 12):
+        room.update(night + step * STEP, outdoor + 21 * math.exp(-step / 12 / 60.0), 17.0, 0.0, outdoor, night=True)
+    room.update(night + 61 * STEP, 18.0, 21.0, 100.0, outdoor, night=True)
+    assert room.time_constant == pytest.approx(60.0, rel=0.02)
+
+
+def test_a_rise_in_the_first_half_hour_is_the_radiator_cooling_down() -> None:
+    # the setpoint just dropped and the radiator still warms the sensor: not a reason to drop it
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        temp = 21 * math.exp(-step / 12 / 60.0)
+        if step in (2, 3):
+            temp += 0.3
+        room.update(start + step * STEP, temp, 17.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant == pytest.approx(60.0, rel=0.02)
+
+
+def test_a_room_without_a_setpoint_learns_no_time_constant() -> None:
+    # without a setpoint there is no telling whether the thermostat lets the room cool
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        room.update(start + step * STEP, 21 * math.exp(-step / 12 / 60.0), None, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant is None
+
+
+def test_a_dropped_measurement_survives_a_restart() -> None:
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(3 * 12):
+        temp = 21 * math.exp(-step / 12 / 60.0) + (0.3 if step == 30 else 0.0)
+        room.update(start + step * STEP, temp, 17.0, 0.0, 0.0, night=True)
+    assert room.cooling is not None and room.cooling["dropped"]
+    room = RoomLearner.from_dict(room.to_dict())
+    for step in range(36, 5 * 12):
+        room.update(start + step * STEP, 21 * math.exp(-step / 12 / 60.0), 17.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant is None
+    assert room.cooling is None
+
+
+def test_one_sensor_step_up_does_not_drop_the_measurement() -> None:
+    room = RoomLearner()
+    start = datetime(2026, 11, 2, 22, 0, tzinfo=TZ)
+    for step in range(5 * 12):
+        temp = 21 * math.exp(-step / 12 / 60.0)
+        if step == 30:
+            temp += 0.1  # the sensor flickers one step
+        room.update(start + step * STEP, temp, 17.0, 0.0, 0.0, night=True)
+    room.update(start + 61 * STEP, 18.0, 21.0, 100.0, 0.0, night=True)
+    assert room.time_constant == pytest.approx(60.0, rel=0.02)
 
 
 def test_open_window_cancels_the_episode() -> None:
@@ -205,3 +290,39 @@ def test_learner_survives_a_restart() -> None:
     assert restored.meter_per_day == "sensor.energy_used"
     assert restored.last_tariff == house.last_tariff
     assert HouseLearner.from_dict({}).meter_per_day is None
+
+
+def test_comfort_waits_for_steady_setpoints() -> None:
+    house = HouseLearner()
+    evening = datetime(2026, 11, 2, 18, 0, tzinfo=TZ)
+    house.track_setpoint(evening, 23.0)
+    assert house.setpoint_steady(evening)  # nothing changed yet
+    # down for the night, then a gradual heat-up from 07:00 in half degrees
+    house.track_setpoint(evening + timedelta(hours=3), 22.0)
+    morning = evening + timedelta(hours=13)
+    for step, setpoint in enumerate((22.5, 23.0)):
+        house.track_setpoint(morning + timedelta(minutes=40 * step), setpoint)
+        assert not house.setpoint_steady(morning + timedelta(minutes=40 * step))
+    last_step = morning + timedelta(minutes=40)
+    assert not house.setpoint_steady(last_step + timedelta(hours=2, minutes=55))
+    assert house.setpoint_steady(last_step + timedelta(hours=3))
+    # rounding noise is no change, a missing mean is ignored
+    house.track_setpoint(last_step + timedelta(hours=4), 23.02)
+    house.track_setpoint(last_step + timedelta(hours=4), None)
+    assert house.setpoint_changed == last_step.isoformat()
+    restored = HouseLearner.from_dict(house.to_dict())
+    assert (restored.setpoint_last, restored.setpoint_changed) == (23.02, last_step.isoformat())
+    broken = HouseLearner.from_dict({"setpoint_last": "x", "setpoint_changed": 5})
+    assert (broken.setpoint_last, broken.setpoint_changed) == (None, None)
+    assert broken.setpoint_steady(last_step)
+
+
+def test_house_heat_up_rate_comes_from_the_nights_not_the_rooms() -> None:
+    house = HouseLearner()
+    house.room("living").heat_up_rate = 2.0
+    now = datetime(2026, 1, 10, 12, tzinfo=UTC)
+    assert house.heat_up_rate(now) is None
+    house.nights = [
+        {"valid": True, "heat_up_rate": rate, "end": (now - timedelta(days=1)).isoformat()} for rate in (0.8, 0.9, 1.0)
+    ]
+    assert house.heat_up_rate(now) == pytest.approx(0.85)

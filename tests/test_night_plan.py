@@ -248,3 +248,24 @@ def test_a_night_stored_by_another_version_is_dropped() -> None:
     learner.night = {"start": _at(9, 21).isoformat()}
     learner.observe_night(_at(10, 22), (_at(10, 21), _at(11, 7)), 21.0, 21.0, 30.0, 0.0, False, 0.3)
     assert (learner.night, learner.nights) == (None, [])
+
+
+async def test_a_gradual_heat_up_does_not_move_the_comfort(hass: HomeAssistant, entry, freezer) -> None:
+    """The comfort is learnt only from setpoints that have been unchanged for three hours."""
+    await _setup(hass, entry, freezer, _at(10, 12))
+    learner = entry.runtime_data.learner
+    learner.comfort = 22.0
+    # the morning steps: 20.5 -> 21 -> 21.5 -> 22, half an hour apart
+    for hour, minute, setpoint in ((13, 0, 20.5), (13, 30, 21.0), (14, 0, 21.5), (14, 30, 22.0)):
+        set_climate(hass, "climate.living_trv", 21.0, setpoint, "heating")
+        set_climate(hass, "climate.bath_trv", 21.0, setpoint, "heating")
+        await _refresh(hass, entry, freezer, _at(10, hour, minute))
+    assert learner.comfort == 22.0
+    # then at 23 from 15:00: learnt again only after three steady hours
+    set_climate(hass, "climate.living_trv", 21.0, 23.0, "heating")
+    set_climate(hass, "climate.bath_trv", 21.0, 23.0, "heating")
+    await _refresh(hass, entry, freezer, _at(10, 15))
+    await _refresh(hass, entry, freezer, _at(10, 17, 55))
+    assert learner.comfort == 22.0
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    assert learner.comfort > 22.0

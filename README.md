@@ -100,7 +100,7 @@ in the raw configuration editor.
 | Return above target | The year's return minus the tariff's penalty temperature (attribute `basis`: `annual`, with `annual_return`, `penalty_temperature` and `year_kwh`), or the measured return minus the expected/target return (`measured`) |
 | Heat loss coefficient | UA in W/K, learnt from daily meter data against indoor-outdoor temperature; outlier days are left out (`days_rejected`) |
 | Cooling time constant | How slowly the house cools down (learnt at night while the setpoint is below the room temperature and the valves are closed; a measurement in which the room warms up is dropped); attributes `fast_drop`, `fast_time_constant` and `slow_time_constant` for the two stages of cooling |
-| Heat-up rate | How fast the rooms heat up (K/h) |
+| Heat-up rate | How fast the house heats up again after a night setback (K/h): the lower quartile of the last five nights' recoveries, once three nights are measured; 1 K/h until then (attribute `learnt`) |
 | Night setback | Setback in K for the coming night (0 = not worth it), fixed an hour before the night and kept until it ends; unknown in a night that has no fixed setback. Attributes `mode` (`test`, `advice`, `preview` before it is fixed, or none in a night without a fixed setback), `recovery_start` (when to go back to the day setpoint), `model_best`, `depth_cap`, `test_nights`, `return_rise`, `last_night`, and saving, tariff cost and net per depth |
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
 | Learn from history (button) | Start over from the recorder history |
@@ -144,6 +144,12 @@ the house cold in the morning is not used again (judged only when heating starte
 `recovery_start`), and the return rise measured replaces the configured one after five nights
 in which the house cooled at least 1 K (until ten nights it can only raise it). The night
 window in Degree Dealer's settings must match your automation's.
+
+The heat-up rate is learnt from these nights as your automation really runs them, so a
+gradual heat-up (raising the setpoints in 0.5 K steps as the rooms catch up, which keeps the
+valves from opening fully and the return low) is fine: `recovery_start` moves earlier to
+match. The comfort temperature is only learnt from setpoints unchanged for three hours, so
+the steps do not lower it.
 
 The setback is for the house mean comfort temperature: a room with a lower day setpoint can go
 below the lowest room temperature, so clamp each room in the automation if that matters

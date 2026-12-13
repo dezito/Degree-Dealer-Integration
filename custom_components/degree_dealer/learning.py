@@ -7,11 +7,16 @@ from statistics import median
 from typing import Any
 
 from .model import cooling_time_constant, fit_cooling_curve
-from .nights import NIGHT_START_GRACE, finish_night, new_night, observe_night, trim_nights
+from .nights import NIGHT_START_GRACE, finish_night, learnt_heat_up_rate, new_night, observe_night, trim_nights
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
 LEARN_SMOOTHING = 0.2  # weight of a new time constant / heat-up rate
 COMFORT_SMOOTHING = 0.05
+# the comfort temperature is only learnt from setpoints that have not changed for this long: a
+# gradual heat-up (and its fallback after three hours) passes the lower steps on its way up
+COMFORT_STEADY = timedelta(hours=3)
+# a change of the mean setpoint smaller than this is rounding, not a change
+SETPOINT_CHANGE = 0.05  # K
 
 # cooling: the thermostat sits next to the radiator, which is still warm right after the valve closes
 COOLING_SETTLE_HOURS = 0.5
@@ -310,6 +315,9 @@ class HouseLearner:
     night_plan: dict[str, Any] | None = None
     night: dict[str, Any] | None = None
     nights: list[dict[str, Any]] = field(default_factory=list)
+    # the mean setpoint last seen and when it last changed (for the comfort temperature)
+    setpoint_last: float | None = None
+    setpoint_changed: str | None = None
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
@@ -354,6 +362,7 @@ class HouseLearner:
         outdoor: float | None,
         window_open: bool,
         margin: float,
+        setpoint_median: float | None = None,
     ) -> None:
         """Record what the night does: window is the night now running or just ended (with its watch)."""
         night = self.night
@@ -377,7 +386,7 @@ class HouseLearner:
                 plan.get("recovery_start") if plan else None,
             )
         try:
-            observe_night(night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin)
+            observe_night(night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin, setpoint_median)
         except (KeyError, TypeError, ValueError):
             self.night = None  # stored by another version
 
@@ -390,6 +399,22 @@ class HouseLearner:
         except (KeyError, TypeError, ValueError):
             return  # stored by another version
         self.nights = trim_nights([old for old in self.nights if old.get("start") != record["start"]] + [record])
+
+    def track_setpoint(self, now: datetime, setpoint: float | None) -> None:
+        """Note when the mean setpoint changed (every sample, day and night)."""
+        if setpoint is None:
+            return
+        if self.setpoint_last is not None and abs(setpoint - self.setpoint_last) > SETPOINT_CHANGE:
+            self.setpoint_changed = now.isoformat()
+        self.setpoint_last = setpoint
+
+    def setpoint_steady(self, now: datetime) -> bool:
+        """The setpoints have not changed for COMFORT_STEADY (a gradual heat-up is over)."""
+        try:
+            changed = _time(self.setpoint_changed)
+        except (TypeError, ValueError):
+            return True  # stored by another version
+        return changed is None or now - changed >= COMFORT_STEADY
 
     def update_comfort(self, setpoint: float) -> None:
         self.comfort = _blend(self.comfort, setpoint, COMFORT_SMOOTHING)
@@ -424,8 +449,13 @@ class HouseLearner:
         return median(values) if values else None
 
     def heat_up_rate(self) -> float | None:
-        values = [room.heat_up_rate for room in self.rooms.values() if room.heat_up_rate is not None]
-        return median(values) if values else None
+        """The house's heat-up rate, learnt from the recoveries of the last nights.
+
+        Not the rooms' own rates: they are only learnt from a setpoint far above the room, which
+        a gradual heat-up never gives, and they are faster than a recovery with the owner's own
+        automation, valve presetting and thermostats in it.
+        """
+        return learnt_heat_up_rate(self.nights)
 
     def _median_of(self, name: str) -> float | None:
         values = [value for room in self.rooms.values() if (value := getattr(room, name)) is not None]
@@ -456,6 +486,8 @@ class HouseLearner:
             "night_plan": self.night_plan,
             "night": self.night,
             "nights": self.nights,
+            "setpoint_last": self.setpoint_last,
+            "setpoint_changed": self.setpoint_changed,
         }
 
     @classmethod
@@ -476,4 +508,6 @@ class HouseLearner:
             night_plan=_night_plan(data.get("night_plan")),
             night=data.get("night") if isinstance(data.get("night"), dict) else None,
             nights=[night for night in data.get("nights") or [] if isinstance(night, dict)],
+            setpoint_last=data["setpoint_last"] if isinstance(data.get("setpoint_last"), (int, float)) else None,
+            setpoint_changed=data["setpoint_changed"] if isinstance(data.get("setpoint_changed"), str) else None,
         )

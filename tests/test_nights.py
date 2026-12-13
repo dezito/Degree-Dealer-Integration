@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from custom_components.degree_dealer.model import recent_window
 from custom_components.degree_dealer.nights import (
     NIGHTS_MAX,
@@ -13,6 +15,7 @@ from custom_components.degree_dealer.nights import (
     depth_cap,
     depth_counts,
     finish_night,
+    learnt_heat_up_rate,
     learnt_return_rise,
     merge_nights,
     new_night,
@@ -319,6 +322,91 @@ def test_recent_window_over_midnight_and_tail():
     assert recent_window(morning, time(21), time(7), tail) == (START, END)
     afternoon = datetime(2026, 1, 11, 15, 0, tzinfo=TZ)
     assert recent_window(afternoon, time(21), time(7), tail) is None
+
+
+def test_recovery_gives_the_heat_up_rate_of_the_house():
+    # 20 °C when heating starts at 05:00, warm (22 °C) at 06:00: 2 K/h
+    record = _run(2.0, 8.0, 9.0)
+    assert record["heat_up_rate"] == 2.0
+    assert record["heat_up_rate_bound"] is False
+    # with or without a plan: the owner's own schedule teaches it too
+    assert _run(2.0, 9.5, 10.75, planned=None)["heat_up_rate"] == pytest.approx(2 / 1.25, abs=0.001)
+
+
+def test_a_recovery_that_is_never_warm_again_counts_as_a_bound():
+    # heating from 05:00, still 20 °C when the watch ends: dropping the night would make the
+    # house look faster than it is
+    record = _run(2.0, 8.0, None)
+    assert record["heat_up_rate_bound"] is True
+    assert record["heat_up_rate"] == 0.05  # no rise at all: the slowest rate
+    # heating started too late to be watched an hour: no rate
+    assert _run(2.0, 10.5, None, planned=None)["heat_up_rate"] is None
+
+
+def test_no_heat_up_rate_from_a_small_rise_a_window_or_an_invalid_night():
+    # the house only 0.4 K below where it ends: too little to measure
+    night = new_night(START, END, 22.0, 22.0, None)
+    now = START
+    while now < END + timedelta(hours=1):
+        hours = (now - START).total_seconds() / 3600
+        observe_night(night, now, 22.0 if hours >= 9 else 21.6, 22.0 if hours >= 8 else 20.0, 30.0, 2.0, False, MARGIN)
+        now += timedelta(minutes=5)
+    record = finish_night(night)
+    assert record["recovery_start"] is not None
+    assert record["heat_up_rate"] is None
+    # a window before the house is warm again
+    assert _run(2.0, 8.0, 11.0, window_at=10.5)["heat_up_rate"] is None
+    assert _run(2.0, 8.0, 9.0, gap=(2.0, 5.0))["heat_up_rate"] is None
+
+
+def test_recovery_starts_when_most_rooms_went_up():
+    # eight rooms at 21 °C; at 05:00 seven of them go up one step (the eighth is still cold):
+    # the mean rises 0.44 K, less than a step, the median the whole step
+    def run(median_given: bool):
+        night = new_night(START, END, 22.0, 22.0, None)
+        now = START
+        while now < END + timedelta(hours=1):
+            hours = (now - START).total_seconds() / 3600
+            up = hours >= 8
+            mean = 21.0 + (0.5 * 7 / 8 if up else 0.0)
+            median = 21.5 if up else 21.0
+            observe_night(night, now, 21.0, mean, 30.0, 2.0, False, MARGIN, median if median_given else None)
+            now += timedelta(minutes=5)
+        return night
+
+    assert run(True)["recovery_start"] == (START + timedelta(hours=8)).isoformat()
+    assert run(False)["recovery_start"] is None
+
+
+def test_a_night_stored_by_an_earlier_version_is_still_observed():
+    night = new_night(START, END, 22.0, 22.0, "test", None)
+    for key in ("setpoint_median_min", "indoor_recovery", "indoor_comfort", "indoor_last", "last_at"):
+        del night[key]
+    now = START
+    while now < END + timedelta(hours=1):
+        hours = (now - START).total_seconds() / 3600
+        observe_night(night, now, 22.0 if hours >= 9 else 20.0, 22.0 if hours >= 8 else 20.0, 30.0, 2.0, False, MARGIN, 21.0)
+        now += timedelta(minutes=5)
+    record = finish_night(night)
+    assert record["recovery_start"] == (START + timedelta(hours=8)).isoformat()
+    assert record["heat_up_rate"] == 2.0
+
+
+def _rated(rate, valid=True):
+    return {"depth": 1.0, "valid": valid, "heat_up_rate": rate}
+
+
+def test_learnt_heat_up_rate_from_the_last_nights():
+    assert learnt_heat_up_rate([_rated(1.0), _rated(1.0)]) is None
+    # nights without a rate (no setback, older records) and invalid nights do not count
+    nights = [_rated(1.0), {"depth": 0.0, "valid": True}, _rated(5.0, valid=False), _rated(0.8)]
+    assert learnt_heat_up_rate(nights) is None
+    nights.append(_rated(0.6))
+    # lower quartile of 1.0, 0.8 and 0.6
+    assert learnt_heat_up_rate(nights) == pytest.approx(0.7)
+    # only the last five: the fast nights before a gradual heat-up drop out
+    nights = [_rated(3.0)] * 10 + [_rated(r) for r in (0.5, 0.6, 0.7, 0.8, 0.9)]
+    assert learnt_heat_up_rate(nights) == pytest.approx(0.6)
 
 
 def test_recent_window_across_dst_change():

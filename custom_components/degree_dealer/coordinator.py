@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, time, timedelta
 import logging
+from statistics import median
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -489,18 +490,22 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             )
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
-        if setpoints and not night:
-            learner.update_comfort(sum(setpoints) / len(setpoints))
+        setpoint = _mean(setpoints)
+        learner.track_setpoint(now, setpoint)
+        # a gradual heat-up passes lower setpoints on its way up: comfort is learnt once they are steady
+        if setpoint is not None and not night and learner.setpoint_steady(now):
+            learner.update_comfort(setpoint)
         indoor = _mean([reading.temperature for _, reading in snapshot.rooms if reading.temperature is not None])
         learner.observe_night(
             now,
             recent_window(now, _parse_time(options[CONF_NIGHT_START]), _parse_time(options[CONF_NIGHT_END]), NIGHT_TAIL),
             indoor,
-            _mean(setpoints),
+            setpoint,
             snapshot.return_temperature,
             snapshot.outdoor,
             any(reading.window_open for _, reading in snapshot.rooms),
             margin,
+            median(setpoints) if setpoints else None,
         )
         learner.add_sample(
             now,

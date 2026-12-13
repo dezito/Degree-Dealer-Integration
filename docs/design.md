@@ -158,8 +158,8 @@ depth must not move during the night:
 - Depth: with *Try setbacks* on, the test depth (1, 2, 3 K) with the fewest valid nights,
   the shallowest first, until each has three (also when the model says a setback does not
   pay or is still learning). A test depth must leave the house two hours to cool before
-  heating starts; a deeper one is skipped. Until the heat-up rate is learnt the start time
-  rests on the 1 K/h default, so the cap is 1 K for a test night and the model's pick alike. Otherwise the most profitable depth that is within the cap and
+  heating starts; a deeper one is skipped. Until the heat-up rate is learnt from the nights
+  (below) the start time rests on the 1 K/h default, so the cap is 1 K for a test night and the model's pick alike. Otherwise the most profitable depth that is within the cap and
   still saves the minimum on its own (not the model's best cut down), else 0. The cap is the
   largest setback and the lowest room temperature (for the mean comfort, in half degrees),
   lowered below a depth that kept missing comfort.
@@ -174,7 +174,8 @@ depth must not move during the night:
 Every night is recorded (live and in the history replay, through `learn()`), from the
 night's start to three hours after its end: the setback the thermostats really had (comfort
 − the lowest setpoint before the recovery), the lowest room temperature, when the setpoints
-went back up by at least 0.5 K (recovery start), when the room was back within the setpoint
+went back up by at least 0.5 K (recovery start; the mean or the median of the rooms, so a
+heat-up in steps counts once most rooms went up), when the room was back within the setpoint
 margin of its temperature at the start (but not above comfort), the mean outdoor temperature
 and the return rise (peak after the recovery start − mean before it). A record only starts
 within 30 minutes of the night start, while the house is still at its day temperature. An
@@ -198,6 +199,17 @@ restart or outage in the night leaves a gap.
   which the recovery energy covers). Measured against the night's return with closed valves
   it is more likely too high than too low; hot-water circulation that keeps the night return
   high would make it too low, which the floor and the ten nights guard against.
+- Heat-up rate: the house's, learnt from the nights. Per night the rise from the mean room
+  temperature at the recovery start to the temperature when the house was warm again, over
+  the hours in between; a night that was not warm again before the record ended counts with
+  the rise it reached (a lower bound), if it was watched for at least an hour. A rise below
+  0.5 K, an open window or an invalid night gives none. The plan uses the lower quartile of
+  the last five rates once three nights have one; until then 1 K/h and the 1 K cap. So the
+  rate is what the owner's automation really does, a gradual heat-up in steps included, and
+  changes in the hydraulics (valve presettings) show up within a few nights. The rooms' own
+  heat-up rates (from each room's cold episodes) are shown but not used by the plan.
+- Comfort temperature: learnt from the mean day setpoint only once it has been unchanged
+  (within 0.05 K) for three hours, so the steps of a gradual heat-up do not pull it down.
 - The last 120 nights with a setback are kept, and the last 14 without one, so nights
   without a setback do not push out what the setbacks taught.
 - Known limit: nights tried at a depth the model does not pick still cost or save what they

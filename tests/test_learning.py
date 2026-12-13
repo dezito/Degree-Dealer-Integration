@@ -290,3 +290,36 @@ def test_learner_survives_a_restart() -> None:
     assert restored.meter_per_day == "sensor.energy_used"
     assert restored.last_tariff == house.last_tariff
     assert HouseLearner.from_dict({}).meter_per_day is None
+
+
+def test_comfort_waits_for_steady_setpoints() -> None:
+    house = HouseLearner()
+    evening = datetime(2026, 11, 2, 18, 0, tzinfo=TZ)
+    house.track_setpoint(evening, 23.0)
+    assert house.setpoint_steady(evening)  # nothing changed yet
+    # down for the night, then a gradual heat-up from 07:00 in half degrees
+    house.track_setpoint(evening + timedelta(hours=3), 22.0)
+    morning = evening + timedelta(hours=13)
+    for step, setpoint in enumerate((22.5, 23.0)):
+        house.track_setpoint(morning + timedelta(minutes=40 * step), setpoint)
+        assert not house.setpoint_steady(morning + timedelta(minutes=40 * step))
+    last_step = morning + timedelta(minutes=40)
+    assert not house.setpoint_steady(last_step + timedelta(hours=2, minutes=55))
+    assert house.setpoint_steady(last_step + timedelta(hours=3))
+    # rounding noise is no change, a missing mean is ignored
+    house.track_setpoint(last_step + timedelta(hours=4), 23.02)
+    house.track_setpoint(last_step + timedelta(hours=4), None)
+    assert house.setpoint_changed == last_step.isoformat()
+    restored = HouseLearner.from_dict(house.to_dict())
+    assert (restored.setpoint_last, restored.setpoint_changed) == (23.02, last_step.isoformat())
+    broken = HouseLearner.from_dict({"setpoint_last": "x", "setpoint_changed": 5})
+    assert (broken.setpoint_last, broken.setpoint_changed) == (None, None)
+    assert broken.setpoint_steady(last_step)
+
+
+def test_house_heat_up_rate_comes_from_the_nights_not_the_rooms() -> None:
+    house = HouseLearner()
+    house.room("living").heat_up_rate = 2.0
+    assert house.heat_up_rate() is None
+    house.nights = [{"valid": True, "heat_up_rate": rate} for rate in (0.8, 0.9, 1.0)]
+    assert house.heat_up_rate() == pytest.approx(0.85)

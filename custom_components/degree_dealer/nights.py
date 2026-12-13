@@ -48,6 +48,17 @@ RISE_MIN_DROP = 1.0  # K
 RETURN_RISE_MIN_NIGHTS = 5
 RETURN_RISE_TRUST_NIGHTS = 10
 RETURN_RISE_FLOOR = 0.5  # K
+# the heat-up rate of the house is learnt from the recoveries of the last nights (house mean,
+# from the start of heating until warm again), so a gradual heat-up, valve presetting and the
+# thermostats' own control are in it: the lower quartile of the last nights, once enough had one
+RECOVERY_RATE_NIGHTS = 5
+RECOVERY_RATE_MIN_NIGHTS = 3
+# a recovery counts when the house rose at least this much
+RECOVERY_RATE_MIN_RISE = 0.5  # K
+# one that was not warm again before the watch ended counts as a bound (rise so far / time so
+# far) when it was watched at least this long: dropping it would make the house look faster
+RECOVERY_RATE_MIN_BOUND_HOURS = 1.0
+RECOVERY_RATE_RANGE = (0.05, 10.0)  # K/h
 # a night with more samples than this share missing is not used
 MAX_MISSING_SHARE = 0.2
 NIGHTS_MAX = 120  # with a setback
@@ -75,9 +86,14 @@ def new_night(
         "plan": plan,
         "planned_recovery": planned_recovery,
         "setpoint_min": None,
+        "setpoint_median_min": None,
         "lowest": None,
         "recovery_start": None,
+        "indoor_recovery": None,
         "comfort_at": None,
+        "indoor_comfort": None,
+        "indoor_last": None,
+        "last_at": None,
         "return_sum": 0.0,
         "return_count": 0,
         "return_peak": None,
@@ -101,8 +117,14 @@ def observe_night(
     outdoor: float | None,
     window_open: bool,
     margin: float,
+    setpoint_median: float | None = None,
 ) -> None:
-    """One sample (house means) during the night or the watch after it."""
+    """One sample (house means) during the night or the watch after it.
+
+    setpoint_median: the median of the room setpoints. A gradual heat-up raises the rooms one
+    step at a time, not all at once, so the recovery has started when most rooms went up
+    (the median) even while the mean is still less than a step up.
+    """
     end = datetime.fromisoformat(night["end"])
     in_night = now < end
     recovering = night["recovery_start"] is not None
@@ -121,21 +143,30 @@ def observe_night(
             night["missing"] += 1
         if setpoint is not None and not recovering:
             night["setpoint_min"] = setpoint if night["setpoint_min"] is None else min(night["setpoint_min"], setpoint)
+        if setpoint_median is not None and not recovering:
+            # .get: a night stored by an earlier version has no median yet
+            low_median = night.get("setpoint_median_min")
+            night["setpoint_median_min"] = setpoint_median if low_median is None else min(low_median, setpoint_median)
         if indoor is not None:
             night["lowest"] = indoor if night["lowest"] is None else min(night["lowest"], indoor)
         if outdoor is not None:
             night["outdoor_sum"] += outdoor
             night["outdoor_count"] += 1
     low = night["setpoint_min"]
-    if (
-        not recovering
-        and low is not None
-        and setpoint is not None
-        and night["comfort"] - low >= RECOVERY_STEP
-        and setpoint >= low + RECOVERY_STEP
-    ):
+    low_median = night.get("setpoint_median_min")
+    rose = (setpoint is not None and low is not None and setpoint >= low + RECOVERY_STEP) or (
+        setpoint_median is not None and low_median is not None and setpoint_median >= low_median + RECOVERY_STEP
+    )
+    if not recovering and low is not None and night["comfort"] - low >= RECOVERY_STEP and rose:
         night["recovery_start"] = now.isoformat()
         recovering = True
+    if recovering and night["comfort_at"] is None and indoor is not None:
+        # the house when heating started (the first sample with a temperature) and the latest
+        # one, for the heat-up rate of a recovery that is not warm again before the watch ends
+        if night.get("indoor_recovery") is None:
+            night["indoor_recovery"] = indoor
+        night["indoor_last"] = indoor
+        night["last_at"] = now.isoformat()
     if return_temperature is None:
         if in_night or recovering:
             night["return_missing"] += 1
@@ -151,6 +182,35 @@ def observe_night(
     target = min(night["indoor_start"], night["comfort"]) - margin
     if recovering and night["comfort_at"] is None and indoor is not None and indoor >= target:
         night["comfort_at"] = now.isoformat()
+        night["indoor_comfort"] = indoor
+
+
+def _recovery_rate(night: dict[str, Any], recovery: datetime | None, comfort_at: datetime | None) -> tuple[float | None, bool]:
+    """The house's heat-up rate in this night's recovery and whether it is only a bound.
+
+    From the start of heating until warm again. A recovery that was not warm again before the
+    watch ended gives the rise so far over the time so far: the house is at most that fast.
+    A window during the recovery leaves the night out.
+    """
+    start_temp = night.get("indoor_recovery")
+    if recovery is None or start_temp is None or night.get("return_cut"):
+        return None, False
+    if comfort_at is not None:
+        temp, at, bound = night.get("indoor_comfort"), comfort_at, False
+    else:
+        temp, at, bound = night.get("indoor_last"), _time(night.get("last_at")), True
+    if temp is None or at is None:
+        return None, False
+    hours = (at - recovery).total_seconds() / 3600
+    rise = temp - start_temp
+    if bound:
+        if hours < RECOVERY_RATE_MIN_BOUND_HOURS:
+            return None, False
+        rise = max(rise, 0.0)
+    elif rise < RECOVERY_RATE_MIN_RISE or hours <= 0:
+        return None, False
+    low, high = RECOVERY_RATE_RANGE
+    return round(min(max(rise / hours, low), high), 3), bound
 
 
 def finish_night(night: dict[str, Any]) -> dict[str, Any]:
@@ -185,6 +245,7 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
     if reason is None and (not night["samples"] or missing > expected * MAX_MISSING_SHARE):
         reason = "missing"
     lowest = night["lowest"]
+    rate, rate_bound = _recovery_rate(night, recovery, comfort_at) if reason is None else (None, False)
     return {
         "date": night["start"][:10],
         "start": night["start"],
@@ -198,6 +259,8 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         "comfort_at": night["comfort_at"],
         "comfort_reached": comfort_reached,
         "return_rise": return_rise,
+        "heat_up_rate": rate,
+        "heat_up_rate_bound": rate_bound,
         "outdoor": round(night["outdoor_sum"] / night["outdoor_count"], 1) if night["outdoor_count"] else None,
         "valid": reason is None,
         "reason": reason,
@@ -222,6 +285,22 @@ def comfort_cap(nights: list[dict[str, Any]], cap: float) -> float:
         if len(near) >= COMFORT_MIN_NIGHTS and missed >= COMFORT_MISS_SHARE * len(near):
             return min(cap, _half_degrees(depth - 0.5))
     return cap
+
+
+def learnt_heat_up_rate(nights: list[dict[str, Any]]) -> float | None:
+    """How fast the house heats up again after a night (lower quartile of the last nights).
+
+    Only the last nights count: a gradual heat-up or a new valve presetting makes the older
+    ones too fast. None until enough nights had a recovery: the setback stays capped then.
+    """
+    rates = [
+        night["heat_up_rate"]
+        for night in nights
+        if night.get("valid") and isinstance(night.get("heat_up_rate"), int | float)
+    ][-RECOVERY_RATE_NIGHTS:]
+    if len(rates) < RECOVERY_RATE_MIN_NIGHTS:
+        return None
+    return round(quantiles(rates, n=4, method="inclusive")[0], 3)
 
 
 def learnt_return_rise(nights: list[dict[str, Any]], configured: float) -> float | None:

@@ -81,6 +81,13 @@ alongside implementing the request. Point out assumptions that look wrong.
 - Rooms are Home Assistant areas. `discovery.py` pre-fills each room with the
   area's thermostats, temperature, valve, window/door, motion and humidity
   entities; the user can adjust them in the flow.
+- Night setback: Degree Dealer never writes setpoints; it publishes tonight's depth
+  and `recovery_start`, and the user's own automation applies them. The night plan
+  is fixed only in the hour before the night starts and kept until the night ends.
+  The economics use the same recovery start as the published `recovery_start`
+  (`model.recovery_offset`). Comfort is judged only for nights whose recovery
+  started at the plan's time. While the heat-up rate is not learnt, the setback is
+  capped at 1 K.
 
 ## Code map
 
@@ -99,7 +106,9 @@ custom_components/degree_dealer/
 ├── learning.py      Stored learning: daily records, time constant, heat-up rate
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
 ├── model.py         Pure maths: heat loss fit, supply advice, setback economics
-└── sensor.py        The published sensors
+├── nights.py        Night records and the night plan: test depths, cap, recovery start
+├── sensor.py        The published sensors
+└── switch.py        Try setbacks (test nights at 1, 2 and 3 K)
 ```
 
 ## Tests

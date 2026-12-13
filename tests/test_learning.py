@@ -1,7 +1,7 @@
 """Learning the house: daily records, cooling time constant and heat-up rate."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import math
 from zoneinfo import ZoneInfo
 
@@ -320,6 +320,9 @@ def test_comfort_waits_for_steady_setpoints() -> None:
 def test_house_heat_up_rate_comes_from_the_nights_not_the_rooms() -> None:
     house = HouseLearner()
     house.room("living").heat_up_rate = 2.0
-    assert house.heat_up_rate() is None
-    house.nights = [{"valid": True, "heat_up_rate": rate} for rate in (0.8, 0.9, 1.0)]
-    assert house.heat_up_rate() == pytest.approx(0.85)
+    now = datetime(2026, 1, 10, 12, tzinfo=UTC)
+    assert house.heat_up_rate(now) is None
+    house.nights = [
+        {"valid": True, "heat_up_rate": rate, "end": (now - timedelta(days=1)).isoformat()} for rate in (0.8, 0.9, 1.0)
+    ]
+    assert house.heat_up_rate(now) == pytest.approx(0.85)

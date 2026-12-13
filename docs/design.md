@@ -174,8 +174,8 @@ depth must not move during the night:
 Every night is recorded (live and in the history replay, through `learn()`), from the
 night's start to three hours after its end: the setback the thermostats really had (comfort
 − the lowest setpoint before the recovery), the lowest room temperature, when the setpoints
-went back up by at least 0.5 K (recovery start; the mean or the median of the rooms, so a
-heat-up in steps counts once most rooms went up), when the room was back within the setpoint
+went back up by at least 0.5 K (recovery start; the mean, or the median of the rooms with
+the mean up at least 0.25 K, so a heat-up in steps counts once most rooms went up), when the room was back within the setpoint
 margin of its temperature at the start (but not above comfort), the mean outdoor temperature
 and the return rise (peak after the recovery start − mean before it). A record only starts
 within 30 minutes of the night start, while the house is still at its day temperature. An
@@ -184,7 +184,9 @@ than 20 % of the expected samples (one per 5 minutes) missing, makes the night i
 restart or outage in the night leaves a gap.
 
 - Comfort is judged only when the recovery started at the plan's `recovery_start` (20
-  minutes slack either way: the automation may run every 10 minutes). A later switch back (a
+  minutes slack either way: the automation may run every 10 minutes) and that start rested
+  on a learnt heat-up rate (the plan's `rate_learnt`): a miss under the 1 K/h guess is the
+  guess's, and capping the depth for it would keep the house from measuring its rate. A later switch back (a
   fixed-time schedule, a night without a plan) is late by design, an earlier one (by hand)
   warm by design. A depth that missed comfort
   (warm again later than 15 minutes after the night end) in at least half of two or more
@@ -201,13 +203,22 @@ restart or outage in the night leaves a gap.
   high would make it too low, which the floor and the ten nights guard against.
 - Heat-up rate: the house's, learnt from the nights. Per night the rise from the mean room
   temperature at the recovery start to the temperature when the house was warm again, over
-  the hours in between; a night that was not warm again before the record ended counts with
-  the rise it reached (a lower bound), if it was watched for at least an hour. A rise below
-  0.5 K, an open window or an invalid night gives none. The plan uses the lower quartile of
-  the last five rates once three nights have one; until then 1 K/h and the 1 K cap. So the
-  rate is what the owner's automation really does, a gradual heat-up in steps included, and
-  changes in the hydraulics (valve presettings) show up within a few nights. The rooms' own
-  heat-up rates (from each room's cold episodes) are shown but not used by the plan.
+  the hours in between (at least 0.3 K; a shorter recovery than half an hour counts as half
+  an hour, so a cold room's sensor dropping out of the mean reads slow, and a fast house can
+  still learn under the 1 K cap; faster than 3 K/h is a glitch and gives none; slower than
+  0.05 K/h counts as 0.05). A night that was not warm again before the record ended counts
+  with the rate so far (it was still heating; dropping it would make the house look
+  faster), if it rose at least 0.3 K over at least an hour;
+  without a rise it gives none, since a rate near zero would stop every setback and so every
+  new measurement. An open window or an invalid night gives none. The plan uses the lower
+  quartile of the last five rates from the last 30 days once three nights have one (rates
+  stored by an earlier version outside these rules are skipped); until
+  then 1 K/h and the 1 K cap, so a rate too slow for any setback ages out and the test nights
+  resume. So the rate is what the owner's automation really does, a gradual heat-up in steps
+  included, and changes in the hydraulics (valve presettings) show up within a few nights.
+  The rooms' own heat-up rates (from each room's cold episodes) are shown but not used by
+  the plan. The median trigger of the recovery start also needs the mean up 0.25 K, so in a
+  larger house one room changed by hand is not a recovery.
 - Comfort temperature: learnt from the mean day setpoint only once it has been unchanged
   (within 0.05 K) for three hours, so the steps of a gradual heat-up do not pull it down.
 - The last 120 nights with a setback are kept, and the last 14 without one, so nights

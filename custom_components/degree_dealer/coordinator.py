@@ -383,6 +383,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             elif live and learner.night and live.get("start") == learner.night.get("start"):
                 learner.night["plan"] = live.get("plan")
                 learner.night["planned_recovery"] = live.get("planned_recovery")
+                learner.night["rate_learnt"] = live.get("rate_learnt")
             self.learner = learner
         except Exception:  # noqa: BLE001 - a failing history must not break live learning
             _LOGGER.exception("Learning from the history failed")
@@ -633,7 +634,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         elif data.heat_loss:
             data.ua, data.ua_source = data.heat_loss.ua, "learnt"
         data.time_constant = learner.time_constant()
-        learnt_rate = learner.heat_up_rate()
+        learnt_rate = learner.heat_up_rate(now)
         data.heat_up_rate_learnt = learnt_rate is not None
         data.heat_up_rate = learnt_rate if learnt_rate is not None else DEFAULT_HEAT_UP_RATE
         data.fast_drop = learner.fast_drop()
@@ -758,6 +759,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     "mode": mode,
                     "recovery_start": recovery.isoformat() if recovery else None,
                     "model_best": data.model_best,
+                    "rate_learnt": data.heat_up_rate_learnt,
                 }
         # a night without a plan by its start gets none: the automation has applied its own by then
         deciding = window_start - PLAN_LEAD <= now < window_start

@@ -384,6 +384,7 @@ class HouseLearner:
                 indoor,
                 plan.get("mode") if plan else None,
                 plan.get("recovery_start") if plan else None,
+                plan.get("rate_learnt") if plan else None,
             )
         try:
             observe_night(night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin, setpoint_median)
@@ -448,14 +449,14 @@ class HouseLearner:
         values = [room.time_constant for room in self.rooms.values() if room.time_constant is not None]
         return median(values) if values else None
 
-    def heat_up_rate(self) -> float | None:
+    def heat_up_rate(self, now: datetime) -> float | None:
         """The house's heat-up rate, learnt from the recoveries of the last nights.
 
         Not the rooms' own rates: they are only learnt from a setpoint far above the room, which
         a gradual heat-up never gives, and they are faster than a recovery with the owner's own
         automation, valve presetting and thermostats in it.
         """
-        return learnt_heat_up_rate(self.nights)
+        return learnt_heat_up_rate(self.nights, now)
 
     def _median_of(self, name: str) -> float | None:
         values = [value for room in self.rooms.values() if (value := getattr(room, name)) is not None]

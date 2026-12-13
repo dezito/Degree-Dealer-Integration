@@ -100,22 +100,28 @@ async def test_no_plan_when_started_in_the_middle_of_the_night(hass: HomeAssista
     assert entry.runtime_data.learner.night_plan is None
 
 
-async def test_advice_is_the_best_depth_within_the_cap(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
-    monkeypatch.setattr(HouseLearner, "heat_up_rate", lambda self: 1.0)  # learnt
+async def test_advice_is_the_best_depth_within_the_cap(hass: HomeAssistant, entry, freezer) -> None:
     hass.config_entries.async_update_entry(entry, options={**entry.options, "manual_heat_loss_coefficient": 200.0})
     await _setup(hass, entry, freezer, _at(10, 18))
     coordinator = entry.runtime_data
     for room in coordinator.learner.rooms.values():
         room.time_constant = 30.0
     # 1.5 K left the house cold on two mornings: 1 K is the deepest allowed
+    # three recent nights measured the heat-up rate (1 K/h): learnt, the 1 K cap is lifted
     coordinator.learner.nights = [
+        {"start": _at(day, 21).isoformat(), "end": _at(day + 1, 7).isoformat(), "depth": 1.0, "valid": True,
+         "comfort_reached": True, "heat_up_rate": 1.0}
+        for day in (5, 6, 7)
+    ] + [
         {"start": _at(day, 21).isoformat(), "depth": 1.5, "valid": True, "comfort_reached": False} for day in (8, 9)
     ]
     await _refresh(hass, entry, freezer, _at(10, 20, 30))
     data = coordinator.data
+    assert (data.heat_up_rate, data.heat_up_rate_learnt) == (1.0, True)
     assert data.depth_cap == 1.0
     plan = coordinator.learner.night_plan
     assert plan is not None and plan["mode"] == "advice"
+    assert plan["rate_learnt"] is True
     # the model alone would go deeper; the night gets the best depth within the cap
     assert data.model_best > 1.0
     assert plan["depth"] == 1.0
@@ -123,7 +129,7 @@ async def test_advice_is_the_best_depth_within_the_cap(hass: HomeAssistant, entr
 
 async def test_a_test_depth_that_cannot_be_recovered_is_skipped(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
     # 10 h night at 0.3 K/h: only 2 K leaves two hours to cool (3 K needs 10 h of heating)
-    monkeypatch.setattr(HouseLearner, "heat_up_rate", lambda self: 0.3)
+    monkeypatch.setattr(HouseLearner, "heat_up_rate", lambda self, now: 0.3)
     hass.config_entries.async_update_entry(entry, options={**entry.options, "manual_heat_loss_coefficient": 200.0})
     await _setup(hass, entry, freezer, _at(10, 18))
     await _switch(hass, True)
@@ -168,7 +174,7 @@ async def test_learning_again_after_the_night_keeps_its_plan(hass: HomeAssistant
     await _setup(hass, entry, freezer, _at(11, 8))
     coordinator = entry.runtime_data
     planned = _at(11, 5, 30).isoformat()
-    coordinator.learner.night = new_night(_at(10, 21), _at(11, 7), 22.0, 22.0, "test", planned)
+    coordinator.learner.night = new_night(_at(10, 21), _at(11, 7), 22.0, 22.0, "test", planned, True)
 
     async def replay(hass: HomeAssistant, coordinator) -> HouseLearner:  # type: ignore[no-untyped-def]
         return HouseLearner(comfort=22.0, night=new_night(_at(10, 21), _at(11, 7), 22.0, 22.0, None))
@@ -177,6 +183,7 @@ async def test_learning_again_after_the_night_keeps_its_plan(hass: HomeAssistant
     await coordinator.async_learn_from_history()
     assert coordinator.learner.night["plan"] == "test"
     assert coordinator.learner.night["planned_recovery"] == planned
+    assert coordinator.learner.night["rate_learnt"] is True
 
 
 async def test_only_the_shallowest_test_while_the_heat_up_rate_is_guessed(hass: HomeAssistant, entry, freezer) -> None:
@@ -195,6 +202,10 @@ async def test_only_the_shallowest_test_while_the_heat_up_rate_is_guessed(hass: 
     assert coordinator.data.model_best > 1.0
     plan = coordinator.learner.night_plan
     assert (plan["mode"], plan["depth"]) == ("advice", 1.0)
+    # its start rests on the guess: the night does not judge comfort
+    assert plan["rate_learnt"] is False
+    await _refresh(hass, entry, freezer, _at(10, 21, 5))
+    assert coordinator.learner.night["rate_learnt"] is False
 
 
 async def test_learning_again_keeps_the_night_being_recorded(hass: HomeAssistant, entry, freezer) -> None:

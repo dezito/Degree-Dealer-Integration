@@ -237,6 +237,11 @@ async def async_setup_entry(
 class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
     entity_description: DegreeDealerSensorDescription
 
+    # Large lists that are rewritten on every update and only read from the live state, so the
+    # recorder need not store them for each state change. Named, not MATCH_ALL, so that
+    # unit_of_measurement and state_class are still recorded for the statistics.
+    _unrecorded_attributes = frozenset({"rooms", "options", "last_night"})
+
     def __init__(self, coordinator: DegreeDealerCoordinator, description: DegreeDealerSensorDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description

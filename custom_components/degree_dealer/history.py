@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from functools import partial
 import logging
@@ -143,6 +144,21 @@ def drop_statistics_readings(learner: HouseLearner) -> None:
             record["meter_kwh"] = None
 
 
+def replay_moments(start: datetime, end: datetime) -> Iterator[datetime]:
+    """The 5 minute samples from start up to end, in real time, as local time with the right fold.
+
+    Adding STEP to a local time walks the wall clock instead: the repeated hour of the autumn change was then sampled once
+    (a 25 hour day gave 288 samples, not 300) and the skipped hour of the spring change twice (a 23 hour day gave 288 samples,
+    276 of them distinct). Stepping in UTC gives each real five minutes once."""
+    if start.tzinfo is None or end.tzinfo is None:
+        raise ValueError("replay_moments needs aware datetimes: a naive time is not a real moment")
+    moment = start.astimezone(dt_util.UTC)
+    last = end.astimezone(dt_util.UTC)
+    while moment < last:
+        yield dt_util.as_local(moment)
+        moment += STEP
+
+
 async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDealerCoordinator) -> HouseLearner:
     """A new learner built from everything the recorder has."""
     learner = HouseLearner()
@@ -215,11 +231,9 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
         )
         if any(states.values()):
             reader = HistoryReader(states)  # type: ignore[arg-type]
-            step = moment
-            while step < chunk_end:
+            for step in replay_moments(moment, chunk_end):
                 reader.advance(step)
                 coordinator.learn(learner, step, coordinator.snapshot(reader.get, step))
-                step += STEP
             state_days += 1
             first_day = first_day or moment.date()
         moment = chunk_end

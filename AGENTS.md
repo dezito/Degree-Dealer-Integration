@@ -69,6 +69,8 @@ alongside implementing the request. Point out assumptions that look wrong.
   Installations badge to the README like the sister projects.
 - Learning must go through `coordinator.snapshot()` + `coordinator.learn()`, so the
   history replay (history.py) and the live updates learn the same way.
+- Replay and sampling step in real time: step in UTC and convert back with `as_local`. Never add a timedelta to a local
+  time to step through a day.
 - Control modes: `return` (directly connected district heating, only a return limit
   can be set; default), `supply` (mixing loop, heat exchanger, boiler, heat pump) and
   `none`. Advice logic is in `model.advise_return_limit` / `model.advise_supply`.

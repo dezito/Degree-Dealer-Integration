@@ -55,7 +55,7 @@ HEAT_UP_RATE_RANGE = (0.05, 10.0)  # K/h
 # a room within this margin below its setpoint has reached it (the user can change it)
 DEFAULT_SETPOINT_MARGIN = 0.3  # K
 MAX_DAYS = 1100  # about three years: the history goes as far back as the recorder has data
-MIN_DAY_SAMPLES = 200  # of 288 at one sample per 5 minutes
+MIN_DAY_SAMPLES = 200  # a day needs this many samples: 276 to 300 at one per 5 minutes (23 to 25 hours of a clock change)
 # warmer days are left out of the heat loss fit: sun and people heat the house, so the
 # energy no longer follows the indoor-outdoor difference
 HEATING_LIMIT = 12.0  # °C daily mean outdoor temperature

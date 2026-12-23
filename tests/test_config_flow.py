@@ -9,6 +9,8 @@ from custom_components.degree_dealer.const import (
     CONF_AREAS,
     CONF_CONTROL_MODE,
     CONF_HEAT_PRICE,
+    CONF_NIGHT_END,
+    CONF_NIGHT_START,
     CONF_OUTDOOR,
     CONF_RETURN,
     CONF_RETURN_LIMIT,
@@ -228,3 +230,52 @@ async def test_a_limit_of_a_mode_not_in_use_is_kept(hass: HomeAssistant, entry, 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     defaults = {str(marker): marker.default() for marker in result["data_schema"].schema if callable(marker.default)}
     assert defaults[CONF_SUPPLY_MAX] == 45 and defaults[CONF_SUPPLY_MIN] == 25
+
+
+def _default(result, key: str):
+    for field in result["data_schema"].schema:
+        if field == key:
+            return field.default()
+    raise KeyError(key)
+
+
+async def _to_the_plant_page(hass: HomeAssistant, entry):  # type: ignore[no-untyped-def]
+    set_plant(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "plant"
+    return result
+
+
+async def test_the_lowest_limit_must_be_below_the_highest(hass: HomeAssistant, entry, areas) -> None:
+    result = await _to_the_plant_page(hass, entry)
+    plant = {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR}
+    for mode, low, high in (("supply", CONF_SUPPLY_MIN, CONF_SUPPLY_MAX), ("return", CONF_RETURN_LIMIT_MIN, CONF_RETURN_LIMIT_MAX)):
+        for lowest, highest in ((50, 40), (40, 40)):
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {**plant, CONF_CONTROL_MODE: mode, low: lowest, high: highest}
+            )
+            assert (result["step_id"], result["errors"]) == ("plant", {"base": "limits_reversed"}), (mode, lowest, highest)
+    # the other mode's limits are hidden and not checked: a saved pair that is reversed there does not stop this one
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**plant, CONF_CONTROL_MODE: "supply", CONF_SUPPLY_MIN: 25, CONF_SUPPLY_MAX: 45, CONF_RETURN_LIMIT_MIN: 60, CONF_RETURN_LIMIT_MAX: 20}
+    )
+    assert result["step_id"] == "rooms"
+
+
+async def test_a_night_must_start_and_end_at_different_times(hass: HomeAssistant, entry, areas) -> None:
+    result = await _to_the_plant_page(hass, entry)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR, CONF_CONTROL_MODE: "none"}
+    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_AREAS: [areas["living"]]})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {ROOM_CLIMATES: ["climate.living_trv"], ROOM_EXCLUDE: False})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"meter_lag_days": 0, "target_return_temperature": 32})
+    assert result["step_id"] == "economy"
+    economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.77, CONF_NIGHT_START: "22:00:00", CONF_NIGHT_END: "22:00:00"})
+    assert (result["step_id"], result["errors"]) == ("economy", {"base": "night_empty"})
+    assert _default(result, CONF_HEAT_PRICE) == 0.77  # the page is shown again with what was entered
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**economy, CONF_NIGHT_START: "22:00:00", CONF_NIGHT_END: "06:00:00"})
+    assert result["step_id"] == "dashboard"

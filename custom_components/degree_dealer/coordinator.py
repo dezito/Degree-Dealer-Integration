@@ -53,6 +53,7 @@ from .const import (
     DEFAULT_HEAT_UP_RATE,
     DOMAIN,
     OCCUPIED_MINUTES,
+    REPLAY_AGAIN_MAX_DAYS,
     ROOM_AREA,
     ROOM_CLIMATES,
     ROOM_EXCLUDE,
@@ -359,6 +360,27 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._store.async_delay_save(self.learner.to_dict, SAVE_DELAY)
         return data
 
+    def history_replay_pending(self) -> bool:
+        """Whether this start has to learn from the recorder: the first one, or one after a replay that did not finish.
+
+        "running" is saved while the replay runs (with the delay of the store, and when the entry unloads), so one found at
+        start was cut short by a restart or a reload; "failed" and "no_recorder" (the recorder was not ready yet) can pass on the next start. Only a
+        finished replay ("done") is never repeated by itself, and an unfinished one only while little has been learnt
+        in total (fewer than REPLAY_AGAIN_MAX_DAYS days): the replay replaces what was learnt. The button starts it by hand at any time.
+        """
+        history = self.learner.history
+        if isinstance(history, dict) and history.get("status") == "done":
+            return False
+        # a first start has learnt no days; a status that is damaged or missing with days learnt is not replayed over them
+        return len(self.learner.days) < REPLAY_AGAIN_MAX_DAYS
+
+    def settle_interrupted_history(self) -> None:
+        """A stored "running" at start, with no replay that will run: it was cut short and would show "learning" for ever."""
+        history = self.learner.history
+        if isinstance(history, dict) and history.get("status") == "running" and not self.history_running:
+            _LOGGER.warning("The last replay of the history did not finish and is not started again by itself: press Learn from history to run it")
+            self.learner.history = {"status": "failed", "learnt_at": dt_util.now().isoformat()}
+
     async def async_learn_from_history(self) -> None:
         """Start over from everything the recorder has (runs in the background)."""
         from .history import async_learn_from_history  # recorder is only imported when used
@@ -370,21 +392,25 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self.async_update_listeners()
         try:
             learner = await async_learn_from_history(self.hass, self)
-            # not learnt: the switch and tonight's plan as they are now (they can change meanwhile)
-            learner.exploring, learner.night_plan = self.learner.exploring, self.learner.night_plan
-            # nights the live learner finished meanwhile keep their verdict
-            learner.nights = merge_nights(self.learner.nights, learner.nights)
-            # the night being recorded keeps the plan it had (the plan is gone after the night)
-            live = self.learner.night
-            if learner.night and any(night.get("start") == learner.night.get("start") for night in learner.nights):
-                learner.night = None  # finished live while the replay ran
-            elif live and learner.night is None:
-                learner.night = live  # the replay could not start a record of it
-            elif live and learner.night and live.get("start") == learner.night.get("start"):
-                learner.night["plan"] = live.get("plan")
-                learner.night["planned_recovery"] = live.get("planned_recovery")
-                learner.night["rate_learnt"] = live.get("rate_learnt")
-            self.learner = learner
+            if (learner.history or {}).get("status") == "no_recorder":
+                # nothing was replayed (the learner is empty): what the live learner has learnt stays
+                self.learner.history = learner.history
+            else:
+                # not learnt: the switch and tonight's plan as they are now (they can change meanwhile)
+                learner.exploring, learner.night_plan = self.learner.exploring, self.learner.night_plan
+                # nights the live learner finished meanwhile keep their verdict
+                learner.nights = merge_nights(self.learner.nights, learner.nights)
+                # the night being recorded keeps the plan it had (the plan is gone after the night)
+                live = self.learner.night
+                if learner.night and any(night.get("start") == learner.night.get("start") for night in learner.nights):
+                    learner.night = None  # finished live while the replay ran
+                elif live and learner.night is None:
+                    learner.night = live  # the replay could not start a record of it
+                elif live and learner.night and live.get("start") == learner.night.get("start"):
+                    learner.night["plan"] = live.get("plan")
+                    learner.night["planned_recovery"] = live.get("planned_recovery")
+                    learner.night["rate_learnt"] = live.get("rate_learnt")
+                self.learner = learner
         except Exception:  # noqa: BLE001 - a failing history must not break live learning
             _LOGGER.exception("Learning from the history failed")
             self.learner.history = {"status": "failed", "learnt_at": dt_util.now().isoformat()}
@@ -672,9 +698,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         learnt_rise = learnt_return_rise(learner.nights, configured_rise)
         data.return_rise_learnt = learnt_rise is not None
         data.return_rise = learnt_rise if learnt_rise is not None else configured_rise
-        if not data.setback_missing:
-            assert data.ua is not None and data.time_constant is not None
-            assert data.comfort is not None and data.outdoor is not None
+        ua, time_constant, comfort, outdoor = data.ua, data.time_constant, data.comfort, data.outdoor
+        if not data.setback_missing and None not in (ua, time_constant, comfort, outdoor):
             # real time: a night with a clock change is an hour shorter or longer
             hours = (data.window[1].astimezone(dt_util.UTC) - data.window[0].astimezone(dt_util.UTC)).total_seconds() / 3600
             data.setback, data.setback_options = plan_setback(
@@ -708,7 +733,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         """
         options = self.options
         learner = self.learner
-        assert data.window is not None
+        if data.window is None:
+            return
         window_start, window_end = data.window
         data.exploring = learner.exploring
         data.last_night = learner.nights[-1] if learner.nights else None

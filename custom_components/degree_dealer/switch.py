@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import DegreeDealerConfigEntry
-from .entity import DegreeDealerEntity
+from .entity import DegreeDealerAdminEntity
 
 # the entities read the coordinator's data and change only the integration's own settings
 PARALLEL_UPDATES = 0
@@ -20,7 +20,7 @@ async def async_setup_entry(
     async_add_entities([ExploreSetbackSwitch(entry.runtime_data)])
 
 
-class ExploreSetbackSwitch(DegreeDealerEntity, SwitchEntity):
+class ExploreSetbackSwitch(DegreeDealerAdminEntity, SwitchEntity):
     """Try setbacks of 1, 2 and 3 K, a few nights each, before the model picks the depth."""
 
     def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
@@ -31,7 +31,9 @@ class ExploreSetbackSwitch(DegreeDealerEntity, SwitchEntity):
         return self.coordinator.learner.exploring
 
     async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_require_admin()
         await self.coordinator.async_set_exploring(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_require_admin()
         await self.coordinator.async_set_exploring(False)

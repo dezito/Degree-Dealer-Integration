@@ -124,7 +124,9 @@
       "same_entity": "Fremløb og retur skal være forskellige sensorer.",
       "outdoor_required": "Vælg en udeføler eller en vejr-entitet.",
       "no_areas": "Vælg mindst ét område.",
-      "room_empty": "Vælg mindst én termostat eller temperaturføler."
+      "room_empty": "Vælg mindst én termostat eller temperaturføler.",
+      "limits_reversed": "Den laveste grænse skal være under den højeste.",
+      "night_empty": "Natten skal starte og slutte på forskellige tidspunkter."
     }
   },
   "options": {
@@ -245,7 +247,9 @@
       "same_entity": "Fremløb og retur skal være forskellige sensorer.",
       "outdoor_required": "Vælg en udeføler eller en vejr-entitet.",
       "no_areas": "Vælg mindst ét område.",
-      "room_empty": "Vælg mindst én termostat eller temperaturføler."
+      "room_empty": "Vælg mindst én termostat eller temperaturføler.",
+      "limits_reversed": "Den laveste grænse skal være under den højeste.",
+      "night_empty": "Natten skal starte og slutte på forskellige tidspunkter."
     }
   },
   "selector": {

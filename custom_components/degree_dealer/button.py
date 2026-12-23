@@ -6,7 +6,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import DegreeDealerConfigEntry
-from .entity import DegreeDealerEntity
+from .entity import DegreeDealerAdminEntity
 
 # the entities read the coordinator's data and change only the integration's own settings
 PARALLEL_UPDATES = 0
@@ -18,8 +18,8 @@ async def async_setup_entry(
     async_add_entities([LearnFromHistoryButton(entry.runtime_data)])
 
 
-class LearnFromHistoryButton(DegreeDealerEntity, ButtonEntity):
-    """Forget what was learnt and learn again from everything the recorder has."""
+class LearnFromHistoryButton(DegreeDealerAdminEntity, ButtonEntity):
+    """Forget what was learnt and learn again from everything the recorder has (administrators only: it replaces the learning)."""
 
     def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
         super().__init__(coordinator, "learn_from_history")
@@ -29,6 +29,7 @@ class LearnFromHistoryButton(DegreeDealerEntity, ButtonEntity):
         return not self.coordinator.history_running
 
     async def async_press(self) -> None:
+        await self._async_require_admin()
         self.coordinator.entry.async_create_background_task(
             self.hass, self.coordinator.async_learn_from_history(), "degree_dealer learn from history"
         )

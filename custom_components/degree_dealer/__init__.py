@@ -14,6 +14,10 @@ type DegreeDealerConfigEntry = ConfigEntry[DegreeDealerCoordinator]
 async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry) -> bool:
     coordinator = DegreeDealerCoordinator(hass, entry)
     await coordinator.async_load()
+    replay_pending = coordinator.history_replay_pending()
+    if not replay_pending:
+        # before the first refresh: its data (history_status) must not show an interrupted replay as running
+        coordinator.settle_interrupted_history()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -21,8 +25,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry)
         # after the platforms, so the sensors' entity ids are in the registry
         await async_setup_dashboard(hass, entry, coordinator.options)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
-    if coordinator.learner.history is None:
-        # first start: learn from everything the recorder has, in the background
+    if replay_pending:
+        # first start, or one that did not finish (restart during the replay, no recorder yet, a failure): learn from
+        # everything the recorder has, in the background
         entry.async_create_background_task(hass, coordinator.async_learn_from_history(), "degree_dealer learn from history")
     return True
 

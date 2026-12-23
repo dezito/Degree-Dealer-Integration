@@ -124,7 +124,9 @@
       "same_entity": "Vorlauf und Rücklauf müssen verschiedene Sensoren sein.",
       "outdoor_required": "Wähle einen Außentemperatursensor oder eine Wetter-Entität.",
       "no_areas": "Wähle mindestens einen Bereich.",
-      "room_empty": "Wähle mindestens ein Thermostat oder einen Temperatursensor."
+      "room_empty": "Wähle mindestens ein Thermostat oder einen Temperatursensor.",
+      "limits_reversed": "Die untere Grenze muss unter der oberen liegen.",
+      "night_empty": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden."
     }
   },
   "options": {
@@ -245,7 +247,9 @@
       "same_entity": "Vorlauf und Rücklauf müssen verschiedene Sensoren sein.",
       "outdoor_required": "Wähle einen Außentemperatursensor oder eine Wetter-Entität.",
       "no_areas": "Wähle mindestens einen Bereich.",
-      "room_empty": "Wähle mindestens ein Thermostat oder einen Temperatursensor."
+      "room_empty": "Wähle mindestens ein Thermostat oder einen Temperatursensor.",
+      "limits_reversed": "Die untere Grenze muss unter der oberen liegen.",
+      "night_empty": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden."
     }
   },
   "selector": {

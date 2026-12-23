@@ -44,7 +44,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 TEXTS_DIR = Path(__file__).parent / "texts"
-LANGUAGES = ("en", "da", "de", "pl", "uk")
+LANGUAGES = ("en", "da", "de", "pl", "uk", "nl", "sv", "nb", "fr", "fi", "es", "it")
 ICON = "mdi:radiator"
 SENSOR_KEYS = (
     "indoor_temperature",

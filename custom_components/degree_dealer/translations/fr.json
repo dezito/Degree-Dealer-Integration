@@ -1,0 +1,311 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ajouter Degree Dealer",
+        "description": "Degree Dealer apprend comment votre maison utilise le chauffage urbain et conseille une température de départ, une cible de température de retour et une baisse de nuit qui vaut la peine.\n\nCette version ne fait que calculer et conseiller; elle ne commande encore rien.",
+        "data": {
+          "name": "Nom"
+        }
+      },
+      "plant": {
+        "title": "Installation de chauffage",
+        "description": "Les capteurs de votre régulateur de chauffage, et ce qu’il peut commander. Le chauffage urbain directement raccordé ne peut en général que limiter la température de retour; une boucle de mélange, un échangeur, une chaudière ou une pompe à chaleur commande le départ.",
+        "data": {
+          "supply_temperature_entity_id": "Température de départ",
+          "return_temperature_entity_id": "Température de retour",
+          "outdoor_temperature_entity_id": "Température extérieure (facultative)",
+          "weather_entity_id": "Météo (facultative)",
+          "control_mode": "Ce que la régulation peut commander",
+          "return_limit_entity_id": "Limite de température de retour (facultative)",
+          "return_limit_min_temperature": "Limite de retour minimale",
+          "return_limit_max_temperature": "Limite de retour maximale",
+          "supply_reference_entity_id": "Référence de température de départ (facultative)",
+          "supply_min_temperature": "Température de départ minimale",
+          "supply_max_temperature": "Température de départ maximale"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Température mesurée de départ vers les radiateurs.",
+          "return_temperature_entity_id": "Température mesurée de retour des radiateurs.",
+          "outdoor_temperature_entity_id": "Capteur de température extérieure. Celui-ci ou une entité météo est requis.",
+          "weather_entity_id": "Utilisée pour la température extérieure lorsqu’aucun capteur extérieur n’est choisi.",
+          "control_mode": "Détermine la recommandation donnée par Degree Dealer.",
+          "return_limit_entity_id": "La limite de retour actuelle du régulateur (par exemple la référence de température de retour). Le conseil est relatif à elle; sans elle, le retour mesuré est utilisé. Seulement pour la commande par limite de retour.",
+          "return_limit_min_temperature": "La recommandation ne descend jamais en dessous de cette valeur.",
+          "return_limit_max_temperature": "La recommandation ne dépasse jamais cette valeur.",
+          "supply_reference_entity_id": "La température de départ que vise le régulateur. Le conseil est relatif à elle; sans elle, le départ mesuré est utilisé. Seulement pour la commande du départ.",
+          "supply_min_temperature": "La recommandation ne descend jamais en dessous de cette valeur (régulation du départ).",
+          "supply_max_temperature": "La recommandation ne dépasse jamais cette valeur (régulation du départ)."
+        }
+      },
+      "rooms": {
+        "title": "Pièces",
+        "description": "Choisissez les zones avec des pièces chauffées. Les pages suivantes montrent ce qui a été trouvé dans chaque zone, pour que vous puissiez vérifier et ajuster.",
+        "data": {
+          "areas": "Zones"
+        }
+      },
+      "room": {
+        "title": "Pièce: {room}",
+        "description": "Trouvé dans **{room}**. Vérifiez les entités et ajustez-les si besoin. Une pièce a besoin au minimum d’un thermostat ou d’un capteur de température.",
+        "data": {
+          "climate_entity_ids": "Thermostats",
+          "temperature_entity_ids": "Capteurs de température",
+          "valve_entity_ids": "Demande des vannes",
+          "opening_entity_ids": "Fenêtres et portes",
+          "motion_entity_ids": "Mouvement et présence",
+          "humidity_entity_ids": "Capteurs d’humidité",
+          "exclude_from_supply": "Exclure de la recommandation"
+        },
+        "data_description": {
+          "climate_entity_ids": "Thermostats de radiateur ou autres entités climatiques de la pièce.",
+          "temperature_entity_ids": "La moyenne sert de température de la pièce. Sans eux, la température propre aux thermostats est utilisée.",
+          "valve_entity_ids": "Capteurs de l’ouverture de vanne ou de la demande de chauffage en pourcentage (0-100 %). La plus haute est utilisée. Sans eux, l’état chauffe/repos des thermostats est utilisé.",
+          "opening_entity_ids": "Tant qu’une est ouverte, la pièce met en pause l’apprentissage et ne détermine pas la température de départ.",
+          "motion_entity_ids": "Indique si la pièce est utilisée (servira plus tard aux abaissements par pièce).",
+          "humidity_entity_ids": "Affichée avec la pièce (servira plus tard à la protection contre la moisissure).",
+          "exclude_from_supply": "Activez pour les pièces qui ne doivent pas décider du conseil (limite de départ ou de retour), par exemple une salle de bain avec chauffage au sol ou une pièce toujours froide."
+        }
+      },
+      "meter": {
+        "title": "Données du compteur",
+        "description": "Données facultatives de votre compteur de chaleur ou de votre fournisseur. Elles servent à apprendre combien de chaleur la maison perd par degré.",
+        "data": {
+          "heat_energy_entity_id": "Compteur de chaleur (facultatif)",
+          "meter_lag_days": "Retard des données du compteur",
+          "expected_return_entity_id": "Température de retour prévue (facultative)",
+          "return_tariff_entity_id": "Tarif de température de retour (facultatif)",
+          "target_return_temperature": "Objectif de température de retour"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "Un capteur d’énergie de Dansk Fjernvarme, par exemple Energy (latest day): la chaleur de chaque jour est alors lue dans sa statistique quotidienne, aussi loin qu’elle remonte. Sinon, un capteur avec la lecture du compteur en Wh, kWh, MWh, MJ ou GJ (un total qui augmente), ou un capteur avec la chaleur d’un jour et ce jour dans un attribut de date.",
+          "meter_lag_days": "Jours de retard de l’arrivée des relevés du compteur. 0 pour un compteur local, souvent 1 pour des données du fournisseur. Non utilisé pour les jours avec une date.",
+          "expected_return_entity_id": "La température de retour que votre fournisseur attend. Utilisée comme cible à la place de la valeur fixe.",
+          "return_tariff_entity_id": "Le capteur de tarif Motivation de Dansk Fjernvarme. Le tarif se règle sur la température de retour de l’année: une baisse de nuit ne coûte du tarif que lorsqu’elle fait monter le retour de l’année au-dessus de la température de pénalité, et son prix par K remplace le tarif fixe. Si le fournisseur accorde un bonus, une baisse de nuit perd du bonus tant que le retour de l’année est sous la température de bonus. Il faut un compteur avec des données quotidiennes (par exemple celui de Dansk Fjernvarme), et il n’est fiable que tant que ces données ont au plus trois jours. Sans tarif utilisable, toute la hausse est facturée au tarif fixe ou au dernier prix du tarif, le plus élevé des deux.",
+          "target_return_temperature": "Utilisé lorsqu’aucune température de retour prévue n’est choisie."
+        }
+      },
+      "economy": {
+        "title": "Économie et abaissement",
+        "description": "Prix et limites pour l’abaissement nocturne. Les prix sont dans la devise de votre Home Assistant.",
+        "data": {
+          "heat_price": "Prix de la chaleur par kWh",
+          "return_penalty": "Tarif de température de retour",
+          "recovery_return_rise": "Hausse du retour pendant la remontée en température",
+          "min_saving": "Économie minimale",
+          "min_room_temperature": "Température de pièce minimale",
+          "max_setback": "Abaissement maximal",
+          "night_start": "La nuit commence",
+          "night_end": "La nuit se termine",
+          "manual_heat_loss_coefficient": "Coefficient de perte thermique (W/K)",
+          "setpoint_margin": "Marge de consigne"
+        },
+        "data_description": {
+          "heat_price": "Votre prix variable par kWh de chaleur, taxes incluses.",
+          "return_penalty": "Coût supplémentaire par K dont le retour dépasse le retour attendu, par MWh (tarif de motivation). Utilisé lorsqu’aucun tarif utilisable n’est disponible; une remontée est alors facturée pour toute sa hausse. 0 si votre fournisseur n’en a pas.",
+          "recovery_return_rise": "De combien de K la température de retour monte pendant que la maison se réchauffe après un abaissement.",
+          "min_saving": "Un abaissement n’est conseillé que s’il économise au moins ceci par nuit.",
+          "min_room_temperature": "L’abaissement ne laisse jamais les pièces descendre en dessous de cette valeur (moisissure et confort).",
+          "max_setback": "Abaissement maximal en K sous la température de confort.",
+          "night_end": "Les pièces doivent être de nouveau à la température de confort à cette heure.",
+          "manual_heat_loss_coefficient": "0 pour l’apprendre à partir des données du compteur. Indiquez-la si vous n’avez pas de données de compteur ou si vous connaissez la valeur.",
+          "setpoint_margin": "Une pièce qui est au plus à ce nombre de K sous sa consigne l’a atteinte; plus bas, elle compte comme froide."
+        }
+      },
+      "dashboard": {
+        "title": "Tableau de bord",
+        "description": "Degree Dealer peut ajouter à la barre latérale un tableau de bord avec le conseil, le départ et le retour, la baisse de nuit, le modèle de la maison et une section par pièce. Vous pouvez le modifier dans l’interface.",
+        "data": {
+          "dashboard": "Afficher le tableau de bord dans le panneau latéral"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Le départ et le retour doivent être des capteurs différents.",
+      "outdoor_required": "Choisissez un capteur de température extérieure ou une entité météo.",
+      "no_areas": "Choisissez au moins une zone.",
+      "room_empty": "Choisissez au moins un thermostat ou un capteur de température.",
+      "limits_reversed": "La limite la plus basse doit être inférieure à la plus haute.",
+      "night_empty": "La nuit doit commencer et se terminer à des heures différentes."
+    }
+  },
+  "options": {
+    "step": {
+      "plant": {
+        "title": "Installation de chauffage",
+        "description": "Les capteurs de votre régulateur de chauffage, et ce qu’il peut commander. Le chauffage urbain directement raccordé ne peut en général que limiter la température de retour; une boucle de mélange, un échangeur, une chaudière ou une pompe à chaleur commande le départ.",
+        "data": {
+          "supply_temperature_entity_id": "Température de départ",
+          "return_temperature_entity_id": "Température de retour",
+          "outdoor_temperature_entity_id": "Température extérieure (facultative)",
+          "weather_entity_id": "Météo (facultative)",
+          "control_mode": "Ce que la régulation peut commander",
+          "return_limit_entity_id": "Limite de température de retour (facultative)",
+          "return_limit_min_temperature": "Limite de retour minimale",
+          "return_limit_max_temperature": "Limite de retour maximale",
+          "supply_reference_entity_id": "Référence de température de départ (facultative)",
+          "supply_min_temperature": "Température de départ minimale",
+          "supply_max_temperature": "Température de départ maximale"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Température mesurée de départ vers les radiateurs.",
+          "return_temperature_entity_id": "Température mesurée de retour des radiateurs.",
+          "outdoor_temperature_entity_id": "Capteur de température extérieure. Celui-ci ou une entité météo est requis.",
+          "weather_entity_id": "Utilisée pour la température extérieure lorsqu’aucun capteur extérieur n’est choisi.",
+          "control_mode": "Détermine la recommandation donnée par Degree Dealer.",
+          "return_limit_entity_id": "La limite de retour actuelle du régulateur (par exemple la référence de température de retour). Le conseil est relatif à elle; sans elle, le retour mesuré est utilisé. Seulement pour la commande par limite de retour.",
+          "return_limit_min_temperature": "La recommandation ne descend jamais en dessous de cette valeur.",
+          "return_limit_max_temperature": "La recommandation ne dépasse jamais cette valeur.",
+          "supply_reference_entity_id": "La température de départ que vise le régulateur. Le conseil est relatif à elle; sans elle, le départ mesuré est utilisé. Seulement pour la commande du départ.",
+          "supply_min_temperature": "La recommandation ne descend jamais en dessous de cette valeur (régulation du départ).",
+          "supply_max_temperature": "La recommandation ne dépasse jamais cette valeur (régulation du départ)."
+        }
+      },
+      "rooms": {
+        "title": "Pièces",
+        "description": "Choisissez les zones avec des pièces chauffées. Les pages suivantes montrent ce qui a été trouvé dans chaque zone, pour que vous puissiez vérifier et ajuster.",
+        "data": {
+          "areas": "Zones"
+        }
+      },
+      "room": {
+        "title": "Pièce: {room}",
+        "description": "Trouvé dans **{room}**. Vérifiez les entités et ajustez-les si besoin. Une pièce a besoin au minimum d’un thermostat ou d’un capteur de température.",
+        "data": {
+          "climate_entity_ids": "Thermostats",
+          "temperature_entity_ids": "Capteurs de température",
+          "valve_entity_ids": "Demande des vannes",
+          "opening_entity_ids": "Fenêtres et portes",
+          "motion_entity_ids": "Mouvement et présence",
+          "humidity_entity_ids": "Capteurs d’humidité",
+          "exclude_from_supply": "Exclure de la recommandation"
+        },
+        "data_description": {
+          "climate_entity_ids": "Thermostats de radiateur ou autres entités climatiques de la pièce.",
+          "temperature_entity_ids": "La moyenne sert de température de la pièce. Sans eux, la température propre aux thermostats est utilisée.",
+          "valve_entity_ids": "Capteurs de l’ouverture de vanne ou de la demande de chauffage en pourcentage (0-100 %). La plus haute est utilisée. Sans eux, l’état chauffe/repos des thermostats est utilisé.",
+          "opening_entity_ids": "Tant qu’une est ouverte, la pièce met en pause l’apprentissage et ne détermine pas la température de départ.",
+          "motion_entity_ids": "Indique si la pièce est utilisée (servira plus tard aux abaissements par pièce).",
+          "humidity_entity_ids": "Affichée avec la pièce (servira plus tard à la protection contre la moisissure).",
+          "exclude_from_supply": "Activez pour les pièces qui ne doivent pas décider du conseil (limite de départ ou de retour), par exemple une salle de bain avec chauffage au sol ou une pièce toujours froide."
+        }
+      },
+      "meter": {
+        "title": "Données du compteur",
+        "description": "Données facultatives de votre compteur de chaleur ou de votre fournisseur. Elles servent à apprendre combien de chaleur la maison perd par degré.",
+        "data": {
+          "heat_energy_entity_id": "Compteur de chaleur (facultatif)",
+          "meter_lag_days": "Retard des données du compteur",
+          "expected_return_entity_id": "Température de retour prévue (facultative)",
+          "return_tariff_entity_id": "Tarif de température de retour (facultatif)",
+          "target_return_temperature": "Objectif de température de retour"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "Un capteur d’énergie de Dansk Fjernvarme, par exemple Energy (latest day): la chaleur de chaque jour est alors lue dans sa statistique quotidienne, aussi loin qu’elle remonte. Sinon, un capteur avec la lecture du compteur en Wh, kWh, MWh, MJ ou GJ (un total qui augmente), ou un capteur avec la chaleur d’un jour et ce jour dans un attribut de date.",
+          "meter_lag_days": "Jours de retard de l’arrivée des relevés du compteur. 0 pour un compteur local, souvent 1 pour des données du fournisseur. Non utilisé pour les jours avec une date.",
+          "expected_return_entity_id": "La température de retour que votre fournisseur attend. Utilisée comme cible à la place de la valeur fixe.",
+          "return_tariff_entity_id": "Le capteur de tarif Motivation de Dansk Fjernvarme. Le tarif se règle sur la température de retour de l’année: une baisse de nuit ne coûte du tarif que lorsqu’elle fait monter le retour de l’année au-dessus de la température de pénalité, et son prix par K remplace le tarif fixe. Si le fournisseur accorde un bonus, une baisse de nuit perd du bonus tant que le retour de l’année est sous la température de bonus. Il faut un compteur avec des données quotidiennes (par exemple celui de Dansk Fjernvarme), et il n’est fiable que tant que ces données ont au plus trois jours. Sans tarif utilisable, toute la hausse est facturée au tarif fixe ou au dernier prix du tarif, le plus élevé des deux.",
+          "target_return_temperature": "Utilisé lorsqu’aucune température de retour prévue n’est choisie."
+        }
+      },
+      "economy": {
+        "title": "Économie et abaissement",
+        "description": "Prix et limites pour l’abaissement nocturne. Les prix sont dans la devise de votre Home Assistant.",
+        "data": {
+          "heat_price": "Prix de la chaleur par kWh",
+          "return_penalty": "Tarif de température de retour",
+          "recovery_return_rise": "Hausse du retour pendant la remontée en température",
+          "min_saving": "Économie minimale",
+          "min_room_temperature": "Température de pièce minimale",
+          "max_setback": "Abaissement maximal",
+          "night_start": "La nuit commence",
+          "night_end": "La nuit se termine",
+          "manual_heat_loss_coefficient": "Coefficient de perte thermique (W/K)",
+          "setpoint_margin": "Marge de consigne"
+        },
+        "data_description": {
+          "heat_price": "Votre prix variable par kWh de chaleur, taxes incluses.",
+          "return_penalty": "Coût supplémentaire par K dont le retour dépasse le retour attendu, par MWh (tarif de motivation). Utilisé lorsqu’aucun tarif utilisable n’est disponible; une remontée est alors facturée pour toute sa hausse. 0 si votre fournisseur n’en a pas.",
+          "recovery_return_rise": "De combien de K la température de retour monte pendant que la maison se réchauffe après un abaissement.",
+          "min_saving": "Un abaissement n’est conseillé que s’il économise au moins ceci par nuit.",
+          "min_room_temperature": "L’abaissement ne laisse jamais les pièces descendre en dessous de cette valeur (moisissure et confort).",
+          "max_setback": "Abaissement maximal en K sous la température de confort.",
+          "night_end": "Les pièces doivent être de nouveau à la température de confort à cette heure.",
+          "manual_heat_loss_coefficient": "0 pour l’apprendre à partir des données du compteur. Indiquez-la si vous n’avez pas de données de compteur ou si vous connaissez la valeur.",
+          "setpoint_margin": "Une pièce qui est au plus à ce nombre de K sous sa consigne l’a atteinte; plus bas, elle compte comme froide."
+        }
+      },
+      "dashboard": {
+        "title": "Tableau de bord",
+        "description": "Degree Dealer peut ajouter à la barre latérale un tableau de bord avec le conseil, le départ et le retour, la baisse de nuit, le modèle de la maison et une section par pièce. Vous pouvez le modifier dans l’interface.",
+        "data": {
+          "dashboard": "Afficher le tableau de bord dans le panneau latéral"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Le départ et le retour doivent être des capteurs différents.",
+      "outdoor_required": "Choisissez un capteur de température extérieure ou une entité météo.",
+      "no_areas": "Choisissez au moins une zone.",
+      "room_empty": "Choisissez au moins un thermostat ou un capteur de température.",
+      "limits_reversed": "La limite la plus basse doit être inférieure à la plus haute.",
+      "night_empty": "La nuit doit commencer et se terminer à des heures différentes."
+    }
+  },
+  "selector": {
+    "control_mode": {
+      "options": {
+        "return": "Limite de retour (chauffage urbain directement raccordé)",
+        "supply": "Température de départ (mélangeur, échangeur, chaudière, pompe à chaleur)",
+        "none": "Rien: seulement surveiller et conseiller sur les abaissements"
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "learn_from_history": {
+        "name": "Apprendre à partir de l’historique"
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Température intérieure"
+      },
+      "heat_demand": {
+        "name": "Besoin de chaleur"
+      },
+      "supply_advice": {
+        "name": "Température de départ recommandée"
+      },
+      "return_limit_advice": {
+        "name": "Limite de retour recommandée"
+      },
+      "supply_return_difference": {
+        "name": "Refroidissement (départ - retour)"
+      },
+      "return_excess": {
+        "name": "Retour au-dessus de la cible"
+      },
+      "heat_loss_coefficient": {
+        "name": "Coefficient de perte thermique"
+      },
+      "time_constant": {
+        "name": "Constante de temps de refroidissement"
+      },
+      "heat_up_rate": {
+        "name": "Vitesse de chauffe"
+      },
+      "night_setback": {
+        "name": "Abaissement nocturne"
+      },
+      "learning_days": {
+        "name": "Jours appris"
+      }
+    },
+    "switch": {
+      "explore_setback": {
+        "name": "Tester les abaissements"
+      }
+    }
+  }
+}

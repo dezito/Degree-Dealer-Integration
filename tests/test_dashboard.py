@@ -49,7 +49,8 @@ def test_every_language_has_the_same_texts_and_all_used_keys() -> None:
 def test_language_and_url() -> None:
     assert dashboard_language("da") == "da"
     assert dashboard_language("en-GB") == "en"
-    assert dashboard_language("fr") == "en"
+    assert dashboard_language("nb-NO") == "nb"
+    assert dashboard_language("pt") == "en"
     assert dashboard_url("Degree Dealer") == "degree-dealer"
     assert dashboard_url("Summer house") == "degree-dealer-summer-house"
 

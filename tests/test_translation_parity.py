@@ -21,7 +21,7 @@ TEXTS_DIR = INTEGRATION / "texts"
 TRANSLATIONS_DIR = INTEGRATION / "translations"
 STRINGS_FILE = INTEGRATION / "strings.json"
 
-LANGUAGES = {"da", "de", "en", "pl", "uk"}
+LANGUAGES = {"da", "de", "en", "pl", "uk", "nl", "sv", "nb", "fr", "fi", "es", "it"}
 MIN_TEXT_KEYS = 70  # texts/*.json holds 79 keys today
 MIN_TRANSLATION_KEYS = 150  # strings.json and translations/*.json hold 176 today
 

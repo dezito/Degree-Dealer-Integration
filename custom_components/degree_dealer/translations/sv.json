@@ -1,0 +1,311 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Lägg till Degree Dealer",
+        "description": "Degree Dealer lär sig hur ditt hus använder fjärrvärme och föreslår en framledningstemperatur, ett mål för returtemperaturen och en nattsänkning som lönar sig.\n\nDen här versionen beräknar och föreslår bara; den styr ännu ingenting.",
+        "data": {
+          "name": "Namn"
+        }
+      },
+      "plant": {
+        "title": "Värmeanläggning",
+        "description": "Sensorerna för din värmestyrning, och vad den kan styra. Direktansluten fjärrvärme kan oftast bara begränsa returtemperaturen; en blandningsslinga, värmeväxlare, panna eller värmepump styr framledningen.",
+        "data": {
+          "supply_temperature_entity_id": "Framledningstemperatur",
+          "return_temperature_entity_id": "Returtemperatur",
+          "outdoor_temperature_entity_id": "Utetemperatur (valfri)",
+          "weather_entity_id": "Väder (valfri)",
+          "control_mode": "Vad styrningen kan styra",
+          "return_limit_entity_id": "Returtemperaturgräns (valfri)",
+          "return_limit_min_temperature": "Lägsta returgräns",
+          "return_limit_max_temperature": "Högsta returgräns",
+          "supply_reference_entity_id": "Framledningsreferens (valfri)",
+          "supply_min_temperature": "Lägsta framledningstemperatur",
+          "supply_max_temperature": "Högsta framledningstemperatur"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Uppmätt framledningstemperatur (flöde) till radiatorerna.",
+          "return_temperature_entity_id": "Uppmätt returtemperatur från radiatorerna.",
+          "outdoor_temperature_entity_id": "Sensor med utetemperaturen. Antingen denna eller en väderentitet måste väljas.",
+          "weather_entity_id": "Används för utetemperaturen när ingen utegivare är vald.",
+          "control_mode": "Avgör vilket råd Degree Dealer ger.",
+          "return_limit_entity_id": "Värmestyrningens aktuella returgräns (t.ex. referensen för returtemperaturen). Rådet anges i förhållande till den; utan den används den uppmätta returen. Bara för styrning av returgränsen.",
+          "return_limit_min_temperature": "Rådet går aldrig under denna.",
+          "return_limit_max_temperature": "Rådet går aldrig över denna.",
+          "supply_reference_entity_id": "Framledningstemperaturen som styrningen siktar på. Rådet anges i förhållande till den; utan den används den uppmätta framledningen. Bara för styrning av framledningen.",
+          "supply_min_temperature": "Rådet går aldrig under denna (styrning av framledning).",
+          "supply_max_temperature": "Rådet går aldrig över denna (styrning av framledning)."
+        }
+      },
+      "rooms": {
+        "title": "Rum",
+        "description": "Välj de områden med uppvärmda rum. Nästa sidor visar vad som hittades i varje område, så att du kan kontrollera och justera det.",
+        "data": {
+          "areas": "Områden"
+        }
+      },
+      "room": {
+        "title": "Rum: {room}",
+        "description": "Hittat i **{room}**. Kontrollera entiteterna och justera dem vid behov. Ett rum behöver minst en termostat eller en temperatursensor.",
+        "data": {
+          "climate_entity_ids": "Termostater",
+          "temperature_entity_ids": "Temperaturgivare",
+          "valve_entity_ids": "Ventilbehov",
+          "opening_entity_ids": "Fönster och dörrar",
+          "motion_entity_ids": "Rörelse och närvaro",
+          "humidity_entity_ids": "Fuktsensorer",
+          "exclude_from_supply": "Utelämna från rådet"
+        },
+        "data_description": {
+          "climate_entity_ids": "Radiatortermostater eller andra klimat-entiteter i rummet.",
+          "temperature_entity_ids": "Medelvärdet används som rumstemperatur. Utan dem används termostaternas egen temperatur.",
+          "valve_entity_ids": "Sensorer med ventilöppning eller värmebehov i procent (0–100 %). Den högsta används. Utan dem används termostaternas värme/vilo-läge.",
+          "opening_entity_ids": "Så länge en är öppen pausar rummet inlärningen och bestämmer inte framledningstemperaturen.",
+          "motion_entity_ids": "Visar om rummet används (används senare för nattsänkning per rum).",
+          "humidity_entity_ids": "Visas tillsammans med rummet (används senare för mögelskydd).",
+          "exclude_from_supply": "Slå på för rum som inte ska avgöra rådet (framlednings- eller returgräns), t.ex. ett badrum med golvvärme eller ett rum som alltid är kallt."
+        }
+      },
+      "meter": {
+        "title": "Mätardata",
+        "description": "Valfria data från din värmemätare eller ditt bolag. De används för att lära sig hur mycket värme huset förlorar per grad.",
+        "data": {
+          "heat_energy_entity_id": "Värmemätare (valfri)",
+          "meter_lag_days": "Fördröjning av mätardata",
+          "expected_return_entity_id": "Förväntad returtemperatur (valfri)",
+          "return_tariff_entity_id": "Tariff för returtemperatur (valfri)",
+          "target_return_temperature": "Mål för returtemperatur"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "En energisensor från Dansk Fjernvarme, t.ex. Energy (latest day): värmen för varje dag läses då från dess dagsstatistik, så långt tillbaka den går. Annars en sensor med mätarställningen i Wh, kWh, MWh, MJ eller GJ (en summa som ökar), eller en sensor med en dags värme och den dagen i ett datumattribut.",
+          "meter_lag_days": "Dagar som mätarställningarna kommer för sent. 0 för en lokal mätare, ofta 1 för data från bolaget. Används inte för dagar med ett datum.",
+          "expected_return_entity_id": "Returtemperaturen ditt bolag förväntar sig. Används som mål i stället för det fasta värdet.",
+          "return_tariff_entity_id": "Tariffsensorn Motivation från Dansk Fjernvarme. Tariffen görs upp på årets returtemperatur: en nattsänkning kostar tariff bara när den lyfter årets retur över strafftemperaturen, och dess pris per K ersätter den fasta tariffen. Om bolaget ger en bonus förlorar en nattsänkning bonus medan årets retur är under bonustemperaturen. Den behöver en mätare med dagsdata (t.ex. Dansk Fjernvarmes) och litas bara på medan dessa data är högst tre dagar gamla. Utan en användbar tariff debiteras hela höjningen till den fasta tariffen eller tariffens senaste pris, beroende på vilket som är högst.",
+          "target_return_temperature": "Används när ingen förväntad returtemperatur har valts."
+        }
+      },
+      "economy": {
+        "title": "Ekonomi och sänkning",
+        "description": "Priser och gränser för nattsänkningen. Priserna är i din valuta i Home Assistant.",
+        "data": {
+          "heat_price": "Värmepris per kWh",
+          "return_penalty": "Tariff för returtemperatur",
+          "recovery_return_rise": "Ökning av retur vid återuppvärmning",
+          "min_saving": "Minsta besparing",
+          "min_room_temperature": "Lägsta rumstemperatur",
+          "max_setback": "Största sänkning",
+          "night_start": "Natten börjar",
+          "night_end": "Natten slutar",
+          "manual_heat_loss_coefficient": "Värmeförlustkoefficient (W/K)",
+          "setpoint_margin": "Börvärdesmarginal"
+        },
+        "data_description": {
+          "heat_price": "Ditt rörliga pris per kWh värme inklusive skatter.",
+          "return_penalty": "Extra kostnad per K som returen ligger över förväntad retur, per MWh (motivationstariffen). Används när ingen användbar tariff finns; en återhämtning debiteras då hela sin höjning. 0 om ditt bolag inte har någon.",
+          "recovery_return_rise": "Hur många K returtemperaturen stiger medan huset värms upp igen efter en sänkning.",
+          "min_saving": "En sänkning rekommenderas bara när den sparar minst detta per natt.",
+          "min_room_temperature": "Sänkningen låter aldrig rummen gå under detta (mögel och komfort).",
+          "max_setback": "Största sänkning i K under komforttemperaturen.",
+          "night_end": "Rummen måste vara tillbaka på komforttemperatur vid denna tid.",
+          "manual_heat_loss_coefficient": "0 för att lära sig den från mätardata. Ange den om du inte har mätardata eller känner till värdet.",
+          "setpoint_margin": "Ett rum som högst så här många K under sitt börvärde har nått det; längre ner räknas det som kallt."
+        }
+      },
+      "dashboard": {
+        "title": "Instrumentpanel",
+        "description": "Degree Dealer kan lägga till en instrumentpanel i sidopanelen med rådet, framledning och retur, nattsänkningen, husmodellen och en sektion per rum. Du kan redigera den i gränssnittet.",
+        "data": {
+          "dashboard": "Visa instrumentpanelen i sidopanelen"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Framledning och retur måste vara olika sensorer.",
+      "outdoor_required": "Välj en utetemperatursensor eller en väderentitet.",
+      "no_areas": "Välj minst ett område.",
+      "room_empty": "Välj minst en termostat eller temperatursensor.",
+      "limits_reversed": "Den lägsta gränsen måste vara under den högsta.",
+      "night_empty": "Natten måste börja och sluta vid olika tidpunkter."
+    }
+  },
+  "options": {
+    "step": {
+      "plant": {
+        "title": "Värmeanläggning",
+        "description": "Sensorerna för din värmestyrning, och vad den kan styra. Direktansluten fjärrvärme kan oftast bara begränsa returtemperaturen; en blandningsslinga, värmeväxlare, panna eller värmepump styr framledningen.",
+        "data": {
+          "supply_temperature_entity_id": "Framledningstemperatur",
+          "return_temperature_entity_id": "Returtemperatur",
+          "outdoor_temperature_entity_id": "Utetemperatur (valfri)",
+          "weather_entity_id": "Väder (valfri)",
+          "control_mode": "Vad styrningen kan styra",
+          "return_limit_entity_id": "Returtemperaturgräns (valfri)",
+          "return_limit_min_temperature": "Lägsta returgräns",
+          "return_limit_max_temperature": "Högsta returgräns",
+          "supply_reference_entity_id": "Framledningsreferens (valfri)",
+          "supply_min_temperature": "Lägsta framledningstemperatur",
+          "supply_max_temperature": "Högsta framledningstemperatur"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Uppmätt framledningstemperatur (flöde) till radiatorerna.",
+          "return_temperature_entity_id": "Uppmätt returtemperatur från radiatorerna.",
+          "outdoor_temperature_entity_id": "Sensor med utetemperaturen. Antingen denna eller en väderentitet måste väljas.",
+          "weather_entity_id": "Används för utetemperaturen när ingen utegivare är vald.",
+          "control_mode": "Avgör vilket råd Degree Dealer ger.",
+          "return_limit_entity_id": "Värmestyrningens aktuella returgräns (t.ex. referensen för returtemperaturen). Rådet anges i förhållande till den; utan den används den uppmätta returen. Bara för styrning av returgränsen.",
+          "return_limit_min_temperature": "Rådet går aldrig under denna.",
+          "return_limit_max_temperature": "Rådet går aldrig över denna.",
+          "supply_reference_entity_id": "Framledningstemperaturen som styrningen siktar på. Rådet anges i förhållande till den; utan den används den uppmätta framledningen. Bara för styrning av framledningen.",
+          "supply_min_temperature": "Rådet går aldrig under denna (styrning av framledning).",
+          "supply_max_temperature": "Rådet går aldrig över denna (styrning av framledning)."
+        }
+      },
+      "rooms": {
+        "title": "Rum",
+        "description": "Välj de områden med uppvärmda rum. Nästa sidor visar vad som hittades i varje område, så att du kan kontrollera och justera det.",
+        "data": {
+          "areas": "Områden"
+        }
+      },
+      "room": {
+        "title": "Rum: {room}",
+        "description": "Hittat i **{room}**. Kontrollera entiteterna och justera dem vid behov. Ett rum behöver minst en termostat eller en temperatursensor.",
+        "data": {
+          "climate_entity_ids": "Termostater",
+          "temperature_entity_ids": "Temperaturgivare",
+          "valve_entity_ids": "Ventilbehov",
+          "opening_entity_ids": "Fönster och dörrar",
+          "motion_entity_ids": "Rörelse och närvaro",
+          "humidity_entity_ids": "Fuktsensorer",
+          "exclude_from_supply": "Utelämna från rådet"
+        },
+        "data_description": {
+          "climate_entity_ids": "Radiatortermostater eller andra klimat-entiteter i rummet.",
+          "temperature_entity_ids": "Medelvärdet används som rumstemperatur. Utan dem används termostaternas egen temperatur.",
+          "valve_entity_ids": "Sensorer med ventilöppning eller värmebehov i procent (0–100 %). Den högsta används. Utan dem används termostaternas värme/vilo-läge.",
+          "opening_entity_ids": "Så länge en är öppen pausar rummet inlärningen och bestämmer inte framledningstemperaturen.",
+          "motion_entity_ids": "Visar om rummet används (används senare för nattsänkning per rum).",
+          "humidity_entity_ids": "Visas tillsammans med rummet (används senare för mögelskydd).",
+          "exclude_from_supply": "Slå på för rum som inte ska avgöra rådet (framlednings- eller returgräns), t.ex. ett badrum med golvvärme eller ett rum som alltid är kallt."
+        }
+      },
+      "meter": {
+        "title": "Mätardata",
+        "description": "Valfria data från din värmemätare eller ditt bolag. De används för att lära sig hur mycket värme huset förlorar per grad.",
+        "data": {
+          "heat_energy_entity_id": "Värmemätare (valfri)",
+          "meter_lag_days": "Fördröjning av mätardata",
+          "expected_return_entity_id": "Förväntad returtemperatur (valfri)",
+          "return_tariff_entity_id": "Tariff för returtemperatur (valfri)",
+          "target_return_temperature": "Mål för returtemperatur"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "En energisensor från Dansk Fjernvarme, t.ex. Energy (latest day): värmen för varje dag läses då från dess dagsstatistik, så långt tillbaka den går. Annars en sensor med mätarställningen i Wh, kWh, MWh, MJ eller GJ (en summa som ökar), eller en sensor med en dags värme och den dagen i ett datumattribut.",
+          "meter_lag_days": "Dagar som mätarställningarna kommer för sent. 0 för en lokal mätare, ofta 1 för data från bolaget. Används inte för dagar med ett datum.",
+          "expected_return_entity_id": "Returtemperaturen ditt bolag förväntar sig. Används som mål i stället för det fasta värdet.",
+          "return_tariff_entity_id": "Tariffsensorn Motivation från Dansk Fjernvarme. Tariffen görs upp på årets returtemperatur: en nattsänkning kostar tariff bara när den lyfter årets retur över strafftemperaturen, och dess pris per K ersätter den fasta tariffen. Om bolaget ger en bonus förlorar en nattsänkning bonus medan årets retur är under bonustemperaturen. Den behöver en mätare med dagsdata (t.ex. Dansk Fjernvarmes) och litas bara på medan dessa data är högst tre dagar gamla. Utan en användbar tariff debiteras hela höjningen till den fasta tariffen eller tariffens senaste pris, beroende på vilket som är högst.",
+          "target_return_temperature": "Används när ingen förväntad returtemperatur har valts."
+        }
+      },
+      "economy": {
+        "title": "Ekonomi och sänkning",
+        "description": "Priser och gränser för nattsänkningen. Priserna är i din valuta i Home Assistant.",
+        "data": {
+          "heat_price": "Värmepris per kWh",
+          "return_penalty": "Tariff för returtemperatur",
+          "recovery_return_rise": "Ökning av retur vid återuppvärmning",
+          "min_saving": "Minsta besparing",
+          "min_room_temperature": "Lägsta rumstemperatur",
+          "max_setback": "Största sänkning",
+          "night_start": "Natten börjar",
+          "night_end": "Natten slutar",
+          "manual_heat_loss_coefficient": "Värmeförlustkoefficient (W/K)",
+          "setpoint_margin": "Börvärdesmarginal"
+        },
+        "data_description": {
+          "heat_price": "Ditt rörliga pris per kWh värme inklusive skatter.",
+          "return_penalty": "Extra kostnad per K som returen ligger över förväntad retur, per MWh (motivationstariffen). Används när ingen användbar tariff finns; en återhämtning debiteras då hela sin höjning. 0 om ditt bolag inte har någon.",
+          "recovery_return_rise": "Hur många K returtemperaturen stiger medan huset värms upp igen efter en sänkning.",
+          "min_saving": "En sänkning rekommenderas bara när den sparar minst detta per natt.",
+          "min_room_temperature": "Sänkningen låter aldrig rummen gå under detta (mögel och komfort).",
+          "max_setback": "Största sänkning i K under komforttemperaturen.",
+          "night_end": "Rummen måste vara tillbaka på komforttemperatur vid denna tid.",
+          "manual_heat_loss_coefficient": "0 för att lära sig den från mätardata. Ange den om du inte har mätardata eller känner till värdet.",
+          "setpoint_margin": "Ett rum som högst så här många K under sitt börvärde har nått det; längre ner räknas det som kallt."
+        }
+      },
+      "dashboard": {
+        "title": "Instrumentpanel",
+        "description": "Degree Dealer kan lägga till en instrumentpanel i sidopanelen med rådet, framledning och retur, nattsänkningen, husmodellen och en sektion per rum. Du kan redigera den i gränssnittet.",
+        "data": {
+          "dashboard": "Visa instrumentpanelen i sidopanelen"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Framledning och retur måste vara olika sensorer.",
+      "outdoor_required": "Välj en utetemperatursensor eller en väderentitet.",
+      "no_areas": "Välj minst ett område.",
+      "room_empty": "Välj minst en termostat eller temperatursensor.",
+      "limits_reversed": "Den lägsta gränsen måste vara under den högsta.",
+      "night_empty": "Natten måste börja och sluta vid olika tidpunkter."
+    }
+  },
+  "selector": {
+    "control_mode": {
+      "options": {
+        "return": "Returtemperaturgräns (direktansluten fjärrvärme)",
+        "supply": "Framledningstemperatur (blandningsventil, värmeväxlare, panna, värmepump)",
+        "none": "Inget: bara övervaka och ge råd om sänkning"
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "learn_from_history": {
+        "name": "Lär från historik"
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Inomhustemperatur"
+      },
+      "heat_demand": {
+        "name": "Värmebehov"
+      },
+      "supply_advice": {
+        "name": "Rekommenderad framledningstemperatur"
+      },
+      "return_limit_advice": {
+        "name": "Rekommenderad returgräns"
+      },
+      "supply_return_difference": {
+        "name": "Avkylning (framledning - retur)"
+      },
+      "return_excess": {
+        "name": "Retur över mål"
+      },
+      "heat_loss_coefficient": {
+        "name": "Värmeförlustkoefficient"
+      },
+      "time_constant": {
+        "name": "Avkylningens tidskonstant"
+      },
+      "heat_up_rate": {
+        "name": "Uppvärmningshastighet"
+      },
+      "night_setback": {
+        "name": "Nattsänkning"
+      },
+      "learning_days": {
+        "name": "Dagar inlärda"
+      }
+    },
+    "switch": {
+      "explore_setback": {
+        "name": "Testa sänkningar"
+      }
+    }
+  }
+}

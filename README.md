@@ -79,7 +79,7 @@ the replay only adds nights they lack.
 ## Dashboard
 
 Degree Dealer adds a dashboard to the sidebar (in Home Assistant's language: English, Danish,
-German, Polish or Ukrainian). It only uses built-in cards:
+German, Polish, Ukrainian, Dutch, Swedish, Norwegian, French, Finnish, Spanish or Italian). It only uses built-in cards:
 
 - **Overview**: status (indoor temperature, the recommendation (supply or return limit) with the reason, heat demand,
   return above target, cooling), a 48 hour graph of supply and return, the night setback (the

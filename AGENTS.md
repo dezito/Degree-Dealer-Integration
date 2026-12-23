@@ -31,8 +31,8 @@ alongside implementing the request. Point out assumptions that look wrong.
 - Sister projects BattMind-Integration and Cable-Juice-Planner-Integration are references for
   structure (coordinator, config flow, dashboard, translations); follow their
   conventions where they fit.
-- Translations (`strings.json` + `translations/{en,da,de,pl,uk}.json`) and
-  dashboard texts (`texts/{en,da,de,pl,uk}.json`): update every language
+- Translations (`strings.json` + `translations/{en,da,de,pl,uk,nl,sv,nb,fr,fi,es,it}.json`) and
+  dashboard texts (`texts/{en,da,de,pl,uk,nl,sv,nb,fr,fi,es,it}.json`): update every language
   together and keep the keys identical.
 - When the dashboard changes, check that each section's "Read more" text
   (`help_*` in `texts/`) still covers the entities and functions shown in it.

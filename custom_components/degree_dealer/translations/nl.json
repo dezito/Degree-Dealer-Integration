@@ -1,0 +1,311 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Degree Dealer toevoegen",
+        "description": "Degree Dealer leert hoe je huis stadsverwarming gebruikt en adviseert een aanvoertemperatuur, een doel voor de retourtemperatuur en een nachtverlaging die loont.\n\nDeze versie berekent alleen en adviseert; er wordt nog niets bestuurd.",
+        "data": {
+          "name": "Naam"
+        }
+      },
+      "plant": {
+        "title": "Verwarmingsinstallatie",
+        "description": "De sensoren van je verwarmingsregelaar, en wat die kan regelen. Rechtstreeks aangesloten stadsverwarming kan meestal alleen de retourtemperatuur begrenzen; een mengcircuit, warmtewisselaar, ketel of warmtepomp regelt de aanvoer.",
+        "data": {
+          "supply_temperature_entity_id": "Aanvoertemperatuur",
+          "return_temperature_entity_id": "Retourtemperatuur",
+          "outdoor_temperature_entity_id": "Buitentemperatuur (optioneel)",
+          "weather_entity_id": "Weer (optioneel)",
+          "control_mode": "Wat de regelaar kan regelen",
+          "return_limit_entity_id": "Limiet retourtemperatuur (optioneel)",
+          "return_limit_min_temperature": "Laagste retourlimiet",
+          "return_limit_max_temperature": "Hoogste retourlimiet",
+          "supply_reference_entity_id": "Referentie aanvoertemperatuur (optioneel)",
+          "supply_min_temperature": "Laagste aanvoertemperatuur",
+          "supply_max_temperature": "Hoogste aanvoertemperatuur"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Gemeten aanvoertemperatuur (flow) naar de radiatoren.",
+          "return_temperature_entity_id": "Gemeten retourtemperatuur van de radiatoren.",
+          "outdoor_temperature_entity_id": "Sensor voor de buitentemperatuur. Dit of een weerentiteit is verplicht.",
+          "weather_entity_id": "Wordt gebruikt voor de buitentemperatuur als er geen buitensensor is gekozen.",
+          "control_mode": "Bepaalt welk advies Degree Dealer geeft.",
+          "return_limit_entity_id": "De huidige retourgrens van de regelaar (bijvoorbeeld de referentie van de retourtemperatuur). Het advies is ten opzichte daarvan; zonder die wordt de gemeten retour gebruikt. Alleen voor retourgrensregeling.",
+          "return_limit_min_temperature": "Het advies gaat nooit onder dit niveau.",
+          "return_limit_max_temperature": "Het advies gaat nooit boven dit niveau.",
+          "supply_reference_entity_id": "De aanvoertemperatuur waarop de regelaar streeft. Het advies is ten opzichte daarvan; zonder die wordt de gemeten aanvoer gebruikt. Alleen voor aanvoerregeling.",
+          "supply_min_temperature": "Het advies gaat nooit onder dit niveau (aanvoerregeling).",
+          "supply_max_temperature": "Het advies gaat nooit boven dit niveau (aanvoerregeling)."
+        }
+      },
+      "rooms": {
+        "title": "Kamers",
+        "description": "Kies de gebieden met verwarmde kamers. De volgende pagina’s tonen wat in elk gebied is gevonden, zodat je het kunt controleren en aanpassen.",
+        "data": {
+          "areas": "Ruimtes"
+        }
+      },
+      "room": {
+        "title": "Kamer: {room}",
+        "description": "Gevonden in **{room}**. Controleer de entiteiten en pas ze zo nodig aan. Een kamer heeft minstens een thermostaat of een temperatuursensor nodig.",
+        "data": {
+          "climate_entity_ids": "Thermostaten",
+          "temperature_entity_ids": "Temperatuursensoren",
+          "valve_entity_ids": "Kleppenvraag",
+          "opening_entity_ids": "Ramen en deuren",
+          "motion_entity_ids": "Beweging en aanwezigheid",
+          "humidity_entity_ids": "Vochtigheidssensoren",
+          "exclude_from_supply": "Buiten het advies houden"
+        },
+        "data_description": {
+          "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
+          "temperature_entity_ids": "Het gemiddelde wordt gebruikt als kamertemperatuur. Zonder die worden de temperaturen van de thermostaten zelf gebruikt.",
+          "valve_entity_ids": "Sensoren met de klepopening of warmtevraag in procent (0-100 %). De hoogste wordt gebruikt. Zonder die wordt de verwarmings- of stand-bystatus van de thermostaten gebruikt.",
+          "opening_entity_ids": "Zolang er één open is, pauzeert de kamer het leren en bepaalt ze de aanvoertemperatuur niet.",
+          "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
+          "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
+          "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is."
+        }
+      },
+      "meter": {
+        "title": "Meterdata",
+        "description": "Optionele gegevens van je warmtemeter of nutsbedrijf. Ze worden gebruikt om te leren hoeveel warmte het huis per graad verliest.",
+        "data": {
+          "heat_energy_entity_id": "Warmtemeter (optioneel)",
+          "meter_lag_days": "Vertraging meterdata",
+          "expected_return_entity_id": "Verwachte retourtemperatuur (optioneel)",
+          "return_tariff_entity_id": "Retourtemperatuurtarief (optioneel)",
+          "target_return_temperature": "Doel retourtemperatuur"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "Een energiesensor van Dansk Fjernvarme, bijvoorbeeld Energie (laatste dag): de warmte van elke dag wordt dan gelezen uit de dagstatistiek, zo ver als die teruggaat. Anders een sensor met de meterstand in Wh, kWh, MWh, MJ of GJ (een totaal dat toeneemt), of een sensor met de warmte van één dag en die dag in een datumattribuut.",
+          "meter_lag_days": "Hoeveel dagen de meterstanden te laat binnenkomen. 0 voor een lokale meter, vaak 1 voor gegevens van het nutsbedrijf. Wordt niet gebruikt voor dagen met een datum.",
+          "expected_return_entity_id": "De retourtemperatuur die je nutsbedrijf verwacht. Wordt als doel gebruikt in plaats van de vaste waarde.",
+          "return_tariff_entity_id": "De sensor van het Motivation-tarief van Dansk Fjernvarme. Het tarief wordt verrekend op de retourtemperatuur van het jaar: een nachtverlaging kost alleen tarief wanneer ze de retour van het jaar boven de strafwaarde tilt, en de prijs per K vervangt het vaste tarief. Geeft het nutsbedrijf een bonus, dan verliest een nachtverlaging bonus zolang de retour van het jaar onder de bonusgrens ligt. Het heeft een meter met dagelijkse gegevens nodig (bijvoorbeeld die van Dansk Fjernvarme) en wordt alleen vertrouwd zolang die gegevens hoogstens drie dagen oud zijn. Zonder bruikbaar tarief wordt de hele stijging berekend tegen het vaste tarief of de laatste prijs van het tarief, welke het hoogst is.",
+          "target_return_temperature": "Wordt gebruikt als er geen verwachte retourtemperatuur is gekozen."
+        }
+      },
+      "economy": {
+        "title": "Besparing en nachtverlaging",
+        "description": "Prijzen en grenzen voor de nachtverlaging. Prijzen zijn in de valuta van je Home Assistant.",
+        "data": {
+          "heat_price": "Warmteprijs per kWh",
+          "return_penalty": "Retourtemperatuurtarief",
+          "recovery_return_rise": "Stijging retour tijdens herstel",
+          "min_saving": "Minimale besparing",
+          "min_room_temperature": "Laagste kamertemperatuur",
+          "max_setback": "Grootste verlaging",
+          "night_start": "Nacht begint",
+          "night_end": "Nacht eindigt",
+          "manual_heat_loss_coefficient": "Warmteverliescoëfficiënt (W/K)",
+          "setpoint_margin": "Marge gewenste temperatuur"
+        },
+        "data_description": {
+          "heat_price": "Je variabele prijs per kWh warmte, inclusief belastingen.",
+          "return_penalty": "Extra kost per K dat de retour boven de verwachte retour ligt, per MWh (Motivation-tarief). Wordt gebruikt wanneer er geen bruikbaar tarief is; een herstel wordt dan voor de hele stijging berekend. 0 als je nutsbedrijf er geen heeft.",
+          "recovery_return_rise": "Hoeveel K de retourtemperatuur stijgt terwijl het huis weer opwarmt na een verlaging.",
+          "min_saving": "Een verlaging wordt alleen geadviseerd als ze per nacht minstens dit bespaart.",
+          "min_room_temperature": "De verlaging laat de kamers nooit onder dit niveau zakken (schimmel en comfort).",
+          "max_setback": "Grootste verlaging in K onder de comforttemperatuur.",
+          "night_end": "De kamers moeten op dit tijdstip weer op comforttemperatuur zijn.",
+          "manual_heat_loss_coefficient": "0 om hem uit de meterdata te leren. Stel hem in als je geen meterdata hebt of de waarde kent.",
+          "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud."
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard",
+        "description": "Degree Dealer kan een dashboard aan de zijbalk toevoegen met het advies, aanvoer en retour, de nachtverlaging, het huismodel en één sectie per kamer. Je kunt het bewerken in de interface.",
+        "data": {
+          "dashboard": "Het dashboard in de zijbalk tonen"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Aanvoer en retour moeten verschillende sensoren zijn.",
+      "outdoor_required": "Kies een sensor voor de buitentemperatuur of een weerentiteit.",
+      "no_areas": "Kies minstens één ruimte.",
+      "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
+      "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
+      "night_empty": "De nacht moet op verschillende tijdstippen beginnen en eindigen."
+    }
+  },
+  "options": {
+    "step": {
+      "plant": {
+        "title": "Verwarmingsinstallatie",
+        "description": "De sensoren van je verwarmingsregelaar, en wat die kan regelen. Rechtstreeks aangesloten stadsverwarming kan meestal alleen de retourtemperatuur begrenzen; een mengcircuit, warmtewisselaar, ketel of warmtepomp regelt de aanvoer.",
+        "data": {
+          "supply_temperature_entity_id": "Aanvoertemperatuur",
+          "return_temperature_entity_id": "Retourtemperatuur",
+          "outdoor_temperature_entity_id": "Buitentemperatuur (optioneel)",
+          "weather_entity_id": "Weer (optioneel)",
+          "control_mode": "Wat de regelaar kan regelen",
+          "return_limit_entity_id": "Limiet retourtemperatuur (optioneel)",
+          "return_limit_min_temperature": "Laagste retourlimiet",
+          "return_limit_max_temperature": "Hoogste retourlimiet",
+          "supply_reference_entity_id": "Referentie aanvoertemperatuur (optioneel)",
+          "supply_min_temperature": "Laagste aanvoertemperatuur",
+          "supply_max_temperature": "Hoogste aanvoertemperatuur"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Gemeten aanvoertemperatuur (flow) naar de radiatoren.",
+          "return_temperature_entity_id": "Gemeten retourtemperatuur van de radiatoren.",
+          "outdoor_temperature_entity_id": "Sensor voor de buitentemperatuur. Dit of een weerentiteit is verplicht.",
+          "weather_entity_id": "Wordt gebruikt voor de buitentemperatuur als er geen buitensensor is gekozen.",
+          "control_mode": "Bepaalt welk advies Degree Dealer geeft.",
+          "return_limit_entity_id": "De huidige retourgrens van de regelaar (bijvoorbeeld de referentie van de retourtemperatuur). Het advies is ten opzichte daarvan; zonder die wordt de gemeten retour gebruikt. Alleen voor retourgrensregeling.",
+          "return_limit_min_temperature": "Het advies gaat nooit onder dit niveau.",
+          "return_limit_max_temperature": "Het advies gaat nooit boven dit niveau.",
+          "supply_reference_entity_id": "De aanvoertemperatuur waarop de regelaar streeft. Het advies is ten opzichte daarvan; zonder die wordt de gemeten aanvoer gebruikt. Alleen voor aanvoerregeling.",
+          "supply_min_temperature": "Het advies gaat nooit onder dit niveau (aanvoerregeling).",
+          "supply_max_temperature": "Het advies gaat nooit boven dit niveau (aanvoerregeling)."
+        }
+      },
+      "rooms": {
+        "title": "Kamers",
+        "description": "Kies de gebieden met verwarmde kamers. De volgende pagina’s tonen wat in elk gebied is gevonden, zodat je het kunt controleren en aanpassen.",
+        "data": {
+          "areas": "Ruimtes"
+        }
+      },
+      "room": {
+        "title": "Kamer: {room}",
+        "description": "Gevonden in **{room}**. Controleer de entiteiten en pas ze zo nodig aan. Een kamer heeft minstens een thermostaat of een temperatuursensor nodig.",
+        "data": {
+          "climate_entity_ids": "Thermostaten",
+          "temperature_entity_ids": "Temperatuursensoren",
+          "valve_entity_ids": "Kleppenvraag",
+          "opening_entity_ids": "Ramen en deuren",
+          "motion_entity_ids": "Beweging en aanwezigheid",
+          "humidity_entity_ids": "Vochtigheidssensoren",
+          "exclude_from_supply": "Buiten het advies houden"
+        },
+        "data_description": {
+          "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
+          "temperature_entity_ids": "Het gemiddelde wordt gebruikt als kamertemperatuur. Zonder die worden de temperaturen van de thermostaten zelf gebruikt.",
+          "valve_entity_ids": "Sensoren met de klepopening of warmtevraag in procent (0-100 %). De hoogste wordt gebruikt. Zonder die wordt de verwarmings- of stand-bystatus van de thermostaten gebruikt.",
+          "opening_entity_ids": "Zolang er één open is, pauzeert de kamer het leren en bepaalt ze de aanvoertemperatuur niet.",
+          "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
+          "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
+          "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is."
+        }
+      },
+      "meter": {
+        "title": "Meterdata",
+        "description": "Optionele gegevens van je warmtemeter of nutsbedrijf. Ze worden gebruikt om te leren hoeveel warmte het huis per graad verliest.",
+        "data": {
+          "heat_energy_entity_id": "Warmtemeter (optioneel)",
+          "meter_lag_days": "Vertraging meterdata",
+          "expected_return_entity_id": "Verwachte retourtemperatuur (optioneel)",
+          "return_tariff_entity_id": "Retourtemperatuurtarief (optioneel)",
+          "target_return_temperature": "Doel retourtemperatuur"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "Een energiesensor van Dansk Fjernvarme, bijvoorbeeld Energie (laatste dag): de warmte van elke dag wordt dan gelezen uit de dagstatistiek, zo ver als die teruggaat. Anders een sensor met de meterstand in Wh, kWh, MWh, MJ of GJ (een totaal dat toeneemt), of een sensor met de warmte van één dag en die dag in een datumattribuut.",
+          "meter_lag_days": "Hoeveel dagen de meterstanden te laat binnenkomen. 0 voor een lokale meter, vaak 1 voor gegevens van het nutsbedrijf. Wordt niet gebruikt voor dagen met een datum.",
+          "expected_return_entity_id": "De retourtemperatuur die je nutsbedrijf verwacht. Wordt als doel gebruikt in plaats van de vaste waarde.",
+          "return_tariff_entity_id": "De sensor van het Motivation-tarief van Dansk Fjernvarme. Het tarief wordt verrekend op de retourtemperatuur van het jaar: een nachtverlaging kost alleen tarief wanneer ze de retour van het jaar boven de strafwaarde tilt, en de prijs per K vervangt het vaste tarief. Geeft het nutsbedrijf een bonus, dan verliest een nachtverlaging bonus zolang de retour van het jaar onder de bonusgrens ligt. Het heeft een meter met dagelijkse gegevens nodig (bijvoorbeeld die van Dansk Fjernvarme) en wordt alleen vertrouwd zolang die gegevens hoogstens drie dagen oud zijn. Zonder bruikbaar tarief wordt de hele stijging berekend tegen het vaste tarief of de laatste prijs van het tarief, welke het hoogst is.",
+          "target_return_temperature": "Wordt gebruikt als er geen verwachte retourtemperatuur is gekozen."
+        }
+      },
+      "economy": {
+        "title": "Besparing en nachtverlaging",
+        "description": "Prijzen en grenzen voor de nachtverlaging. Prijzen zijn in de valuta van je Home Assistant.",
+        "data": {
+          "heat_price": "Warmteprijs per kWh",
+          "return_penalty": "Retourtemperatuurtarief",
+          "recovery_return_rise": "Stijging retour tijdens herstel",
+          "min_saving": "Minimale besparing",
+          "min_room_temperature": "Laagste kamertemperatuur",
+          "max_setback": "Grootste verlaging",
+          "night_start": "Nacht begint",
+          "night_end": "Nacht eindigt",
+          "manual_heat_loss_coefficient": "Warmteverliescoëfficiënt (W/K)",
+          "setpoint_margin": "Marge gewenste temperatuur"
+        },
+        "data_description": {
+          "heat_price": "Je variabele prijs per kWh warmte, inclusief belastingen.",
+          "return_penalty": "Extra kost per K dat de retour boven de verwachte retour ligt, per MWh (Motivation-tarief). Wordt gebruikt wanneer er geen bruikbaar tarief is; een herstel wordt dan voor de hele stijging berekend. 0 als je nutsbedrijf er geen heeft.",
+          "recovery_return_rise": "Hoeveel K de retourtemperatuur stijgt terwijl het huis weer opwarmt na een verlaging.",
+          "min_saving": "Een verlaging wordt alleen geadviseerd als ze per nacht minstens dit bespaart.",
+          "min_room_temperature": "De verlaging laat de kamers nooit onder dit niveau zakken (schimmel en comfort).",
+          "max_setback": "Grootste verlaging in K onder de comforttemperatuur.",
+          "night_end": "De kamers moeten op dit tijdstip weer op comforttemperatuur zijn.",
+          "manual_heat_loss_coefficient": "0 om hem uit de meterdata te leren. Stel hem in als je geen meterdata hebt of de waarde kent.",
+          "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud."
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard",
+        "description": "Degree Dealer kan een dashboard aan de zijbalk toevoegen met het advies, aanvoer en retour, de nachtverlaging, het huismodel en één sectie per kamer. Je kunt het bewerken in de interface.",
+        "data": {
+          "dashboard": "Het dashboard in de zijbalk tonen"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Aanvoer en retour moeten verschillende sensoren zijn.",
+      "outdoor_required": "Kies een sensor voor de buitentemperatuur of een weerentiteit.",
+      "no_areas": "Kies minstens één ruimte.",
+      "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
+      "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
+      "night_empty": "De nacht moet op verschillende tijdstippen beginnen en eindigen."
+    }
+  },
+  "selector": {
+    "control_mode": {
+      "options": {
+        "return": "Limiet retourtemperatuur (rechtstreeks aangesloten stadsverwarming)",
+        "supply": "Aanvoertemperatuur (mengcircuit, warmtewisselaar, ketel, warmtepomp)",
+        "none": "Niets: alleen bewaken en adviseren over verlagingen"
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "learn_from_history": {
+        "name": "Leren uit de geschiedenis"
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Binnentemperatuur"
+      },
+      "heat_demand": {
+        "name": "Warmtevraag"
+      },
+      "supply_advice": {
+        "name": "Aanbevolen aanvoertemperatuur"
+      },
+      "return_limit_advice": {
+        "name": "Aanbevolen retourlimiet"
+      },
+      "supply_return_difference": {
+        "name": "Afkoeling (aanvoer - retour)"
+      },
+      "return_excess": {
+        "name": "Retour boven doel"
+      },
+      "heat_loss_coefficient": {
+        "name": "Warmteverliescoëfficiënt"
+      },
+      "time_constant": {
+        "name": "Afkoelingstijdconstante"
+      },
+      "heat_up_rate": {
+        "name": "Opwarmsnelheid"
+      },
+      "night_setback": {
+        "name": "Nachtverlaging"
+      },
+      "learning_days": {
+        "name": "Geleerde dagen"
+      }
+    },
+    "switch": {
+      "explore_setback": {
+        "name": "Verlagingen proberen"
+      }
+    }
+  }
+}

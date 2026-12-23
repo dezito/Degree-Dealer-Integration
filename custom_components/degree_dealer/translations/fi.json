@@ -1,0 +1,311 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Lisää Degree Dealer",
+        "description": "Degree Dealer oppii, miten talo käyttää kaukolämpöä, ja neuvoo menoveden lämpötilan, paluuveden lämpötilatavoitteen ja yöalennuksen, joka kannattaa.\n\nTämä versio vain laskee ja neuvoo; se ei vielä ohjaa mitään.",
+        "data": {
+          "name": "Nimi"
+        }
+      },
+      "plant": {
+        "title": "Lämmitysjärjestelmä",
+        "description": "Lämmityksen säätimesi anturit ja se, mitä se voi ohjata. Suoraan liitetty kaukolämpö voi yleensä vain rajoittaa paluuveden lämpötilaa; sekoitusventtiilisilmukka, lämmönvaihdin, kattila tai lämpöpumppu ohjaa menoa.",
+        "data": {
+          "supply_temperature_entity_id": "Menoveden lämpötila",
+          "return_temperature_entity_id": "Paluuveden lämpötila",
+          "outdoor_temperature_entity_id": "Ulkolämpötila (valinnainen)",
+          "weather_entity_id": "Sää (valinnainen)",
+          "control_mode": "Mitä säädin voi ohjata",
+          "return_limit_entity_id": "Paluulämpötilan raja (valinnainen)",
+          "return_limit_min_temperature": "Alin paluuraja",
+          "return_limit_max_temperature": "Ylin paluuraja",
+          "supply_reference_entity_id": "Menoveden lämpötilan viite (valinnainen)",
+          "supply_min_temperature": "Alin menoveden lämpötila",
+          "supply_max_temperature": "Ylin menoveden lämpötila"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Mitattu menoveden (lähtevän) lämpötila pattereille.",
+          "return_temperature_entity_id": "Mitattu paluuveden lämpötila pattereilta.",
+          "outdoor_temperature_entity_id": "Ulkolämpötilan anturi. Tämä tai sää-entiteetti on pakollinen.",
+          "weather_entity_id": "Käytetään ulkolämpötilaan, kun ulkoanturia ei ole valittu.",
+          "control_mode": "Päättää, minkä neuvon Degree Dealer antaa.",
+          "return_limit_entity_id": "Säätimen nykyinen paluurajoitus (esim. paluuveden lämpötilan ohjearvo). Neuvo on sen suhteen; ilman sitä käytetään mitattua paluuta. Vain paluurajoituksen ohjaukseen.",
+          "return_limit_min_temperature": "Neuvo ei koskaan mene tämän alle.",
+          "return_limit_max_temperature": "Neuvo ei koskaan mene tämän yli.",
+          "supply_reference_entity_id": "Menoveden lämpötila, jota säädin tavoittelee. Neuvo on sen suhteen; ilman sitä käytetään mitattua menoa. Vain menoveden ohjaukseen.",
+          "supply_min_temperature": "Neuvo ei koskaan mene tämän alle (menoveden säätö).",
+          "supply_max_temperature": "Neuvo ei koskaan mene tämän yli (menoveden säätö)."
+        }
+      },
+      "rooms": {
+        "title": "Huoneet",
+        "description": "Valitse alueet, joissa on lämmitettyjä huoneita. Seuraavilla sivuilla näkyy, mitä kustakin alueesta löytyi, jotta voit tarkistaa ja säätää sen.",
+        "data": {
+          "areas": "Alueet"
+        }
+      },
+      "room": {
+        "title": "Huone: {room}",
+        "description": "Löytyi **{room}**-huoneesta. Tarkista entiteetit ja muuta niitä tarvittaessa. Huone tarvitsee vähintään termostaatin tai lämpötila-anturin.",
+        "data": {
+          "climate_entity_ids": "Termostaatit",
+          "temperature_entity_ids": "Lämpötila-anturit",
+          "valve_entity_ids": "Venttiilin tarve",
+          "opening_entity_ids": "Ikkunat ja ovet",
+          "motion_entity_ids": "Liike ja läsnäolo",
+          "humidity_entity_ids": "Kosteusanturit",
+          "exclude_from_supply": "Pidä pois neuvosta"
+        },
+        "data_description": {
+          "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
+          "temperature_entity_ids": "Keskiarvoa käytetään huoneen lämpötilana. Ilman niitä käytetään termostaattien omaa lämpötilaa.",
+          "valve_entity_ids": "Anturit, joilla on venttiilin aukeama tai lämmitystarve prosentteina (0–100 %). Käytetään suurinta. Ilman niitä käytetään termostaattien lämmitys-/lepotilaa.",
+          "opening_entity_ids": "Kun jokin niistä on auki, huone pitää oppimisessa tauon eikä päätä menoveden lämpötilaa.",
+          "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
+          "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
+          "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä."
+        }
+      },
+      "meter": {
+        "title": "Mittaritiedot",
+        "description": "Valinnainen tieto lämpömittarista tai energiayhtiöstä. Sitä käytetään oppimaan, kuinka paljon lämpöä talo menettää asteelta.",
+        "data": {
+          "heat_energy_entity_id": "Lämpömittari (valinnainen)",
+          "meter_lag_days": "Mittaritietojen viive",
+          "expected_return_entity_id": "Odotettu paluulämpötila (valinnainen)",
+          "return_tariff_entity_id": "Paluulämpötilan tariffi (valinnainen)",
+          "target_return_temperature": "Paluulämpötilan tavoite"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "Dansk Fjernvarme -energia-anturi, esim. Energy (latest day): kunkin päivän lämpö luetaan silloin sen päivätilastosta niin pitkälle kuin se ulottuu. Muuten anturi, jonka mittarilukema on Wh, kWh, MWh, MJ tai GJ (kasvava kokonaismäärä), tai anturi, jolla on yhden päivän lämpö ja se päivä päivämääräattribuutissa.",
+          "meter_lag_days": "Kuinka monta päivää mittarilukemat tulevat myöhässä. 0 paikalliselle mittarille, usein 1 energiayhtiön tiedoille. Ei käytetä päiville, joilla on päivämäärä.",
+          "expected_return_entity_id": "Paluuveden lämpötila, jonka energiayhtiösi odottaa. Käytetään tavoitteena kiinteän arvon sijaan.",
+          "return_tariff_entity_id": "Dansk Fjernvarmen Motivation-tariffianturi. Tariffi tasataan vuoden paluulämpötilan mukaan: yöalennus maksaa tariffia vain silloin, kun se nostaa vuoden paluun sakkolämpötilan yli, ja sen hinta per K korvaa kiinteän tariffin. Jos energiayhtiö antaa bonuksen, yöalennus menettää bonusta, kun vuoden paluu on bonuslämpötilan alapuolella. Se tarvitsee mittarin, jossa on päiväkohtaista dataa (esim. Dansk Fjernvarmen), ja sitä luotetaan vain, kun data on enintään kolmen päivän vanhaa. Ilman käyttökelpoista tariffia koko nousu veloitetaan kiinteällä tariffilla tai tariffin viimeisellä hinnalla, sen mukaan kumpi on korkeampi.",
+          "target_return_temperature": "Käytetään, kun odotettua paluulämpötilaa ei ole valittu."
+        }
+      },
+      "economy": {
+        "title": "Talous ja alennus",
+        "description": "Hinnat ja rajat yöalennukselle. Hinnat ovat Home Assistantin valuutassa.",
+        "data": {
+          "heat_price": "Lämmön hinta per kWh",
+          "return_penalty": "Paluulämpötilan tariffi",
+          "recovery_return_rise": "Paluun nousu palautumisen aikana",
+          "min_saving": "Vähimmäissäästö",
+          "min_room_temperature": "Alin huonelämpötila",
+          "max_setback": "Suurin alennus",
+          "night_start": "Yö alkaa",
+          "night_end": "Yö päättyy",
+          "manual_heat_loss_coefficient": "Lämpöhäviökerroin (W/K)",
+          "setpoint_margin": "Asetusarvon marginaali"
+        },
+        "data_description": {
+          "heat_price": "Oma muuttuva hinta per kWh lämmölle veroineen.",
+          "return_penalty": "Lisäkustannus per K, jolla paluu on odotettua paluuta korkeampi, per MWh (motivaatiotariffi). Käytetään, kun käyttökelpoista tariffia ei ole saatavilla; palautus veloitetaan silloin koko nousunsa. 0, jos energiayhtiöllä ei ole sitä.",
+          "recovery_return_rise": "Kuinka monta K paluulämpötila nousee, kun talo lämpenee takaisin alennuksen jälkeen.",
+          "min_saving": "Alennus suositellaan vain, kun se säästää vähintään tämän verran per yö.",
+          "min_room_temperature": "Alennus ei koskaan laske huoneita tämän alle (homeen esto ja mukavuus).",
+          "max_setback": "Suurin alennus K:na mukavuuslämpötilan alapuolella.",
+          "night_end": "Huoneiden on oltava takaisin mukavuuslämpötilassa tähän aikaan.",
+          "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
+          "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi."
+        }
+      },
+      "dashboard": {
+        "title": "Koontinäkymä",
+        "description": "Degree Dealer voi lisätä sivupalkkiin koontinäkymän, jossa on neuvo, meno ja paluu, yöalennus, talomalli sekä yksi osio huonetta kohden. Voit muokata sitä käyttöliittymässä.",
+        "data": {
+          "dashboard": "Näytä koontinäkymä sivupalkissa"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Menoveden ja paluuveden on oltava eri anturit.",
+      "outdoor_required": "Valitse ulkolämpötila-anturi tai säähän liittyvä entiteetti.",
+      "no_areas": "Valitse vähintään yksi alue.",
+      "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
+      "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
+      "night_empty": "Yön on alettava ja päätyttävä eri aikoina."
+    }
+  },
+  "options": {
+    "step": {
+      "plant": {
+        "title": "Lämmitysjärjestelmä",
+        "description": "Lämmityksen säätimesi anturit ja se, mitä se voi ohjata. Suoraan liitetty kaukolämpö voi yleensä vain rajoittaa paluuveden lämpötilaa; sekoitusventtiilisilmukka, lämmönvaihdin, kattila tai lämpöpumppu ohjaa menoa.",
+        "data": {
+          "supply_temperature_entity_id": "Menoveden lämpötila",
+          "return_temperature_entity_id": "Paluuveden lämpötila",
+          "outdoor_temperature_entity_id": "Ulkolämpötila (valinnainen)",
+          "weather_entity_id": "Sää (valinnainen)",
+          "control_mode": "Mitä säädin voi ohjata",
+          "return_limit_entity_id": "Paluulämpötilan raja (valinnainen)",
+          "return_limit_min_temperature": "Alin paluuraja",
+          "return_limit_max_temperature": "Ylin paluuraja",
+          "supply_reference_entity_id": "Menoveden lämpötilan viite (valinnainen)",
+          "supply_min_temperature": "Alin menoveden lämpötila",
+          "supply_max_temperature": "Ylin menoveden lämpötila"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Mitattu menoveden (lähtevän) lämpötila pattereille.",
+          "return_temperature_entity_id": "Mitattu paluuveden lämpötila pattereilta.",
+          "outdoor_temperature_entity_id": "Ulkolämpötilan anturi. Tämä tai sää-entiteetti on pakollinen.",
+          "weather_entity_id": "Käytetään ulkolämpötilaan, kun ulkoanturia ei ole valittu.",
+          "control_mode": "Päättää, minkä neuvon Degree Dealer antaa.",
+          "return_limit_entity_id": "Säätimen nykyinen paluurajoitus (esim. paluuveden lämpötilan ohjearvo). Neuvo on sen suhteen; ilman sitä käytetään mitattua paluuta. Vain paluurajoituksen ohjaukseen.",
+          "return_limit_min_temperature": "Neuvo ei koskaan mene tämän alle.",
+          "return_limit_max_temperature": "Neuvo ei koskaan mene tämän yli.",
+          "supply_reference_entity_id": "Menoveden lämpötila, jota säädin tavoittelee. Neuvo on sen suhteen; ilman sitä käytetään mitattua menoa. Vain menoveden ohjaukseen.",
+          "supply_min_temperature": "Neuvo ei koskaan mene tämän alle (menoveden säätö).",
+          "supply_max_temperature": "Neuvo ei koskaan mene tämän yli (menoveden säätö)."
+        }
+      },
+      "rooms": {
+        "title": "Huoneet",
+        "description": "Valitse alueet, joissa on lämmitettyjä huoneita. Seuraavilla sivuilla näkyy, mitä kustakin alueesta löytyi, jotta voit tarkistaa ja säätää sen.",
+        "data": {
+          "areas": "Alueet"
+        }
+      },
+      "room": {
+        "title": "Huone: {room}",
+        "description": "Löytyi **{room}**-huoneesta. Tarkista entiteetit ja muuta niitä tarvittaessa. Huone tarvitsee vähintään termostaatin tai lämpötila-anturin.",
+        "data": {
+          "climate_entity_ids": "Termostaatit",
+          "temperature_entity_ids": "Lämpötila-anturit",
+          "valve_entity_ids": "Venttiilin tarve",
+          "opening_entity_ids": "Ikkunat ja ovet",
+          "motion_entity_ids": "Liike ja läsnäolo",
+          "humidity_entity_ids": "Kosteusanturit",
+          "exclude_from_supply": "Pidä pois neuvosta"
+        },
+        "data_description": {
+          "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
+          "temperature_entity_ids": "Keskiarvoa käytetään huoneen lämpötilana. Ilman niitä käytetään termostaattien omaa lämpötilaa.",
+          "valve_entity_ids": "Anturit, joilla on venttiilin aukeama tai lämmitystarve prosentteina (0–100 %). Käytetään suurinta. Ilman niitä käytetään termostaattien lämmitys-/lepotilaa.",
+          "opening_entity_ids": "Kun jokin niistä on auki, huone pitää oppimisessa tauon eikä päätä menoveden lämpötilaa.",
+          "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
+          "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
+          "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä."
+        }
+      },
+      "meter": {
+        "title": "Mittaritiedot",
+        "description": "Valinnainen tieto lämpömittarista tai energiayhtiöstä. Sitä käytetään oppimaan, kuinka paljon lämpöä talo menettää asteelta.",
+        "data": {
+          "heat_energy_entity_id": "Lämpömittari (valinnainen)",
+          "meter_lag_days": "Mittaritietojen viive",
+          "expected_return_entity_id": "Odotettu paluulämpötila (valinnainen)",
+          "return_tariff_entity_id": "Paluulämpötilan tariffi (valinnainen)",
+          "target_return_temperature": "Paluulämpötilan tavoite"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "Dansk Fjernvarme -energia-anturi, esim. Energy (latest day): kunkin päivän lämpö luetaan silloin sen päivätilastosta niin pitkälle kuin se ulottuu. Muuten anturi, jonka mittarilukema on Wh, kWh, MWh, MJ tai GJ (kasvava kokonaismäärä), tai anturi, jolla on yhden päivän lämpö ja se päivä päivämääräattribuutissa.",
+          "meter_lag_days": "Kuinka monta päivää mittarilukemat tulevat myöhässä. 0 paikalliselle mittarille, usein 1 energiayhtiön tiedoille. Ei käytetä päiville, joilla on päivämäärä.",
+          "expected_return_entity_id": "Paluuveden lämpötila, jonka energiayhtiösi odottaa. Käytetään tavoitteena kiinteän arvon sijaan.",
+          "return_tariff_entity_id": "Dansk Fjernvarmen Motivation-tariffianturi. Tariffi tasataan vuoden paluulämpötilan mukaan: yöalennus maksaa tariffia vain silloin, kun se nostaa vuoden paluun sakkolämpötilan yli, ja sen hinta per K korvaa kiinteän tariffin. Jos energiayhtiö antaa bonuksen, yöalennus menettää bonusta, kun vuoden paluu on bonuslämpötilan alapuolella. Se tarvitsee mittarin, jossa on päiväkohtaista dataa (esim. Dansk Fjernvarmen), ja sitä luotetaan vain, kun data on enintään kolmen päivän vanhaa. Ilman käyttökelpoista tariffia koko nousu veloitetaan kiinteällä tariffilla tai tariffin viimeisellä hinnalla, sen mukaan kumpi on korkeampi.",
+          "target_return_temperature": "Käytetään, kun odotettua paluulämpötilaa ei ole valittu."
+        }
+      },
+      "economy": {
+        "title": "Talous ja alennus",
+        "description": "Hinnat ja rajat yöalennukselle. Hinnat ovat Home Assistantin valuutassa.",
+        "data": {
+          "heat_price": "Lämmön hinta per kWh",
+          "return_penalty": "Paluulämpötilan tariffi",
+          "recovery_return_rise": "Paluun nousu palautumisen aikana",
+          "min_saving": "Vähimmäissäästö",
+          "min_room_temperature": "Alin huonelämpötila",
+          "max_setback": "Suurin alennus",
+          "night_start": "Yö alkaa",
+          "night_end": "Yö päättyy",
+          "manual_heat_loss_coefficient": "Lämpöhäviökerroin (W/K)",
+          "setpoint_margin": "Asetusarvon marginaali"
+        },
+        "data_description": {
+          "heat_price": "Oma muuttuva hinta per kWh lämmölle veroineen.",
+          "return_penalty": "Lisäkustannus per K, jolla paluu on odotettua paluuta korkeampi, per MWh (motivaatiotariffi). Käytetään, kun käyttökelpoista tariffia ei ole saatavilla; palautus veloitetaan silloin koko nousunsa. 0, jos energiayhtiöllä ei ole sitä.",
+          "recovery_return_rise": "Kuinka monta K paluulämpötila nousee, kun talo lämpenee takaisin alennuksen jälkeen.",
+          "min_saving": "Alennus suositellaan vain, kun se säästää vähintään tämän verran per yö.",
+          "min_room_temperature": "Alennus ei koskaan laske huoneita tämän alle (homeen esto ja mukavuus).",
+          "max_setback": "Suurin alennus K:na mukavuuslämpötilan alapuolella.",
+          "night_end": "Huoneiden on oltava takaisin mukavuuslämpötilassa tähän aikaan.",
+          "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
+          "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi."
+        }
+      },
+      "dashboard": {
+        "title": "Koontinäkymä",
+        "description": "Degree Dealer voi lisätä sivupalkkiin koontinäkymän, jossa on neuvo, meno ja paluu, yöalennus, talomalli sekä yksi osio huonetta kohden. Voit muokata sitä käyttöliittymässä.",
+        "data": {
+          "dashboard": "Näytä koontinäkymä sivupalkissa"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Menoveden ja paluuveden on oltava eri anturit.",
+      "outdoor_required": "Valitse ulkolämpötila-anturi tai säähän liittyvä entiteetti.",
+      "no_areas": "Valitse vähintään yksi alue.",
+      "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
+      "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
+      "night_empty": "Yön on alettava ja päätyttävä eri aikoina."
+    }
+  },
+  "selector": {
+    "control_mode": {
+      "options": {
+        "return": "Paluulämpötilan raja (suoraan kytketty kaukolämpö)",
+        "supply": "Menoveden lämpötila (sekoitusventtiili, lämmönvaihdin, kattila, lämpöpumppu)",
+        "none": "Ei mitään: vain seuranta ja neuvot alennukseen"
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "learn_from_history": {
+        "name": "Opi historiasta"
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Sisälämpötila"
+      },
+      "heat_demand": {
+        "name": "Lämmöntarve"
+      },
+      "supply_advice": {
+        "name": "Suositeltu menoveden lämpötila"
+      },
+      "return_limit_advice": {
+        "name": "Suositeltu paluuraja"
+      },
+      "supply_return_difference": {
+        "name": "Jäähtyminen (meno - paluu)"
+      },
+      "return_excess": {
+        "name": "Paluu yli tavoitteen"
+      },
+      "heat_loss_coefficient": {
+        "name": "Lämpöhäviökerroin"
+      },
+      "time_constant": {
+        "name": "Jäähtymisen aikavakio"
+      },
+      "heat_up_rate": {
+        "name": "Lämmitysnopeus"
+      },
+      "night_setback": {
+        "name": "Yöalennus"
+      },
+      "learning_days": {
+        "name": "Opittuja päiviä"
+      }
+    },
+    "switch": {
+      "explore_setback": {
+        "name": "Kokeile alennuksia"
+      }
+    }
+  }
+}

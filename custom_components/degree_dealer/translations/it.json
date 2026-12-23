@@ -1,0 +1,311 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Aggiungi Degree Dealer",
+        "description": "Degree Dealer impara come la tua casa usa il teleriscaldamento e consiglia una temperatura di mandata, un obiettivo di temperatura di ritorno e un abbassamento notturno che conviene.\n\nQuesta versione calcola e consiglia soltanto; per ora non controlla nulla.",
+        "data": {
+          "name": "Nome"
+        }
+      },
+      "plant": {
+        "title": "Impianto di riscaldamento",
+        "description": "I sensori del tuo controllore di riscaldamento e cosa può controllare. Il teleriscaldamento collegato direttamente di solito può solo limitare la temperatura di ritorno; un circuito miscelatore, uno scambiatore di calore, una caldaia o una pompa di calore controllano la mandata.",
+        "data": {
+          "supply_temperature_entity_id": "Temperatura di mandata",
+          "return_temperature_entity_id": "Temperatura di ritorno",
+          "outdoor_temperature_entity_id": "Temperatura esterna (facoltativa)",
+          "weather_entity_id": "Meteo (facoltativo)",
+          "control_mode": "Cosa può controllare il regolatore",
+          "return_limit_entity_id": "Limite della temperatura di ritorno (facoltativo)",
+          "return_limit_min_temperature": "Limite di ritorno più basso",
+          "return_limit_max_temperature": "Limite di ritorno più alto",
+          "supply_reference_entity_id": "Riferimento della temperatura di mandata (facoltativo)",
+          "supply_min_temperature": "Temperatura di mandata più bassa",
+          "supply_max_temperature": "Temperatura di mandata più alta"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Temperatura di mandata misurata verso i radiatori.",
+          "return_temperature_entity_id": "Temperatura di ritorno misurata dai radiatori.",
+          "outdoor_temperature_entity_id": "Sensore della temperatura esterna. Serve questo oppure un’entità meteo.",
+          "weather_entity_id": "Usata per la temperatura esterna quando non è scelto un sensore esterno.",
+          "control_mode": "Decide quale consiglio dà Degree Dealer.",
+          "return_limit_entity_id": "Il limite di ritorno attuale del controllore (ad esempio il riferimento della temperatura di ritorno). Il consiglio è relativo ad esso; senza, viene usato il ritorno misurato. Solo per il controllo del limite di ritorno.",
+          "return_limit_min_temperature": "Il consiglio non scende mai sotto questo valore.",
+          "return_limit_max_temperature": "Il consiglio non sale mai sopra questo valore.",
+          "supply_reference_entity_id": "La temperatura di mandata a cui punta il controllore. Il consiglio è relativo ad essa; senza, viene usata la mandata misurata. Solo per il controllo della mandata.",
+          "supply_min_temperature": "Il consiglio non scende mai sotto questo valore (controllo della mandata).",
+          "supply_max_temperature": "Il consiglio non sale mai sopra questo valore (controllo della mandata)."
+        }
+      },
+      "rooms": {
+        "title": "Stanze",
+        "description": "Scegli le zone con stanze riscaldate. Le pagine successive mostrano cosa è stato trovato in ogni zona, così puoi controllare e regolare.",
+        "data": {
+          "areas": "Zone"
+        }
+      },
+      "room": {
+        "title": "Stanza: {room}",
+        "description": "Trovato in **{room}**. Controlla le entità e regolale se serve. Una stanza ha bisogno almeno di un termostato o di un sensore di temperatura.",
+        "data": {
+          "climate_entity_ids": "Termostati",
+          "temperature_entity_ids": "Sensori di temperatura",
+          "valve_entity_ids": "Richiesta della valvola",
+          "opening_entity_ids": "Finestre e porte",
+          "motion_entity_ids": "Movimento e presenza",
+          "humidity_entity_ids": "Sensori di umidità",
+          "exclude_from_supply": "Tieni fuori dal consiglio"
+        },
+        "data_description": {
+          "climate_entity_ids": "Termostati dei radiatori o altre entità climate nella stanza.",
+          "temperature_entity_ids": "La media viene usata come temperatura della stanza. Senza di essi viene usata la temperatura dei termostati stessi.",
+          "valve_entity_ids": "Sensori con l’apertura della valvola o la richiesta di riscaldamento in percentuale (0-100 %). Viene usato il valore più alto. Senza di essi viene usato lo stato riscaldamento/inattivo dei termostati.",
+          "opening_entity_ids": "Finché una è aperta, la stanza mette in pausa l’apprendimento e non determina la temperatura di mandata.",
+          "motion_entity_ids": "Mostra se la stanza è in uso (verrà usato in seguito per l’abbassamento per stanza).",
+          "humidity_entity_ids": "Mostrato insieme alla stanza (verrà usato in seguito per la protezione dalla muffa).",
+          "exclude_from_supply": "Attiva per le stanze che non devono decidere il consiglio (mandata o limite di ritorno), ad esempio un bagno con riscaldamento a pavimento o una stanza sempre fredda."
+        }
+      },
+      "meter": {
+        "title": "Dati del contatore",
+        "description": "Dati facoltativi dal tuo contatore di calore o dal gestore. Vengono usati per capire quanto calore perde la casa per grado.",
+        "data": {
+          "heat_energy_entity_id": "Contatore di calore (facoltativo)",
+          "meter_lag_days": "Ritardo dei dati del contatore",
+          "expected_return_entity_id": "Temperatura di ritorno prevista (facoltativa)",
+          "return_tariff_entity_id": "Tariffa della temperatura di ritorno (facoltativa)",
+          "target_return_temperature": "Obiettivo della temperatura di ritorno"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "Un sensore di energia di Dansk Fjernvarme, ad esempio Energia (ultimo giorno): il calore di ogni giorno viene poi letto dalla sua statistica giornaliera, per tutto il tempo disponibile. Altrimenti un sensore con la lettura del contatore in Wh, kWh, MWh, MJ o GJ (un totale che aumenta), oppure un sensore con il calore di un giorno e quel giorno in un attributo data.",
+          "meter_lag_days": "Giorni di ritardo con cui arrivano le letture del contatore. 0 per un contatore locale, spesso 1 per i dati del gestore. Non usato per i giorni con una data.",
+          "expected_return_entity_id": "La temperatura di ritorno che il tuo gestore si aspetta. Viene usata come obiettivo al posto del valore fisso.",
+          "return_tariff_entity_id": "Il sensore della tariffa Motivazione di Dansk Fjernvarme. La tariffa viene calcolata sulla temperatura di ritorno dell’anno: un abbassamento notturno costa tariffa solo quando alza il ritorno annuo sopra la temperatura di penalità, e il suo prezzo per K sostituisce la tariffa fissa. Se il gestore dà un bonus, un abbassamento notturno perde bonus mentre il ritorno annuo è sotto la temperatura di bonus. Richiede un contatore con dati giornalieri (ad esempio quello di Dansk Fjernvarme) ed è considerata affidabile solo finché tali dati hanno al massimo tre giorni. Senza una tariffa utilizzabile, l’intero aumento viene addebitato alla tariffa fissa o all’ultimo prezzo della tariffa, quale è più alto.",
+          "target_return_temperature": "Usato quando non è scelta una temperatura di ritorno prevista."
+        }
+      },
+      "economy": {
+        "title": "Economia e abbassamento",
+        "description": "Prezzi e limiti per l’abbassamento notturno. I prezzi sono nella valuta di Home Assistant.",
+        "data": {
+          "heat_price": "Prezzo del calore per kWh",
+          "return_penalty": "Tariffa della temperatura di ritorno",
+          "recovery_return_rise": "Aumento del ritorno durante il riscaldamento",
+          "min_saving": "Risparmio minimo",
+          "min_room_temperature": "Temperatura minima della stanza",
+          "max_setback": "Abbassamento massimo",
+          "night_start": "La notte inizia",
+          "night_end": "La notte finisce",
+          "manual_heat_loss_coefficient": "Coefficiente di dispersione termica (W/K)",
+          "setpoint_margin": "Margine del setpoint"
+        },
+        "data_description": {
+          "heat_price": "Il tuo prezzo variabile per kWh di calore incl. tasse.",
+          "return_penalty": "Costo extra per K di cui il ritorno supera il ritorno atteso, per MWh (tariffa motivazione). Usato quando non c’è una tariffa utilizzabile; un recupero viene allora addebitato per l’intero aumento. 0 se il tuo gestore non ne ha una.",
+          "recovery_return_rise": "Di quanti K sale la temperatura di ritorno mentre la casa si riscalda di nuovo dopo un abbassamento.",
+          "min_saving": "Un abbassamento viene consigliato solo quando fa risparmiare almeno questa cifra per notte.",
+          "min_room_temperature": "L’abbassamento non lascia mai scendere le stanze sotto questo valore (muffa e comfort).",
+          "max_setback": "Abbassamento massimo in K sotto la temperatura di comfort.",
+          "night_end": "Le stanze devono essere di nuovo alla temperatura di comfort a quest’ora.",
+          "manual_heat_loss_coefficient": "0 per apprenderlo dai dati del contatore. Impostalo se non hai dati del contatore o conosci il valore.",
+          "setpoint_margin": "Una stanza al massimo questi K sotto il suo setpoint ha raggiunto il setpoint; più sotto viene considerata fredda."
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard",
+        "description": "Degree Dealer può aggiungere alla barra laterale una dashboard con il consiglio, mandata e ritorno, l’abbassamento notturno, il modello della casa e una sezione per stanza. Puoi modificarla nell’interfaccia.",
+        "data": {
+          "dashboard": "Mostra il dashboard nella barra laterale"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Mandata e ritorno devono essere sensori diversi.",
+      "outdoor_required": "Scegli un sensore di temperatura esterna o un’entità meteo.",
+      "no_areas": "Scegli almeno un’area.",
+      "room_empty": "Scegli almeno un termostato o un sensore di temperatura.",
+      "limits_reversed": "Il limite più basso deve essere inferiore al più alto.",
+      "night_empty": "La notte deve iniziare e finire a orari diversi."
+    }
+  },
+  "options": {
+    "step": {
+      "plant": {
+        "title": "Impianto di riscaldamento",
+        "description": "I sensori del tuo controllore di riscaldamento e cosa può controllare. Il teleriscaldamento collegato direttamente di solito può solo limitare la temperatura di ritorno; un circuito miscelatore, uno scambiatore di calore, una caldaia o una pompa di calore controllano la mandata.",
+        "data": {
+          "supply_temperature_entity_id": "Temperatura di mandata",
+          "return_temperature_entity_id": "Temperatura di ritorno",
+          "outdoor_temperature_entity_id": "Temperatura esterna (facoltativa)",
+          "weather_entity_id": "Meteo (facoltativo)",
+          "control_mode": "Cosa può controllare il regolatore",
+          "return_limit_entity_id": "Limite della temperatura di ritorno (facoltativo)",
+          "return_limit_min_temperature": "Limite di ritorno più basso",
+          "return_limit_max_temperature": "Limite di ritorno più alto",
+          "supply_reference_entity_id": "Riferimento della temperatura di mandata (facoltativo)",
+          "supply_min_temperature": "Temperatura di mandata più bassa",
+          "supply_max_temperature": "Temperatura di mandata più alta"
+        },
+        "data_description": {
+          "supply_temperature_entity_id": "Temperatura di mandata misurata verso i radiatori.",
+          "return_temperature_entity_id": "Temperatura di ritorno misurata dai radiatori.",
+          "outdoor_temperature_entity_id": "Sensore della temperatura esterna. Serve questo oppure un’entità meteo.",
+          "weather_entity_id": "Usata per la temperatura esterna quando non è scelto un sensore esterno.",
+          "control_mode": "Decide quale consiglio dà Degree Dealer.",
+          "return_limit_entity_id": "Il limite di ritorno attuale del controllore (ad esempio il riferimento della temperatura di ritorno). Il consiglio è relativo ad esso; senza, viene usato il ritorno misurato. Solo per il controllo del limite di ritorno.",
+          "return_limit_min_temperature": "Il consiglio non scende mai sotto questo valore.",
+          "return_limit_max_temperature": "Il consiglio non sale mai sopra questo valore.",
+          "supply_reference_entity_id": "La temperatura di mandata a cui punta il controllore. Il consiglio è relativo ad essa; senza, viene usata la mandata misurata. Solo per il controllo della mandata.",
+          "supply_min_temperature": "Il consiglio non scende mai sotto questo valore (controllo della mandata).",
+          "supply_max_temperature": "Il consiglio non sale mai sopra questo valore (controllo della mandata)."
+        }
+      },
+      "rooms": {
+        "title": "Stanze",
+        "description": "Scegli le zone con stanze riscaldate. Le pagine successive mostrano cosa è stato trovato in ogni zona, così puoi controllare e regolare.",
+        "data": {
+          "areas": "Zone"
+        }
+      },
+      "room": {
+        "title": "Stanza: {room}",
+        "description": "Trovato in **{room}**. Controlla le entità e regolale se serve. Una stanza ha bisogno almeno di un termostato o di un sensore di temperatura.",
+        "data": {
+          "climate_entity_ids": "Termostati",
+          "temperature_entity_ids": "Sensori di temperatura",
+          "valve_entity_ids": "Richiesta della valvola",
+          "opening_entity_ids": "Finestre e porte",
+          "motion_entity_ids": "Movimento e presenza",
+          "humidity_entity_ids": "Sensori di umidità",
+          "exclude_from_supply": "Tieni fuori dal consiglio"
+        },
+        "data_description": {
+          "climate_entity_ids": "Termostati dei radiatori o altre entità climate nella stanza.",
+          "temperature_entity_ids": "La media viene usata come temperatura della stanza. Senza di essi viene usata la temperatura dei termostati stessi.",
+          "valve_entity_ids": "Sensori con l’apertura della valvola o la richiesta di riscaldamento in percentuale (0-100 %). Viene usato il valore più alto. Senza di essi viene usato lo stato riscaldamento/inattivo dei termostati.",
+          "opening_entity_ids": "Finché una è aperta, la stanza mette in pausa l’apprendimento e non determina la temperatura di mandata.",
+          "motion_entity_ids": "Mostra se la stanza è in uso (verrà usato in seguito per l’abbassamento per stanza).",
+          "humidity_entity_ids": "Mostrato insieme alla stanza (verrà usato in seguito per la protezione dalla muffa).",
+          "exclude_from_supply": "Attiva per le stanze che non devono decidere il consiglio (mandata o limite di ritorno), ad esempio un bagno con riscaldamento a pavimento o una stanza sempre fredda."
+        }
+      },
+      "meter": {
+        "title": "Dati del contatore",
+        "description": "Dati facoltativi dal tuo contatore di calore o dal gestore. Vengono usati per capire quanto calore perde la casa per grado.",
+        "data": {
+          "heat_energy_entity_id": "Contatore di calore (facoltativo)",
+          "meter_lag_days": "Ritardo dei dati del contatore",
+          "expected_return_entity_id": "Temperatura di ritorno prevista (facoltativa)",
+          "return_tariff_entity_id": "Tariffa della temperatura di ritorno (facoltativa)",
+          "target_return_temperature": "Obiettivo della temperatura di ritorno"
+        },
+        "data_description": {
+          "heat_energy_entity_id": "Un sensore di energia di Dansk Fjernvarme, ad esempio Energia (ultimo giorno): il calore di ogni giorno viene poi letto dalla sua statistica giornaliera, per tutto il tempo disponibile. Altrimenti un sensore con la lettura del contatore in Wh, kWh, MWh, MJ o GJ (un totale che aumenta), oppure un sensore con il calore di un giorno e quel giorno in un attributo data.",
+          "meter_lag_days": "Giorni di ritardo con cui arrivano le letture del contatore. 0 per un contatore locale, spesso 1 per i dati del gestore. Non usato per i giorni con una data.",
+          "expected_return_entity_id": "La temperatura di ritorno che il tuo gestore si aspetta. Viene usata come obiettivo al posto del valore fisso.",
+          "return_tariff_entity_id": "Il sensore della tariffa Motivazione di Dansk Fjernvarme. La tariffa viene calcolata sulla temperatura di ritorno dell’anno: un abbassamento notturno costa tariffa solo quando alza il ritorno annuo sopra la temperatura di penalità, e il suo prezzo per K sostituisce la tariffa fissa. Se il gestore dà un bonus, un abbassamento notturno perde bonus mentre il ritorno annuo è sotto la temperatura di bonus. Richiede un contatore con dati giornalieri (ad esempio quello di Dansk Fjernvarme) ed è considerata affidabile solo finché tali dati hanno al massimo tre giorni. Senza una tariffa utilizzabile, l’intero aumento viene addebitato alla tariffa fissa o all’ultimo prezzo della tariffa, quale è più alto.",
+          "target_return_temperature": "Usato quando non è scelta una temperatura di ritorno prevista."
+        }
+      },
+      "economy": {
+        "title": "Economia e abbassamento",
+        "description": "Prezzi e limiti per l’abbassamento notturno. I prezzi sono nella valuta di Home Assistant.",
+        "data": {
+          "heat_price": "Prezzo del calore per kWh",
+          "return_penalty": "Tariffa della temperatura di ritorno",
+          "recovery_return_rise": "Aumento del ritorno durante il riscaldamento",
+          "min_saving": "Risparmio minimo",
+          "min_room_temperature": "Temperatura minima della stanza",
+          "max_setback": "Abbassamento massimo",
+          "night_start": "La notte inizia",
+          "night_end": "La notte finisce",
+          "manual_heat_loss_coefficient": "Coefficiente di dispersione termica (W/K)",
+          "setpoint_margin": "Margine del setpoint"
+        },
+        "data_description": {
+          "heat_price": "Il tuo prezzo variabile per kWh di calore incl. tasse.",
+          "return_penalty": "Costo extra per K di cui il ritorno supera il ritorno atteso, per MWh (tariffa motivazione). Usato quando non c’è una tariffa utilizzabile; un recupero viene allora addebitato per l’intero aumento. 0 se il tuo gestore non ne ha una.",
+          "recovery_return_rise": "Di quanti K sale la temperatura di ritorno mentre la casa si riscalda di nuovo dopo un abbassamento.",
+          "min_saving": "Un abbassamento viene consigliato solo quando fa risparmiare almeno questa cifra per notte.",
+          "min_room_temperature": "L’abbassamento non lascia mai scendere le stanze sotto questo valore (muffa e comfort).",
+          "max_setback": "Abbassamento massimo in K sotto la temperatura di comfort.",
+          "night_end": "Le stanze devono essere di nuovo alla temperatura di comfort a quest’ora.",
+          "manual_heat_loss_coefficient": "0 per apprenderlo dai dati del contatore. Impostalo se non hai dati del contatore o conosci il valore.",
+          "setpoint_margin": "Una stanza al massimo questi K sotto il suo setpoint ha raggiunto il setpoint; più sotto viene considerata fredda."
+        }
+      },
+      "dashboard": {
+        "title": "Dashboard",
+        "description": "Degree Dealer può aggiungere alla barra laterale una dashboard con il consiglio, mandata e ritorno, l’abbassamento notturno, il modello della casa e una sezione per stanza. Puoi modificarla nell’interfaccia.",
+        "data": {
+          "dashboard": "Mostra il dashboard nella barra laterale"
+        }
+      }
+    },
+    "error": {
+      "same_entity": "Mandata e ritorno devono essere sensori diversi.",
+      "outdoor_required": "Scegli un sensore di temperatura esterna o un’entità meteo.",
+      "no_areas": "Scegli almeno un’area.",
+      "room_empty": "Scegli almeno un termostato o un sensore di temperatura.",
+      "limits_reversed": "Il limite più basso deve essere inferiore al più alto.",
+      "night_empty": "La notte deve iniziare e finire a orari diversi."
+    }
+  },
+  "selector": {
+    "control_mode": {
+      "options": {
+        "return": "Limite della temperatura di ritorno (teleriscaldamento allacciato direttamente)",
+        "supply": "Temperatura di mandata (shunt, scambiatore di calore, caldaia, pompa di calore)",
+        "none": "Niente: solo monitoraggio e consigli sull’abbassamento"
+      }
+    }
+  },
+  "entity": {
+    "button": {
+      "learn_from_history": {
+        "name": "Apprendi dalla cronologia"
+      }
+    },
+    "sensor": {
+      "indoor_temperature": {
+        "name": "Temperatura interna"
+      },
+      "heat_demand": {
+        "name": "Fabbisogno di calore"
+      },
+      "supply_advice": {
+        "name": "Temperatura di mandata consigliata"
+      },
+      "return_limit_advice": {
+        "name": "Limite di ritorno consigliato"
+      },
+      "supply_return_difference": {
+        "name": "Raffreddamento (mandata - ritorno)"
+      },
+      "return_excess": {
+        "name": "Ritorno sopra l’obiettivo"
+      },
+      "heat_loss_coefficient": {
+        "name": "Coefficiente di dispersione termica"
+      },
+      "time_constant": {
+        "name": "Costante di tempo di raffreddamento"
+      },
+      "heat_up_rate": {
+        "name": "Velocità di riscaldamento"
+      },
+      "night_setback": {
+        "name": "Abbassamento notturno"
+      },
+      "learning_days": {
+        "name": "Giorni appresi"
+      }
+    },
+    "switch": {
+      "explore_setback": {
+        "name": "Prova gli abbassamenti"
+      }
+    }
+  }
+}

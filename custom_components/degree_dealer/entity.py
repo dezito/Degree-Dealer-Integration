@@ -1,6 +1,7 @@
 """Base entity for Degree Dealer."""
 from __future__ import annotations
 
+from homeassistant.exceptions import Unauthorized, UnknownUser
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -25,3 +26,17 @@ class DegreeDealerEntity(CoordinatorEntity[DegreeDealerCoordinator]):
             model="Degree Dealer",
             entry_type=DeviceEntryType.SERVICE,
         )
+
+
+class DegreeDealerAdminEntity(DegreeDealerEntity):
+    """An entity only an administrator may change: button.press and switch.turn_on are not admin checked by Home Assistant."""
+
+    async def _async_require_admin(self) -> None:
+        context = self._context
+        if context is None or not context.user_id:
+            return  # no user: an automation (the owner's), as for an admin service
+        user = await self.hass.auth.async_get_user(context.user_id)
+        if user is None:
+            raise UnknownUser(context=context)
+        if not user.is_admin:
+            raise Unauthorized(context=context)

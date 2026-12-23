@@ -124,7 +124,9 @@
       "same_entity": "Zasilanie i powrót muszą być różnymi czujnikami.",
       "outdoor_required": "Wybierz czujnik temperatury zewnętrznej lub encję pogody.",
       "no_areas": "Wybierz co najmniej jeden obszar.",
-      "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury."
+      "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury.",
+      "limits_reversed": "Dolny limit musi być niższy od górnego.",
+      "night_empty": "Noc musi zaczynać się i kończyć o różnych porach."
     }
   },
   "options": {
@@ -245,7 +247,9 @@
       "same_entity": "Zasilanie i powrót muszą być różnymi czujnikami.",
       "outdoor_required": "Wybierz czujnik temperatury zewnętrznej lub encję pogody.",
       "no_areas": "Wybierz co najmniej jeden obszar.",
-      "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury."
+      "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury.",
+      "limits_reversed": "Dolny limit musi być niższy od górnego.",
+      "night_empty": "Noc musi zaczynać się i kończyć o różnych porach."
     }
   },
   "selector": {

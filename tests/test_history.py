@@ -17,6 +17,7 @@ from pytest_homeassistant.components.recorder.common import async_wait_recording
 from custom_components.degree_dealer.history import (
     FULL_DAY,
     HistoryReader,
+    async_learn_from_history,
     daily_records_from_statistics,
     drop_statistics_readings,
     energy_days_from_statistics,
@@ -222,3 +223,18 @@ async def test_dansk_fjernvarme_days_come_from_its_statistic(hass: HomeAssistant
     assert learner.history["status"] == "done"
     assert learner.meter_days == {day.date().isoformat(): value for day, value in zip(days, values, strict=True)}
     assert learner.meter_per_day == energy.entity_id
+
+
+async def test_the_replay_keeps_the_last_tariff_read(hass: HomeAssistant, entry, freezer) -> None:
+    """Losing the tariff would charge the whole rise at the fixed rate until the next read."""
+    now = dt_util.start_of_local_day() + timedelta(hours=12)
+    freezer.move_to(now)
+    set_plant(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coordinator = entry.runtime_data
+    tariff = {"annual_return": 32.2, "penalty_temperature": 39.3, "penalty_rate": 0.5}
+    coordinator.learner.last_tariff = tariff
+    learner = await async_learn_from_history(hass, coordinator)
+    assert learner.history["status"] == "done"
+    assert learner.last_tariff == tariff

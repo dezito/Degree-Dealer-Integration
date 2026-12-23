@@ -98,6 +98,16 @@ def _replace(options: dict[str, Any], keys: tuple[str, ...], user_input: dict[st
     options.update(user_input)
 
 
+def _limits_reversed(user_input: dict[str, Any]) -> bool:
+    """The lowest limit of the chosen control mode is not below its highest (only the fields of that mode are checked: the
+    other mode's are hidden and keep what was saved)."""
+    mode = user_input.get(CONF_CONTROL_MODE)
+    lowest, highest = (
+        (CONF_RETURN_LIMIT_MIN, CONF_RETURN_LIMIT_MAX) if mode == "return" else (CONF_SUPPLY_MIN, CONF_SUPPLY_MAX)
+    )
+    return lowest in user_input and highest in user_input and float(user_input[lowest]) >= float(user_input[highest])
+
+
 class _HeatingSteps:
     """Steps shared by the config flow and the options flow."""
 
@@ -115,6 +125,8 @@ class _HeatingSteps:
                 errors["base"] = "same_entity"
             elif not user_input.get(CONF_OUTDOOR) and not user_input.get(CONF_WEATHER):
                 errors["base"] = "outdoor_required"
+            elif _limits_reversed(user_input):
+                errors["base"] = "limits_reversed"
             else:
                 _replace(self._options, _shown_plant_keys(user_input.get(CONF_CONTROL_MODE)), user_input)
                 return await self.async_step_rooms()
@@ -223,10 +235,14 @@ class _HeatingSteps:
         return self.async_show_form(step_id="meter", data_schema=schema)  # type: ignore[attr-defined]
 
     async def async_step_economy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            _replace(self._options, ECONOMY_KEYS, user_input)
-            return await self.async_step_dashboard()
-        options = self._options
+            if user_input[CONF_NIGHT_START] == user_input[CONF_NIGHT_END]:
+                errors["base"] = "night_empty"  # start = end would be a night of 24 hours
+            else:
+                _replace(self._options, ECONOMY_KEYS, user_input)
+                return await self.async_step_dashboard()
+        options = {**self._options, **(user_input or {})}
         schema = vol.Schema(
             {
                 vol.Required(CONF_HEAT_PRICE, default=options[CONF_HEAT_PRICE]): _number(0, 100, 0.01),
@@ -243,7 +259,7 @@ class _HeatingSteps:
                 vol.Required(CONF_SETPOINT_MARGIN, default=options[CONF_SETPOINT_MARGIN]): _number(0.1, 1.0, 0.1, "K"),
             }
         )
-        return self.async_show_form(step_id="economy", data_schema=schema)  # type: ignore[attr-defined]
+        return self.async_show_form(step_id="economy", data_schema=schema, errors=errors)  # type: ignore[attr-defined]
 
     async def async_step_dashboard(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:

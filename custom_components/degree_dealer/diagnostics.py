@@ -1,39 +1,91 @@
 """Diagnostics (Settings → Devices & services → Degree Dealer → ⋮ → Download diagnostics).
 
 The options, the latest calculation and what has been learnt. Room and area names can be
-personal (a child's room): every area id and area name is replaced by room_<n> everywhere,
-also inside entity ids and as dictionary keys, and other names are redacted.
+personal (a child's room): every area id, area name and area alias is replaced by room_<n>
+everywhere, also inside entity ids and as dictionary keys, and other names are redacted.
+The replacement works on the strings of the data, never on its JSON text: a name with a quote or
+a backslash is escaped in the text and would not be found there, and a name such as 2 or true
+would match a number or a literal and make the file invalid. When the last motion of a room or
+whether it is occupied is shown it would give away when somebody is at home: both are redacted.
 """
 from __future__ import annotations
 
 import dataclasses
 import json
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
+from homeassistant.util import slugify
 
 from .const import CONF_ROOMS, ROOM_AREA
 
-TO_REDACT = {"name", "title"}
+TO_REDACT = {"name", "title", "last_motion", "occupied"}
 
 
-def _aliases(hass: HomeAssistant, options: dict[str, Any]) -> dict[str, str]:
-    """area id / area name -> room_<n>, longest first so a name is not replaced inside a longer one."""
+def _aliases(hass: HomeAssistant, options: dict[str, Any], learnt_area_ids: Iterable[str] = ()) -> dict[str, str]:
+    """area id / area name / alias / slug -> room_<n>, longest first so a name is not replaced inside a longer one.
+
+    Every name is there in lower case and as it is written (str.lower() does not always give back a text the original
+    still matches: a capital dotted İ). learnt_area_ids: the rooms the learner still has that are no longer in the options
+    (a removed room is kept in what was learnt); they are numbered after the rooms of the options."""
     areas = ar.async_get(hass)
+    rooms = [(index, room.get(ROOM_AREA)) for index, room in enumerate(options.get(CONF_ROOMS) or [], 1)]
+    in_options = {area_id for _, area_id in rooms if area_id}
+    removed = sorted(area_id for area_id in learnt_area_ids if isinstance(area_id, str) and area_id and area_id not in in_options)
+    rooms += [(len(options.get(CONF_ROOMS) or []) + offset, area_id) for offset, area_id in enumerate(removed, 1)]
     aliases: dict[str, str] = {}
-    for index, room in enumerate(options.get(CONF_ROOMS) or [], 1):
-        area_id = room.get(ROOM_AREA)
-        if not area_id:
+    # every area id first: an id is exact, a name or slug of another room must never take it over
+    for index, area_id in rooms:
+        if area_id:
+            aliases.setdefault(area_id.lower(), f"room_{index}")
+    for index, area_id in rooms:
+        if not area_id or (area := areas.async_get_area(area_id)) is None:
             continue
-        aliases[area_id] = f"room_{index}"
-        if (area := areas.async_get_area(area_id)) is not None:
-            aliases[area.name] = f"room_{index}"
-            aliases[area.name.lower().replace(" ", "_")] = f"room_{index}"
+        names = [area.name, *area.aliases]
+        # entity ids carry the slug of the name (Soveværelse -> sovevaerelse), not the name itself
+        names += [slug for name in names if (slug := slugify(name)) and slug != "unknown"]
+        names.append(area.name.replace(" ", "_"))
+        for name in names:
+            # an empty name would match between every two characters
+            if isinstance(name, str) and name.strip():
+                aliases.setdefault(name.lower(), f"room_{index}")
+                aliases.setdefault(name, f"room_{index}")
     return dict(sorted(aliases.items(), key=lambda item: len(item[0]), reverse=True))
+
+
+def redact_room_names(value: Any, aliases: dict[str, str]) -> Any:
+    """The data with every area name of aliases replaced, in text values and in dictionary keys.
+
+    A name is only replaced as a whole word: not inside a longer run of letters or digits, but also inside an
+    entity id (sensor.living_room_temperature), where an underscore or a dot separates it. The names known are those
+    of the rooms in the options and of the rooms that were learnt and removed since (by their area): an entity id built
+    from another name (a device called after a person, or an area's old name) is not recognised.
+    """
+    if not aliases:
+        return value
+    pattern = re.compile(
+        r"(?<![^\W_])(?:" + "|".join(re.escape(name) for name in aliases) + r")(?![^\W_])", re.IGNORECASE
+    )
+
+    def replace(text: str) -> str:
+        # str.lower() and re.IGNORECASE do not fold every character alike (dotless i): never fail on that
+        return pattern.sub(lambda match: aliases.get(match.group(0).lower()) or aliases.get(match.group(0), "**REDACTED**"), text)
+
+    def walk(item: Any) -> Any:
+        if isinstance(item, str):
+            return replace(item)
+        if isinstance(item, dict):
+            return {replace(key) if isinstance(key, str) else key: walk(inner) for key, inner in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [walk(inner) for inner in item]
+        return item
+
+    return walk(value)
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -46,8 +98,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "learning": coordinator.learner.to_dict(),
         "history_running": coordinator.history_running,
     }
-    # plain JSON values (datetimes, tuples), then the rooms are replaced in the text
-    text = json.dumps(diagnostics, ensure_ascii=False, default=str)
-    for name, alias in _aliases(hass, options).items():
-        text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(name)}(?![A-Za-z0-9])", alias, text, flags=re.IGNORECASE)
-    return async_redact_data(json.loads(text), TO_REDACT)
+    # plain JSON values (datetimes, tuples); the keys to redact first, while they still have their own names (an area
+    # called "Motion" would turn last_motion into last_room_1), then the rooms in the strings of the data
+    plain = async_redact_data(json.loads(json.dumps(diagnostics, default=str)), TO_REDACT)
+    return redact_room_names(plain, _aliases(hass, options, coordinator.learner.rooms))

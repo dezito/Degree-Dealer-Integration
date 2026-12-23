@@ -501,7 +501,8 @@ class HouseLearner:
             sums=dict(data.get("sums", {})),
             counts=dict(data.get("counts", {})),
             comfort=data.get("comfort"),
-            history=data.get("history"),
+            # a status that is no dictionary is damaged: not done yet, so the replay runs again
+            history=data["history"] if isinstance(data.get("history"), dict) else None,
             meter_days={str(day): float(value) for day, value in (data.get("meter_days") or {}).items()},
             meter_per_day=data.get("meter_per_day"),
             last_tariff=data.get("last_tariff"),

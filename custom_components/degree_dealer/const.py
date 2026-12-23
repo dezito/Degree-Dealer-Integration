@@ -13,8 +13,13 @@ PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
 UPDATE_INTERVAL = timedelta(minutes=5)
 STORAGE_VERSION = 1
-# seconds between saving what has been learnt (also saved on unload)
-SAVE_DELAY = 300
+# seconds between saving what has been learnt (also saved on unload): well under UPDATE_INTERVAL (300 s), or every
+# update would postpone the write again and a crash would lose far more than a few minutes
+SAVE_DELAY = 60
+# A replay that did not finish is started again at the next start only while less than this many days were learnt
+# in total: a replay replaces what was learnt with what the recorder still has (purge_keep_days, 10 days by default,
+# fewer or more), so it must not run by itself over a week or more of live learning. The button always can.
+REPLAY_AGAIN_MAX_DAYS = 7
 
 # Heating plant
 CONF_SUPPLY = "supply_temperature_entity_id"

@@ -255,6 +255,13 @@ back as it goes: long-term statistics (daily means, kept forever) for the heat l
 the recorded states, and the recorded states (keep_days) replayed in 5 minute steps through the
 same snapshot/learn code as live. The heat loss fit only uses days below 12 °C outside.
 
+Only a replay that finished (`history.status` is `done`) is not repeated by itself. A status that is still `running`
+at start (cut short by a restart), `failed` or `no_recorder` (the recorder was not ready) starts it again at the next
+start (`DegreeDealerCoordinator.history_replay_pending`), but only while fewer than `REPLAY_AGAIN_MAX_DAYS` (7) days
+were learnt in total: the replay replaces what was learnt with what the recorder still has. A `running` status past
+that limit is set to `failed` at start, so it does not show "learning" for ever. A start without a recorder
+keeps what the live learner has learnt and only records the status.
+
 ## Rooms
 
 A room is a Home Assistant area. The flow pre-fills each area with its

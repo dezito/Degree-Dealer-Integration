@@ -208,6 +208,21 @@ async def test_only_the_shallowest_test_while_the_heat_up_rate_is_guessed(hass: 
     assert coordinator.learner.night["rate_learnt"] is False
 
 
+async def test_a_finished_replay_without_a_record_of_the_night_keeps_the_live_one(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    await _setup(hass, entry, freezer, _at(10, 22))
+    coordinator = entry.runtime_data
+    live = new_night(_at(10, 21), _at(11, 7), 22.0, 22.0, "test", _at(11, 5, 30).isoformat())
+    coordinator.learner.night = live
+
+    async def replay(hass: HomeAssistant, coordinator) -> HouseLearner:  # type: ignore[no-untyped-def]
+        return HouseLearner(history={"status": "done"})
+
+    monkeypatch.setattr("custom_components.degree_dealer.history.async_learn_from_history", replay)
+    await coordinator.async_learn_from_history()
+    assert coordinator.learner.history["status"] == "done"
+    assert coordinator.learner.night == live
+
+
 async def test_learning_again_keeps_the_night_being_recorded(hass: HomeAssistant, entry, freezer) -> None:
     # no recorder: the replay has no record of the night, the live one is kept
     await _setup(hass, entry, freezer, _at(10, 22))

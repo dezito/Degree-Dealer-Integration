@@ -1,14 +1,18 @@
 """Setting up the entry and the sensors it publishes."""
 from __future__ import annotations
 
-from datetime import timedelta
+import asyncio
+from datetime import date, timedelta
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.degree_dealer.coordinator import DegreeDealerCoordinator
 from custom_components.degree_dealer.learning import HouseLearner
 
 from .conftest import set_climate, set_plant
@@ -475,3 +479,139 @@ async def test_unload_saves_what_was_learnt(hass: HomeAssistant, entry, hass_sto
     assert await hass.config_entries.async_unload(entry.entry_id)
     stored = hass_storage[f"degree_dealer.{entry.entry_id}"]["data"]
     assert stored["day"] is not None
+
+
+@pytest.mark.parametrize(
+    ("history", "replays"),
+    [
+        (None, True),
+        ({"status": "running", "started_at": "2026-12-20T10:00:00+01:00"}, True),
+        ({"status": "failed", "learnt_at": "2026-12-20T10:00:00+01:00"}, True),
+        ({"status": "no_recorder", "learnt_at": "2026-12-20T10:00:00+01:00"}, True),
+        ({"status": "done", "learnt_at": "2026-12-20T10:00:00+01:00"}, False),
+        ({"unexpected": "shape"}, True),
+        ("not a dict", True),
+    ],
+)
+async def test_an_unfinished_replay_is_started_again_at_the_next_start(
+    hass: HomeAssistant, entry, hass_storage, history, replays: bool
+) -> None:
+    """The status is stored while the replay runs: one that never finished (restart, reload, no recorder yet) must not stay so for ever."""
+    stored = HouseLearner().to_dict()
+    stored["history"] = history
+    hass_storage[f"degree_dealer.{entry.entry_id}"] = {"version": 1, "minor_version": 1, "key": f"degree_dealer.{entry.entry_id}", "data": stored}
+    set_plant(hass)
+
+    with patch.object(DegreeDealerCoordinator, "async_learn_from_history", new=AsyncMock()) as replay:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert replay.await_count == (1 if replays else 0)
+
+
+async def test_a_replay_cut_short_by_a_restart_finishes_at_the_next_start(hass: HomeAssistant, entry, hass_storage) -> None:
+    stored = HouseLearner().to_dict()
+    stored["history"] = {"status": "running", "started_at": "2026-12-20T10:00:00+01:00"}
+    hass_storage[f"degree_dealer.{entry.entry_id}"] = {"version": 1, "minor_version": 1, "key": f"degree_dealer.{entry.entry_id}", "data": stored}
+    set_plant(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    # the replay ran again (there is no recorder in this test, so that is its result) and nothing is left "running"
+    assert entry.runtime_data.learner.history["status"] == "no_recorder"
+    assert entry.runtime_data.history_running is False
+
+
+def _stored(hass_storage, entry, history, days: int = 0) -> None:
+    stored = HouseLearner().to_dict()
+    stored["history"] = history
+    dates = [(date(2026, 10, 1) + timedelta(days=day)).isoformat() for day in range(days)]
+    stored["days"] = [{"date": day, "meter_kwh": None, "samples": 288} for day in dates]
+    stored["meter_days"] = {day: 40.0 for day in dates}
+    hass_storage[f"degree_dealer.{entry.entry_id}"] = {"version": 1, "minor_version": 1, "key": f"degree_dealer.{entry.entry_id}", "data": stored}
+
+
+@pytest.mark.parametrize(("days", "replays"), [(6, True), (7, False), (40, False)])
+async def test_an_unfinished_replay_does_not_start_again_over_a_week_of_live_learning(
+    hass: HomeAssistant, entry, hass_storage, days: int, replays: bool
+) -> None:
+    """The replay replaces what was learnt with what the recorder still has: by itself only while little was learnt live."""
+    _stored(hass_storage, entry, {"status": "running", "started_at": "2026-12-20T10:00:00+01:00"}, days)
+    set_plant(hass)
+
+    with patch.object(DegreeDealerCoordinator, "async_learn_from_history", new=AsyncMock()) as replay:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert replay.await_count == (1 if replays else 0)
+
+
+async def test_without_a_recorder_what_was_learnt_live_is_kept(hass: HomeAssistant, entry, hass_storage) -> None:
+    """The replay of a start without a recorder returns an empty learner: it must not replace the one that has learnt."""
+    _stored(hass_storage, entry, {"status": "failed", "learnt_at": "2026-12-20T10:00:00+01:00"}, days=3)
+    set_plant(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    learner = entry.runtime_data.learner
+    assert learner.history["status"] == "no_recorder"
+    assert [day["date"] for day in learner.days] == ["2026-10-01", "2026-10-02", "2026-10-03"]
+    assert learner.meter_days == {"2026-10-01": 40.0, "2026-10-02": 40.0, "2026-10-03": 40.0}
+
+
+async def test_a_damaged_status_is_not_replayed_over_a_week_of_live_learning(hass: HomeAssistant, entry, hass_storage) -> None:
+    """A status that is no dictionary reads as none: it must not bypass the days that were learnt."""
+    _stored(hass_storage, entry, "not a dict", days=7)
+    set_plant(hass)
+    with patch.object(DegreeDealerCoordinator, "async_learn_from_history", new=AsyncMock()) as replay:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert replay.await_count == 0
+
+
+async def test_a_replay_that_was_cut_short_and_is_not_started_again_does_not_stay_running(hass: HomeAssistant, entry, hass_storage) -> None:
+    _stored(hass_storage, entry, {"status": "running", "started_at": "2026-12-20T10:00:00+01:00"}, days=7)
+    set_plant(hass)
+    with patch.object(DegreeDealerCoordinator, "async_learn_from_history", new=AsyncMock()) as replay:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert replay.await_count == 0
+    assert entry.runtime_data.learner.history["status"] == "failed"
+    assert entry.runtime_data.data.history["status"] == "failed"  # settled before the first refresh
+    assert len(entry.runtime_data.learner.days) == 7
+
+
+async def test_a_replay_cut_short_by_an_unload_is_started_again_when_little_was_learnt(hass: HomeAssistant, entry, hass_storage, monkeypatch) -> None:
+    """The replay is cancelled with the entry: nothing stays marked as running in the coordinator, and the next start replays."""
+    started = asyncio.Event()
+
+    async def blocked(hass: HomeAssistant, coordinator) -> HouseLearner:  # type: ignore[no-untyped-def]
+        started.set()
+        await asyncio.Event().wait()
+        raise AssertionError("never finishes")
+
+    monkeypatch.setattr("custom_components.degree_dealer.history.async_learn_from_history", blocked)
+    set_plant(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await asyncio.wait_for(started.wait(), 5)
+    coordinator = entry.runtime_data
+    assert coordinator.history_running is True
+    assert coordinator.learner.history["status"] == "running"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert coordinator.history_running is False
+    assert hass_storage[f"degree_dealer.{entry.entry_id}"]["data"]["history"]["status"] == "running"
+
+    with patch.object(DegreeDealerCoordinator, "async_learn_from_history", new=AsyncMock()) as replay:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert replay.await_count == 1
+
+
+def test_the_learning_is_saved_well_before_the_next_update() -> None:
+    """The store postpones a pending write at every new request: a delay as long as the update interval would never write."""
+    from custom_components.degree_dealer.const import SAVE_DELAY, UPDATE_INTERVAL
+
+    assert SAVE_DELAY <= UPDATE_INTERVAL.total_seconds() / 2

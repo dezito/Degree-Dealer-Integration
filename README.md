@@ -66,6 +66,10 @@ in the background:
   heat-up rate, comfort temperature and recent days are learnt as if Degree Dealer had been
   running.
 
+If the first replay did not finish (Home Assistant restarted while it ran, the recorder was not ready yet, or it failed), it
+starts again at the next start, until it has finished once or 7 days have been learnt: the replay
+replaces what was learnt, so it never runs by itself over more than that. The button always can.
+
 Only days below 12 °C outside are used for the heat loss coefficient (on warmer days sun and
 people heat the house). The button **Learn from history** forgets what was learnt and starts
 over, e.g. after changing rooms or sensors. It keeps tonight's fixed setback, the *Try setbacks*
@@ -103,8 +107,8 @@ in the raw configuration editor.
 | Heat-up rate | How fast the house heats up again after a night setback (K/h): the lower quartile of the last five nights' recoveries within 30 days, once three nights are measured; 1 K/h until then (attribute `learnt`) |
 | Night setback | Setback in K for the coming night (0 = not worth it), fixed an hour before the night and kept until it ends; unknown in a night that has no fixed setback. Attributes `mode` (`test`, `advice`, `preview` before it is fixed, or none in a night without a fixed setback), `recovery_start` (when to go back to the day setpoint), `model_best`, `depth_cap`, `test_nights`, `return_rise`, `last_night`, and saving, tariff cost and net per depth |
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
-| Learn from history (button) | Start over from the recorder history |
-| Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick) |
+| Learn from history (button) | Start over from the recorder history (administrators only, and automations that run by themselves) |
+| Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick) Only administrators (and automations that run by themselves) can switch it. |
 
 ## Using the night setback
 

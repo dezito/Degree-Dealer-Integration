@@ -124,7 +124,9 @@
       "same_entity": "Supply and return must be different sensors.",
       "outdoor_required": "Choose an outdoor temperature sensor or a weather entity.",
       "no_areas": "Choose at least one area.",
-      "room_empty": "Choose at least one thermostat or temperature sensor."
+      "room_empty": "Choose at least one thermostat or temperature sensor.",
+      "limits_reversed": "The lowest limit must be below the highest.",
+      "night_empty": "The night must start and end at different times."
     }
   },
   "options": {
@@ -245,7 +247,9 @@
       "same_entity": "Supply and return must be different sensors.",
       "outdoor_required": "Choose an outdoor temperature sensor or a weather entity.",
       "no_areas": "Choose at least one area.",
-      "room_empty": "Choose at least one thermostat or temperature sensor."
+      "room_empty": "Choose at least one thermostat or temperature sensor.",
+      "limits_reversed": "The lowest limit must be below the highest.",
+      "night_empty": "The night must start and end at different times."
     }
   },
   "selector": {

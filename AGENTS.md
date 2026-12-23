@@ -54,8 +54,10 @@ alongside implementing the request. Point out assumptions that look wrong.
   actions: register them in `async_setup`, raise errors with
   `translation_domain`/`translation_key` from the `exceptions` section of
   `strings.json` in every language. Still missing before a HACS submission:
-  `custom_components/degree_dealer/brand/icon.png`, the HACS and hassfest
-  workflows, and README install and removal sections.
+  `custom_components/degree_dealer/brand/icon.png` (until it exists,
+  `.github/workflows/validate.yml` passes `ignore: brands` to the HACS action;
+  remove that line when the icon is added) and README install and removal
+  sections. `validate.yml` runs hassfest and the HACS action.
 - Releases: `hacs.json` does not use `zip_release` yet, so HACS installs the
   tagged source and Home Assistant shows the `version` in `manifest.json`: set it
   before tagging. `.github/workflows/release.yml` still builds `degree_dealer.zip`
@@ -63,7 +65,9 @@ alongside implementing the request. Point out assumptions that look wrong.
   published; run it by hand with a tag for a release that lacks the zip. It
   sets `manifest.json` `version` in the zip from the tag (`v0.1.0` -> `0.1.0`)
   after `.github/check_version.py` has rejected versions Home Assistant won't
-  load. Same workflow as the sister projects; keep them in sync.
+  load. Same workflow as the sister projects; keep them in sync. All workflows pin
+  actions to a commit hash (Dependabot, `.github/dependabot.yml`, bumps them) and
+  grant write permission only on the job that needs it, never on the workflow.
   When Degree Dealer shows up in
   `https://analytics.home-assistant.io/custom_integrations.json`, add the
   Installations badge to the README like the sister projects.
@@ -144,6 +148,13 @@ only what failed (`--lf`, `-x` to stop at the first failure). Run the full
 suite once, after the last change and before reporting the task done: not
 after every fix or review round, and in a multi-agent task only once, by the
 main agent, not by each subagent. `--durations=25` shows the slowest tests.
+
+`.github/workflows/tests.yml` runs `python -m pytest -q` from `requirements_test.txt`
+on every push and pull request. That file also pins `habluetooth` (the plugin's
+autouse fixture needs the version its `bluetooth` extra pins); keep it in step with
+the `pytest-homeassistant` pin, as in the sister projects. The local test venv is
+built from the BattMind and Cable Juice Planner requirements, so a missing pin in
+this file only shows up in CI.
 
 Ruff runs in CI for errors only (`F` and `E9`, pinned version). Don't introduce a formatter, more rules or
 automatic rewrites; follow the existing style.

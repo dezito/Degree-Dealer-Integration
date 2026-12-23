@@ -1,8 +1,8 @@
 name: Release
 
 # Builds custom_components/<domain> into <domain>.zip and attaches it to the
-# release. hacs.json has zip_release, so HACS installs from this asset and the
-# release page shows its download count.
+# release. The release page shows the download count of this asset (hacs.json has no
+# zip_release, so HACS itself installs from the repository, not from the zip).
 
 on:
   release:
@@ -13,24 +13,25 @@ on:
         description: Existing release tag to attach the zip to (e.g. v0.1.0)
         required: true
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   zip:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # attaches the zip to the release
     env:
       DOMAIN: degree_dealer
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
 
       - name: Set manifest version from the tag
         run: |
           version="${TAG#v}"
-          python3 -m pip install --quiet awesomeversion
+          python3 -m pip install --quiet awesomeversion==25.8.0
           python3 .github/check_version.py "$version"
           manifest="custom_components/$DOMAIN/manifest.json"
           jq --arg v "$version" '.version = $v' "$manifest" > manifest.tmp

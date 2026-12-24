@@ -6,7 +6,7 @@ heat loss coefficient (UA) in W/K and money in the configured currency.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 import math
 
 # heat loss fit
@@ -94,6 +94,43 @@ def fit_heat_loss(samples: list[tuple[float, float]]) -> HeatLossFit | None:
     return HeatLossFit(
         ua=slope * 1000 / 24, base_kwh_per_day=intercept, days=len(kept), r2=r2, rejected=len(points) - len(kept)
     )
+
+
+# the energy check predicts this many of the last days, each from the days before it
+ENERGY_CHECK_DAYS = 30
+
+
+def energy_check(days: list[tuple[date, float, float]], count: int = ENERGY_CHECK_DAYS) -> dict[str, object] | None:
+    """How well the heat loss fit predicts a day it has not seen (shadow mode, from the meter).
+
+    days: (day, indoor - outdoor in K, kWh), oldest first. Each of the last count days is predicted
+    with the fit of the days before it only, as the model would have done that day, so the error
+    is not flattered by the day itself. median_abs_error is how much one day typically differs (a
+    day booked wrongly does not inflate it): a saving smaller than that cannot be seen in one
+    day's meter reading. None until a fit exists.
+    """
+    pairs: list[tuple[date, float, float]] = []
+    for index in range(max(len(days) - count, 0), len(days)):
+        day, difference, energy = days[index]
+        if difference <= 0 or energy < 0:
+            continue
+        fit = fit_heat_loss([(earlier_difference, earlier) for _, earlier_difference, earlier in days[:index]])
+        if fit is None:
+            continue
+        pairs.append((day, fit.ua * 24 / 1000 * difference + fit.base_kwh_per_day, energy))
+    if not pairs:
+        return None
+    total = len(pairs)
+    return {
+        "days": total,
+        "first_day": pairs[0][0].isoformat(),
+        "last_day": pairs[-1][0].isoformat(),
+        "predicted": round(sum(predicted for _, predicted, _ in pairs) / total, 1),
+        "measured": round(sum(energy for _, _, energy in pairs) / total, 1),
+        "error": round(sum(energy - predicted for _, predicted, energy in pairs) / total, 1),
+        "mean_abs_error": round(sum(abs(energy - predicted) for _, predicted, energy in pairs) / total, 1),
+        "median_abs_error": round(_median([abs(energy - predicted) for _, predicted, energy in pairs]), 1),
+    }
 
 
 def cooling_time_constant(start_temp: float, end_temp: float, outdoor: float, hours: float) -> float | None:

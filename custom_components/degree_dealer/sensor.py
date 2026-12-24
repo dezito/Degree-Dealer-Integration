@@ -75,6 +75,8 @@ def _heat_loss(data: DegreeDealerData) -> dict[str, Any]:
         "days_used": fit.days if fit else 0,
         "days_rejected": fit.rejected if fit else 0,
         "r2": _round(fit.r2, 3) if fit else None,
+        # the fit against the meter's days it had not seen (model.energy_check)
+        "energy_check": data.energy_check,
     }
 
 
@@ -120,6 +122,8 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
         "return_rise": data.return_rise,
         "return_rise_learnt": data.return_rise_learnt,
         "last_night": data.last_night,
+        # what the plans predicted against what the nights measured (nights.model_check)
+        "model_check": data.model_check,
         **({f"best_{key}": value for key, value in asdict(best).items()} if best else {}),
         "best_net": round(best.net, 2) if best else None,
         "options": [{**asdict(option), "net": round(option.net, 2)} for option in data.setback_options],

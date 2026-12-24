@@ -242,8 +242,42 @@ restart or outage in the night leaves a gap.
 - The last 120 nights with a setback are kept, and the last 14 without one, so nights
   without a setback do not push out what the setbacks taught.
 - Known limit: nights tried at a depth the model does not pick still cost or save what they
-  do; three nights per depth keeps that small. The comparison of nights against the next
-  day's heat is not done yet (the meter gives whole days, and the weather differs).
+  do; three nights per depth keeps that small.
+- Model check (shadow mode, it changes nothing). When the plan is fixed, it stores what the
+  model predicts for its depth (`nights.night_prediction`, the plan's `predicted`): the drop
+  below comfort at the lowest, the saving in kWh, the heat-up time until within the setpoint
+  margin of comfort (drop - margin over the heat-up rate), the UA, the heat-up rate used and
+  whether it was learnt. The night record takes it over, with the plan's outdoor temperature
+  and its source (`nights.PLAN_FIELDS`, also kept when the history is learnt again), and
+  measures the same in the model's terms: the drop and the degree hours below where the
+  house started the night (the model starts at comfort; room sensors that read above or
+  below the setpoints keep that offset all night, so the start is the house's own level; a
+  warm evening that would have cooled anyway reads as a little more setback) over the
+  night's samples (mean deficit × the night's real hours, so a gap does not shorten it), and
+  the heat-up time and rise from the start of heating until warm again (one not warm again
+  when the record ended counts with the time and rise so far, flagged as a bound).
+  `nights.model_check` compares the last ten of each, only for valid nights whose setpoints
+  went as deep as predicted (within 0.25 K) and whose heating started at the plan's time
+  (within the judge slack): another depth or a later start (the owner's automation) cools the
+  house differently from what was predicted. The heat-up time predicted is the rise the
+  house really needed at the plan's heat-up rate (so a sensor offset does not shift it; how
+  deep it cooled is the drop's check), only for a learnt rate; the rate is the lower quartile
+  of the last nights, so the heat-up is usually a little faster than predicted. The outdoor
+  temperature is checked only for plans worked out with the forecast (also nights with a
+  window open). Each gives the mean predicted and measured
+  value, the mean error (measured - predicted) and the mean absolute error of one night. The
+  measured saving is the degree hours times the UA the plan used: one night saves about a
+  kWh while the meter's days scatter by several, so a night's saving cannot be read from
+  the meter. The UA itself is checked against the meter by `model.energy_check`: each of
+  the last 30 days of the heat loss fit is predicted with the fit of the days before it
+  only (walk forward, so the day does not flatter its own prediction), giving the mean
+  predicted and measured heat per day, the mean error and the mean and median absolute error
+  of one day (the dashboard shows the median: one wrongly booked day does not inflate it). It
+  checks the learnt fit, also when the UA is set by hand. It is worked out again only when the
+  days change, in the executor (up to 30 fits of up to three years of days); a failure there
+  only drops the check. A heat-up that did not rise at all before the record ended counts
+  too (predicted 0 h, the worst case). Nights learnt from the history have no plan and so no
+  prediction.
 
 ## Design rules
 

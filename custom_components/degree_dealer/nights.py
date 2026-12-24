@@ -10,7 +10,7 @@ import math
 from statistics import quantiles
 from typing import Any
 
-from .model import RECOVERY_MARGIN_HOURS, recovery_offset
+from .model import RECOVERY_MARGIN_HOURS, SetbackOption, recovery_offset
 
 # the depths tried while trying setbacks is switched on, and the valid nights wanted of each
 TEST_DEPTHS = (1.0, 2.0, 3.0)
@@ -76,6 +76,10 @@ RECOVERY_MEAN_STEP = 0.25  # K
 MAX_MISSING_SHARE = 0.2
 NIGHTS_MAX = 120  # with a setback
 NIGHTS_WITHOUT_SETBACK_MAX = 14
+# the model check compares what the plan predicted with what the last nights measured
+CHECK_NIGHTS = 10
+# what a night record takes over from the night's plan (also when the history is replayed again)
+PLAN_FIELDS = ("plan", "planned_recovery", "rate_learnt", "predicted", "outdoor_planned", "outdoor_planned_source")
 
 
 def _time(value: str | None) -> datetime | None:
@@ -90,8 +94,15 @@ def new_night(
     plan: str | None,
     planned_recovery: str | None = None,
     rate_learnt: bool | None = None,
+    predicted: dict[str, Any] | None = None,
+    outdoor_planned: float | None = None,
+    outdoor_planned_source: str | None = None,
 ) -> dict[str, Any]:
-    """A record for the night from start to end; indoor is the house before it cooled."""
+    """A record for the night from start to end; indoor is the house before it cooled.
+
+    predicted: what the model said the plan's depth would do (night_prediction), and
+    outdoor_planned: the outdoor temperature the plan was worked out with, for the model check.
+    """
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
@@ -101,6 +112,9 @@ def new_night(
         "planned_recovery": planned_recovery,
         # whether the plan's recovery start rested on a learnt heat-up rate
         "rate_learnt": rate_learnt,
+        "predicted": predicted,
+        "outdoor_planned": outdoor_planned,
+        "outdoor_planned_source": outdoor_planned_source,
         "setpoint_min": None,
         "setpoint_median_min": None,
         "lowest": None,
@@ -118,6 +132,9 @@ def new_night(
         "return_stopped": False,
         "outdoor_sum": 0.0,
         "outdoor_count": 0,
+        # how far the house was below where it started (K), summed over the night's samples
+        "deficit_sum": 0.0,
+        "deficit_count": 0,
         "samples": 0,
         "missing": 0,
         "invalid": None,
@@ -165,6 +182,9 @@ def observe_night(
             night["setpoint_median_min"] = setpoint_median if low_median is None else min(low_median, setpoint_median)
         if indoor is not None:
             night["lowest"] = indoor if night["lowest"] is None else min(night["lowest"], indoor)
+            # .get: a night stored by an earlier version has no sum yet (and no prediction to check)
+            night["deficit_sum"] = night.get("deficit_sum", 0.0) + max(night["indoor_start"] - indoor, 0.0)
+            night["deficit_count"] = night.get("deficit_count", 0) + 1
         if outdoor is not None:
             night["outdoor_sum"] += outdoor
             night["outdoor_count"] += 1
@@ -205,6 +225,38 @@ def observe_night(
     if recovering and night["comfort_at"] is None and indoor is not None and indoor >= target:
         night["comfort_at"] = now.isoformat()
         night["indoor_comfort"] = indoor
+
+
+def _hours_between(first: datetime, second: datetime) -> float:
+    return (second.astimezone(UTC) - first.astimezone(UTC)).total_seconds() / 3600
+
+
+def _measured(night: dict[str, Any], recovery: datetime | None, comfort_at: datetime | None) -> dict[str, Any]:
+    """What the night did, in the terms of the model: drop, degree hours and heat-up.
+
+    drop and kelvin_hours are measured from where the house started the night, over the night
+    itself, as the model works them out from comfort: room sensors that read above or below the
+    setpoints read so all night, and the setpoints (not the sensors) go down by the depth. The
+    heat-up runs from the start of heating until warm again (recovery_hours, recovery_rise);
+    one that was not warm again before the watch ended gives the time and rise so far (bound:
+    it took at least that long).
+    """
+    lowest = night["lowest"]
+    hours = _hours_between(datetime.fromisoformat(night["start"]), datetime.fromisoformat(night["end"]))
+    count = night.get("deficit_count") or 0
+    recovery_hours, reached, bound = None, None, False
+    if recovery is not None and comfort_at is not None:
+        recovery_hours, reached = _hours_between(recovery, comfort_at), night.get("indoor_comfort")
+    elif recovery is not None and (last := _time(night.get("last_at"))) is not None:
+        recovery_hours, reached, bound = _hours_between(recovery, last), night.get("indoor_last"), True
+    start_temp = night.get("indoor_recovery")
+    return {
+        "drop": round(max(night["indoor_start"] - lowest, 0.0), 2) if lowest is not None else None,
+        "kelvin_hours": round(night.get("deficit_sum", 0.0) / count * hours, 2) if count else None,
+        "recovery_hours": round(max(recovery_hours, 0.0), 2) if recovery_hours is not None else None,
+        "recovery_rise": round(reached - start_temp, 2) if reached is not None and start_temp is not None else None,
+        "recovery_bound": bound,
+    }
 
 
 def _recovery_rate(night: dict[str, Any], recovery: datetime | None, comfort_at: datetime | None) -> tuple[float | None, bool]:
@@ -293,6 +345,113 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         "outdoor": round(night["outdoor_sum"] / night["outdoor_count"], 1) if night["outdoor_count"] else None,
         "valid": reason is None,
         "reason": reason,
+        # the model check (model_check): what the plan predicted and what the night measured
+        "predicted": night.get("predicted"),
+        "outdoor_planned": night.get("outdoor_planned"),
+        "outdoor_planned_source": night.get("outdoor_planned_source"),
+        "measured": _measured(night, recovery, comfort_at),
+    }
+
+
+def _number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _summary(pairs: list[tuple[float, float]]) -> dict[str, Any] | None:
+    """Mean predicted, mean measured, mean error (measured - predicted) and mean absolute error."""
+    if not pairs:
+        return None
+    count = len(pairs)
+    return {
+        "nights": count,
+        "predicted": round(sum(predicted for predicted, _ in pairs) / count, 2),
+        "measured": round(sum(measured for _, measured in pairs) / count, 2),
+        "error": round(sum(measured - predicted for predicted, measured in pairs) / count, 2),
+        "mean_abs_error": round(sum(abs(measured - predicted) for predicted, measured in pairs) / count, 2),
+    }
+
+
+def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
+    """How well the model predicted the last nights (CHECK_NIGHTS of each kind), in shadow mode.
+
+    Only valid nights whose setpoints went as deep as the plan said and whose heating started at
+    the plan's time count: another depth or start (the owner's own automation, a change by hand)
+    is not what was predicted, a later start cools the house longer. The saving is the degree
+    hours measured times the heat loss coefficient the plan used: the meter cannot show a saving
+    this small (the days vary more), the heat loss coefficient is checked on its own
+    (model.energy_check). The heat-up time predicted is the rise the house really needed at the
+    plan's heat-up rate (how deep it cooled is the drop's check), only for a learnt rate (a
+    guessed one says nothing about the model); one that was not warm again counts with the time
+    and rise so far and is counted as unfinished. The outdoor temperature is checked for nights
+    planned with the forecast, also nights with a window open (it does not change the weather).
+    """
+    pairs: dict[str, list[tuple[float, float]]] = {"drop": [], "saving_kwh": [], "recovery_hours": [], "outdoor": []}
+    unfinished: list[bool] = []
+    last: str | None = None
+    for night in nights:
+        measured = night.get("measured")
+        predicted = night.get("predicted")
+        if (
+            night.get("reason") in (None, "window")
+            and night.get("outdoor_planned_source") == "forecast"
+            and _number(night.get("outdoor_planned"))
+            and _number(night.get("outdoor"))
+        ):
+            pairs["outdoor"].append((night["outdoor_planned"], night["outdoor"]))
+            last = night.get("date")
+        if not (
+            night.get("valid")
+            and isinstance(measured, dict)
+            and isinstance(predicted, dict)
+            and _number(predicted.get("depth"))
+            and _number(night.get("depth"))
+            and abs(night["depth"] - predicted["depth"]) <= DEPTH_TOLERANCE
+            and (recovery := _time(night.get("recovery_start"))) is not None
+            and (planned := _time(night.get("planned_recovery"))) is not None
+            and abs(recovery - planned) <= JUDGE_SLACK
+        ):
+            continue
+        last = night.get("date")
+        if _number(predicted.get("drop")) and _number(measured.get("drop")):
+            pairs["drop"].append((predicted["drop"], measured["drop"]))
+        if _number(predicted.get("saving_kwh")) and _number(predicted.get("ua")) and _number(measured.get("kelvin_hours")):
+            pairs["saving_kwh"].append((predicted["saving_kwh"], predicted["ua"] * measured["kelvin_hours"] / 1000))
+        rate, rise = predicted.get("heat_up_rate"), measured.get("recovery_rise")
+        if (
+            predicted.get("rate_learnt") is True
+            and _number(rate)
+            and rate > 0
+            and _number(rise)
+            and _number(measured.get("recovery_hours"))
+        ):
+            # a house that did not rise at all (still cold when the watch ended) counts too: the worst case
+            pairs["recovery_hours"].append((max(rise, 0.0) / rate, measured["recovery_hours"]))
+            unfinished.append(bool(measured.get("recovery_bound")))
+    check: dict[str, Any] = {key: _summary(values[-CHECK_NIGHTS:]) for key, values in pairs.items()}
+    if check["recovery_hours"] is not None:
+        check["recovery_hours"]["unfinished"] = sum(unfinished[-CHECK_NIGHTS:])
+    check["newest_night"] = last
+    return check
+
+
+def night_prediction(
+    option: SetbackOption, comfort: float, ua: float, heat_up_rate: float, margin: float, rate_learnt: bool
+) -> dict[str, Any]:
+    """What the model says a night at the option's depth does, in the terms the night records.
+
+    drop: below comfort at the lowest; saving_kwh: the lower heat loss; recovery_hours: from the
+    start of heating until within the margin of comfort (when a night counts as warm again), at
+    heat_up_rate (rate_learnt: learnt from the nights, not the default).
+    """
+    drop = max(comfort - option.lowest_temperature, 0.0)
+    return {
+        "depth": option.depth,
+        "drop": round(drop, 2),
+        "saving_kwh": option.saving_kwh,
+        "recovery_hours": round(max(drop - margin, 0.0) / heat_up_rate, 2) if heat_up_rate > 0 else None,
+        "ua": round(ua, 1),
+        "heat_up_rate": heat_up_rate,
+        "rate_learnt": rate_learnt,
     }
 
 

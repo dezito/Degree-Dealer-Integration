@@ -105,6 +105,7 @@ from .model import (
     SetbackOption,
     advise_return_limit,
     advise_supply,
+    energy_check,
     fit_heat_loss,
     in_window,
     next_window,
@@ -114,6 +115,7 @@ from .model import (
 )
 from .nights import (
     NIGHT_TAIL,
+    PLAN_FIELDS,
     PLAN_LEAD,
     TEST_DEPTHS,
     choose_test_depth,
@@ -122,6 +124,8 @@ from .nights import (
     depth_counts,
     learnt_return_rise,
     merge_nights,
+    model_check,
+    night_prediction,
     recoverable_depth,
     recovery_start,
 )
@@ -312,6 +316,10 @@ class DegreeDealerData:
     return_rise_learnt: bool = False
     exploring: bool = False
     last_night: dict[str, Any] | None = None
+    # shadow mode: what the plans predicted against what the nights measured (nights.model_check),
+    # and the heat loss fit against the meter's days it had not seen (model.energy_check)
+    model_check: dict[str, Any] | None = None
+    energy_check: dict[str, Any] | None = None
     night_running: bool = False
     learning_days: int = 0
     history: dict[str, Any] = field(default_factory=dict)
@@ -343,6 +351,10 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._forecast: list[tuple[datetime, float]] = []
         self._forecast_read_at: datetime | None = None
         self._forecast_at: datetime | None = None
+        # the energy check is worked out again only when the days it is made from change
+        self._energy_check_days: tuple[tuple[Any, float, float], ...] | None = None
+        self._energy_check_wanted: tuple[tuple[Any, float, float], ...] | None = None
+        self._energy_check: dict[str, Any] | None = None
 
     @property
     def options(self) -> dict[str, Any]:
@@ -467,6 +479,15 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         await self._async_read_statistic(now)
         await self._async_read_forecast(now)
         data = self.calculate(now)
+        if (days := self._energy_check_wanted) is not None and days != self._energy_check_days:
+            # up to 30 fits of up to three years of days: not in the event loop
+            self._energy_check_days = days
+            try:
+                self._energy_check = await self.hass.async_add_executor_job(energy_check, list(days))
+            except Exception:  # noqa: BLE001 - a check in shadow mode must not stop the advice
+                _LOGGER.warning("Could not check the heat loss fit against the meter", exc_info=True)
+                self._energy_check = None
+            data.energy_check = self._energy_check
         self._store.async_delay_save(self.learner.to_dict, SAVE_DELAY)
         return data
 
@@ -517,9 +538,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 elif live and learner.night is None:
                     learner.night = live  # the replay could not start a record of it
                 elif live and learner.night and live.get("start") == learner.night.get("start"):
-                    learner.night["plan"] = live.get("plan")
-                    learner.night["planned_recovery"] = live.get("planned_recovery")
-                    learner.night["rate_learnt"] = live.get("rate_learnt")
+                    for key in PLAN_FIELDS:
+                        learner.night[key] = live.get(key)
                 self.learner = learner
         except Exception:  # noqa: BLE001 - a failing history must not break live learning
             _LOGGER.exception("Learning from the history failed")
@@ -761,7 +781,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             )
 
         # house model
-        data.heat_loss = fit_heat_loss(learner.heat_loss_samples(int(options[CONF_METER_LAG])))
+        days = learner.heat_loss_days(int(options[CONF_METER_LAG]))
+        data.heat_loss = fit_heat_loss([(difference, energy) for _, difference, energy in days])
+        # worked out in _async_update_data, outside the event loop, when the days have changed
+        self._energy_check_wanted = tuple(days)
+        data.energy_check = self._energy_check
         manual_ua = float(options[CONF_MANUAL_UA])
         if manual_ua > 0:
             data.ua, data.ua_source = manual_ua, "manual"
@@ -851,6 +875,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         window_start, window_end = data.window
         data.exploring = learner.exploring
         data.last_night = learner.nights[-1] if learner.nights else None
+        data.model_check = model_check(learner.nights)
         data.test_counts = depth_counts(learner.nights)
         if not data.setback_missing:
             data.model_best = data.setback.depth if data.setback else 0.0
@@ -891,6 +916,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 recovery = recovery_start(window_start, window_end, depth, rate)
                 if recovery is None:
                     mode, depth = "advice", 0.0  # cannot be recovered within the night
+                # what the model says this depth does, checked against the night afterwards
+                predicted = None
+                option = next((option for option in data.setback_options if abs(option.depth - depth) < 1e-6), None)
+                if depth and option is not None and data.comfort is not None and data.ua is not None:
+                    predicted = night_prediction(
+                        option, data.comfort, data.ua, rate, float(options[CONF_SETPOINT_MARGIN]), data.heat_up_rate_learnt
+                    )
                 choice = {
                     "start": window_start.isoformat(),
                     "end": window_end.isoformat(),
@@ -902,6 +934,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     # what the night was worked out with (the forecast or the current value)
                     "outdoor": data.night_outdoor,
                     "outdoor_source": data.night_outdoor_source,
+                    "predicted": predicted,
                 }
         # a night without a plan by its start gets none: the automation has applied its own by then
         deciding = window_start - PLAN_LEAD <= now < window_start

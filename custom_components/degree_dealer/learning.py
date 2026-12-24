@@ -385,6 +385,9 @@ class HouseLearner:
                 plan.get("mode") if plan else None,
                 plan.get("recovery_start") if plan else None,
                 plan.get("rate_learnt") if plan else None,
+                plan.get("predicted") if plan else None,
+                plan.get("outdoor") if plan else None,
+                plan.get("outdoor_source") if plan else None,
             )
         try:
             observe_night(night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin, setpoint_median)
@@ -421,7 +424,11 @@ class HouseLearner:
         self.comfort = _blend(self.comfort, setpoint, COMFORT_SMOOTHING)
 
     def heat_loss_samples(self, lag_days: int = 0) -> list[tuple[float, float]]:
-        """(indoor - outdoor, kWh) per full day.
+        """(indoor - outdoor, kWh) per full day (heat_loss_days without the dates)."""
+        return [(difference, energy) for _, difference, energy in self.heat_loss_days(lag_days)]
+
+    def heat_loss_days(self, lag_days: int = 0) -> list[tuple[date, float, float]]:
+        """(day, indoor - outdoor, kWh) per full day, oldest first.
 
         A dated daily value from the meter belongs to its own day. Without one the energy is the
         difference of the meter readings at the day's end; lag_days: readings that arrive days late.
@@ -434,7 +441,7 @@ class HouseLearner:
             if record["outdoor"] >= HEATING_LIMIT:
                 continue
             if (dated := self.meter_days.get(day.isoformat())) is not None:
-                samples.append((record["indoor"] - record["outdoor"], dated))
+                samples.append((day, record["indoor"] - record["outdoor"], dated))
                 continue
             end = by_date.get(day + timedelta(days=lag_days))
             previous = by_date.get(day + timedelta(days=lag_days - 1))
@@ -442,7 +449,7 @@ class HouseLearner:
                 continue
             energy = end["meter_kwh"] - previous["meter_kwh"]
             if energy >= 0:
-                samples.append((record["indoor"] - record["outdoor"], energy))
+                samples.append((day, record["indoor"] - record["outdoor"], energy))
         return samples
 
     def time_constant(self) -> float | None:

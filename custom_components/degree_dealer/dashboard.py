@@ -171,7 +171,7 @@ SETBACK = """\
 | [[setback_mode]] | {% if mode == 'test' %}[[mode_test]]{% elif mode == 'advice' %}[[mode_advice]]{% elif mode == 'preview' %}[[mode_preview]]{% if pm == 'test' %} ([[mode_test]]){% endif %}{% else %}-{% endif %} |
 | [[setback_window]] | {% if state_attr(e, 'window_start') and state_attr(e, 'window_end') %}{{ as_timestamp(state_attr(e, 'window_start')) | timestamp_custom('%H:%M') }} - {{ as_timestamp(state_attr(e, 'window_end')) | timestamp_custom('%H:%M') }}{% else %}-{% endif %} |
 | [[comfort]] | {{ state_attr(e, 'comfort_temperature') }} °C |
-| [[outdoor]] | {{ state_attr(e, 'outdoor_temperature') }} °C |
+| [[outdoor]] | {{ state_attr(e, 'outdoor_temperature') }} °C{% if state_attr(e, 'outdoor_source') == 'forecast' %} ([[outdoor_forecast]]){% elif state_attr(e, 'outdoor_source') == 'current' %} ([[outdoor_now]]){% endif %} |
 | [[recovery_start]] | {{ as_timestamp(state_attr(e, 'recovery_start')) | timestamp_custom('%H:%M') if state_attr(e, 'recovery_start') else '-' }} |
 | [[model_best]] | {{ state_attr(e, 'model_best') if state_attr(e, 'model_best') is not none else '-' }} K |
 | [[explore]] | {% if state_attr(e, 'exploring') %}[[explore_on]]{% else %}[[explore_off]]{% endif %} |

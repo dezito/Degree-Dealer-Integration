@@ -19,7 +19,7 @@ thermostats only act as per-room limiters.
 | Thermostats (Tado X via Matter) | Room temperature, setpoint, heating action | Local |
 | Thermostats (Tado cloud) | Valve demand (heating power), windows, presence, mould risk | Cloud, quota limited, read only |
 | Meter data (Dansk Fjernvarme) | Energy per day (statistic), supply, return, expected return, motivation tariff on the year's return | Daily, synced once a day |
-| Forecasts | Outdoor temperature, solar irradiance | Hourly |
+| Forecasts | Outdoor temperature (used: the weather entity's hourly forecast for the night setback), solar irradiance (not yet) | Hourly |
 | Presence | Home/away | Events |
 
 ## Modules
@@ -63,6 +63,23 @@ cost   = extra return tariff caused by the recovery (see below)
        + comfort / mould penalty (min. 16-17 °C)
 set back only if saving - cost > threshold
 ```
+
+The outdoor temperature in the simulation is the outdoor value now plus the forecast's change
+from now to the (rest of the) night (`model.night_outdoor`): the weather entity's hourly
+forecast averaged over the night (`model.forecast_mean`, each hour weighted by the real time
+it covers) minus its value for the hour now. The house model is learnt against the outdoor
+value (sensor or the weather entity's current temperature); a wall sensor often reads a few
+K off the forecast's level, and that offset must not make the night look colder (a bigger
+saving) than the model supports, so only the forecast's change is used. The forecast is read
+with `weather.get_forecasts` at most every 30 minutes (30 s timeout; any error of the provider
+is caught, the advice goes on). The plan is fixed with the forecast it has an hour before the
+night. Without a weather entity with an hourly forecast in °C (the house model is in °C; a
+forecast in another unit would scale the night's change), with a forecast older than three
+hours (a failed read keeps the last one until then), with no forecast value for now, or with
+one that covers less than three quarters of the (rest of the) night, the current outdoor
+temperature is used, as before. A colder night saves more, so a forecast that is missing or
+partial must not stand in for the whole night. The night sensor shows which one it used
+(`outdoor_source`), and the fixed plan stores it (`outdoor`, `outdoor_source`).
 
 Return tariff (motivation tariff): the utility settles it on the year's return
 temperature, weighted the utility's way (most weight by volume). Per K the year's return is
@@ -179,7 +196,8 @@ the mean up at least 0.25 K, so a heat-up in steps counts once most rooms went u
 margin of its temperature at the start (but not above comfort), the mean outdoor temperature
 and the return rise (peak after the recovery start − mean before it). A record only starts
 within 30 minutes of the night start, while the house is still at its day temperature. An
-open window before the house is warm again (until 15 minutes after the night end), or more
+open window before the house is warm again (until 15 minutes after the night end; a window or
+door counts as open once it has been open for 3 minutes, see the rooms below), or more
 than 20 % of the expected samples (one per 5 minutes) missing, makes the night invalid: a
 restart or outage in the night leaves a gap.
 
@@ -272,7 +290,16 @@ windows/doors, motion/presence and humidity sensors.
 - Room temperature: mean of the temperature sensors, else of the thermostats.
 - Valve demand: highest valve sensor, else the thermostats' `hvac_action`
   (heating = 100 %, idle = 0 %), smoothed.
-- Open window/door: the room pauses learning and is left out of the supply advice.
+- Open window/door: the room pauses learning and is left out of the supply advice. It counts
+  as open once it has been open for 3 minutes (`OPENING_MIN_OPEN`, from the state's
+  `last_changed`, also in the history replay): the states are read every 5 minutes, so a door
+  open for a few seconds as someone passes was otherwise seen now and then and voided the
+  night's record. Unavailable counts as closed. In the history replay a state that was
+  already on when a recorded day starts has `last_changed` at that day's start (the recorder
+  gives start states the start time), so it reads closed for the first sample of the day and
+  open from the next: a night stays invalid once marked (`nights.observe_night`), and the
+  room's learning pause starts one sample late. After a restart the live states behave the
+  same way.
 - Motion and humidity: shown per room; meant for room setbacks and mould
   protection in later phases.
 

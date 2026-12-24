@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 import math
 from zoneinfo import ZoneInfo
 
@@ -17,8 +17,11 @@ from custom_components.degree_dealer.model import (
     cooling_time_constant,
     fit_cooling_curve,
     fit_heat_loss,
+    forecast_at,
+    forecast_mean,
     in_window,
     next_window,
+    night_outdoor,
     plan_setback,
     recovery_offset,
     return_tariff_cost,
@@ -288,3 +291,74 @@ def test_night_window_over_midnight() -> None:
     assert window == (datetime(2026, 11, 2, 22, tzinfo=TZ), datetime(2026, 11, 3, 6, tzinfo=TZ))
     assert in_window(datetime(2026, 11, 2, 23, 0, tzinfo=TZ), start, end)
     assert not in_window(datetime(2026, 11, 2, 7, 0, tzinfo=TZ), start, end)
+
+
+def _hours(first: datetime, temperatures: list[float]) -> list[tuple[datetime, float]]:
+    return [(first + timedelta(hours=index), value) for index, value in enumerate(temperatures)]
+
+
+def test_forecast_mean_over_the_night():
+    tz = ZoneInfo("Europe/Copenhagen")
+    start, end = datetime(2026, 1, 10, 21, tzinfo=tz), datetime(2026, 1, 11, 7, tzinfo=tz)
+    # hourly from 18:00: only the hours from 21:00 to 07:00 count
+    forecast = _hours(datetime(2026, 1, 10, 18, tzinfo=tz), [10.0] * 3 + [-2.0] * 5 + [-6.0] * 5 + [10.0] * 3)
+    assert forecast_mean(forecast, start, end) == pytest.approx(-4.0)
+    # an hour that overlaps the span by half counts half
+    assert forecast_mean(forecast, start - timedelta(minutes=30), end) == pytest.approx((5.0 - 2.0 * 5 - 6.0 * 5) / 10.5)
+
+
+def test_a_forecast_that_covers_too_little_of_the_night_is_not_used():
+    tz = ZoneInfo("Europe/Copenhagen")
+    start, end = datetime(2026, 1, 10, 21, tzinfo=tz), datetime(2026, 1, 11, 7, tzinfo=tz)
+    # 7 of 10 hours: below three quarters
+    assert forecast_mean(_hours(start, [-3.0] * 7), start, end) is None
+    assert forecast_mean(_hours(start, [-3.0] * 8), start, end) == pytest.approx(-3.0)
+    assert forecast_mean([], start, end) is None
+    assert forecast_mean(_hours(start, [-3.0] * 10), end, start) is None
+
+
+def test_a_forecast_value_that_is_no_temperature_is_left_out():
+    tz = ZoneInfo("Europe/Copenhagen")
+    start, end = datetime(2026, 1, 10, 21, tzinfo=tz), datetime(2026, 1, 11, 7, tzinfo=tz)
+    values = [-3.0] * 10
+    values[4] = 999.0
+    assert forecast_mean(_hours(start, values), start, end) == pytest.approx(-3.0)
+    values[5:8] = [-999.0] * 3  # four of ten hours left out: too little is left
+    assert forecast_mean(_hours(start, values), start, end) is None
+
+
+def test_forecast_coverage_is_counted_in_real_time():
+    # the clock goes forward in the night: 21:00 to 07:00 is nine real hours
+    tz = ZoneInfo("Europe/Copenhagen")
+    start, end = datetime(2026, 3, 28, 21, tzinfo=tz), datetime(2026, 3, 29, 7, tzinfo=tz)
+    first = start.astimezone(ZoneInfo("UTC"))
+    # seven real hours from the start: 7/9 of the night (by the wall clock it would be 7/10)
+    assert forecast_mean(_hours(first, [-3.0] * 7), start, end) == pytest.approx(-3.0)
+    assert forecast_mean(_hours(first, [-3.0] * 6), start, end) is None
+
+
+def test_forecast_at_now():
+    tz = ZoneInfo("Europe/Copenhagen")
+    forecast = _hours(datetime(2026, 1, 10, 20, tzinfo=tz), [1.0, 2.0, 999.0])
+    assert forecast_at(forecast, datetime(2026, 1, 10, 20, 5, tzinfo=tz)) == 1.0
+    # a forecast that starts at the next full hour
+    assert forecast_at(forecast, datetime(2026, 1, 10, 19, 30, tzinfo=tz)) == 1.0
+    assert forecast_at(forecast, datetime(2026, 1, 10, 18, 30, tzinfo=tz)) is None
+    # a value that is no temperature is no value now
+    assert forecast_at(forecast, datetime(2026, 1, 10, 22, 30, tzinfo=tz)) is None
+
+
+def test_night_outdoor_is_the_forecasts_change_from_the_outdoor_value_now():
+    tz = ZoneInfo("Europe/Copenhagen")
+    start, end = datetime(2026, 1, 10, 21, tzinfo=tz), datetime(2026, 1, 11, 7, tzinfo=tz)
+    now = datetime(2026, 1, 10, 20, 5, tzinfo=tz)
+    forecast = _hours(datetime(2026, 1, 10, 20, tzinfo=tz), [-1.0] + [-6.0] * 10)
+    # the sensor reads 2 K above the forecast now: the night is 5 K colder than the sensor now
+    assert night_outdoor(forecast, start, end, now, 1.0) == pytest.approx(-4.0)
+    # in the night: only what is left of it
+    late = datetime(2026, 1, 11, 2, 30, tzinfo=tz)
+    assert night_outdoor(forecast, start, end, late, -5.0) == pytest.approx(-5.0)
+    assert night_outdoor(forecast, start, end, now, None) is None
+    # a forecast that does not hold now (it starts later) or does not cover the night
+    assert night_outdoor(forecast[3:], start, end, now, 1.0) is None
+    assert night_outdoor(forecast[:4], start, end, now, 1.0) is None

@@ -178,6 +178,11 @@ SETBACK = """\
 | [[test_nights]] | {% for depth, count in (state_attr(e, 'test_nights') or {}).items() %}{{ depth }} K: {{ count }}/{{ state_attr(e, 'test_nights_wanted') }}{% if not loop.last %}, {% endif %}{% endfor %} |
 | [[return_rise]] | {{ state_attr(e, 'return_rise') }} K ({% if state_attr(e, 'return_rise_learnt') %}[[learnt]]{% else %}[[configured]]{% endif %}) |
 {% set n = state_attr(e, 'last_night') %}{% if n %}| [[last_night]] | {{ n.date }}: {{ n.depth if n.depth is not none else '-' }} K, [[lowest_temperature]] {{ n.lowest if n.lowest is not none else '-' }} °C, {% if n.comfort_reached is none %}[[comfort_unknown]]{% elif n.comfort_reached %}[[comfort_ok]]{% else %}[[comfort_missed]]{% endif %}{% if n.return_rise is not none %}, [[return_rise]] {{ n.return_rise }} K{% endif %}{% if not n.valid %} ([[night_invalid]]){% endif %} |
+{% endif %}{% set c = state_attr(e, 'model_check') or {} %}{% if c.drop or c.saving_kwh or c.recovery_hours or c.outdoor %}{% set s = c.drop %}{% if s %}| [[check_drop]] | [[predicted]] {{ s.predicted }} K, [[measured]] {{ s.measured }} K, ± {{ s.mean_abs_error }} K ({{ s.nights }} [[nights]]) |
+{% endif %}{% set s = c.saving_kwh %}{% if s %}| [[check_saving]] | [[predicted]] {{ s.predicted }} kWh, [[measured]] {{ s.measured }} kWh, ± {{ s.mean_abs_error }} kWh ({{ s.nights }} [[nights]]) |
+{% endif %}{% set s = c.recovery_hours %}{% if s %}| [[check_recovery]] | [[predicted]] {{ s.predicted }} h, [[measured]] {{ s.measured }} h, ± {{ s.mean_abs_error }} h ({{ s.nights }} [[nights]]{% if s.unfinished %}, {{ s.unfinished }} [[check_unfinished]]{% endif %}) |
+{% endif %}{% set s = c.outdoor %}{% if s %}| [[check_outdoor]] | [[predicted]] {{ s.predicted }} °C, [[measured]] {{ s.measured }} °C, ± {{ s.mean_abs_error }} K ({{ s.nights }} [[nights]]) |
+{% endif %}{% else %}| [[model_check]] | [[check_none]] |
 {% endif %}{% if state_attr(e, 'worth_it') %}| [[lowest_temperature]] | {{ state_attr(e, 'best_lowest_temperature') }} °C |
 | [[net]] | {{ state_attr(e, 'best_net') }} <<currency>> |
 {% endif %}
@@ -198,6 +203,7 @@ MODEL = """\
 | [[days_rejected]] | {{ state_attr(e, 'days_rejected') or 0 }} |
 | [[base_load]] | {{ state_attr(e, 'base_load_kwh_per_day') if state_attr(e, 'base_load_kwh_per_day') is not none else '-' }} kWh |
 | [[r2]] | {{ state_attr(e, 'r2') if state_attr(e, 'r2') is not none else '-' }} |
+{% set c = state_attr(e, 'energy_check') %}| [[check_energy]] | {% if c %}[[predicted]] {{ c.predicted }} kWh, [[measured]] {{ c.measured }} kWh, ± {{ c.median_abs_error }} kWh ({{ c.days }} [[days]]){% else %}-{% endif %} |
 | [[fast_drop]] | {{ state_attr(t, 'fast_drop') if state_attr(t, 'fast_drop') is not none else '-' }} K / {{ state_attr(t, 'fast_time_constant') if state_attr(t, 'fast_time_constant') is not none else '-' }} h |
 | [[slow_time_constant]] | {{ state_attr(t, 'slow_time_constant') if state_attr(t, 'slow_time_constant') is not none else '-' }} h |
 | [[history]] | {% if status == 'running' %}[[history_running]]{% elif status == 'done' %}[[history_done]]{% elif status == 'failed' %}[[history_failed]]{% elif status == 'no_recorder' %}[[history_no_recorder]]{% else %}-{% endif %} |

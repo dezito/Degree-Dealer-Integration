@@ -431,13 +431,14 @@ async def test_learn_from_history_keeps_the_last_tariff(hass: HomeAssistant, ent
     assert entry.runtime_data.learner.last_tariff == last
 
 
-async def test_open_window_keeps_the_room_out_of_the_supply_advice(hass: HomeAssistant, entry) -> None:
+async def test_open_window_keeps_the_room_out_of_the_supply_advice(hass: HomeAssistant, entry, freezer) -> None:
     _supply_mode(hass, entry)
     set_plant(hass)
     set_climate(hass, "climate.living_trv", 19.0, 21.0, "heating")
     set_climate(hass, "climate.bath_trv", 22.0, 24.0, "heating")
     hass.states.async_set("sensor.living_heating_power", "100", {"unit_of_measurement": "%"})
     hass.states.async_set("binary_sensor.living_window", "on")
+    freezer.tick(timedelta(minutes=5))  # open long enough to count (tests/test_openings.py)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     advice = _state(hass, "sensor.degree_dealer_recommended_supply_temperature")

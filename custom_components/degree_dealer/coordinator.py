@@ -7,14 +7,30 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
+import asyncio
 from datetime import datetime, time, timedelta
 import logging
 from statistics import median
 from typing import Any
 
+from homeassistant.components.weather.const import (
+    ATTR_FORECAST_TEMP,
+    ATTR_FORECAST_TIME,
+    DOMAIN as WEATHER_DOMAIN,
+    WeatherEntityFeature,
+)
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ATTR_SUPPORTED_FEATURES,
+    ATTR_UNIT_OF_MEASUREMENT,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -52,7 +68,10 @@ from .const import (
     CONTROL_SUPPLY,
     DEFAULT_HEAT_UP_RATE,
     DOMAIN,
+    FORECAST_MAX_AGE,
+    FORECAST_REFRESH,
     OCCUPIED_MINUTES,
+    OPENING_MIN_OPEN,
     REPLAY_AGAIN_MAX_DAYS,
     ROOM_AREA,
     ROOM_CLIMATES,
@@ -89,6 +108,7 @@ from .model import (
     fit_heat_loss,
     in_window,
     next_window,
+    night_outdoor,
     plan_setback,
     recent_window,
 )
@@ -115,6 +135,8 @@ StateGetter = Callable[[str], State | None]
 # how often the heat used per day is read again from the meter's long-term statistic
 STATISTIC_REFRESH = timedelta(hours=1)
 STATISTIC_DAYS = 40  # recent days read on each refresh (the utility corrects them); also from 1 January
+# longest wait for the weather provider's answer: a provider that hangs must not stall the advice
+FORECAST_TIMEOUT = 30  # seconds
 
 
 def _mean(values: list[float]) -> float | None:
@@ -147,6 +169,31 @@ def _energy_kwh(get: StateGetter, entity_id: str | None) -> float | None:
 
 def _parse_time(value: str) -> time:
     return time.fromisoformat(value)
+
+
+def parse_forecast(items: Any) -> list[tuple[datetime, float]]:
+    """(start of the hour, temperature) pairs of a weather.get_forecasts answer, oldest first.
+
+    Entries without a time zone, a time or a number are left out; one per hour.
+    """
+    hours: dict[datetime, float] = {}
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        moment = dt_util.parse_datetime(str(item.get(ATTR_FORECAST_TIME) or ""))
+        temperature = item.get(ATTR_FORECAST_TEMP)
+        if moment is None or moment.tzinfo is None or isinstance(temperature, bool):
+            continue
+        try:
+            hours[moment] = float(temperature)
+        except (TypeError, ValueError):
+            continue
+    return sorted(hours.items())
+
+
+def _opening_open(state: State | None, now: datetime) -> bool:
+    """A window or door that has been open at least OPENING_MIN_OPEN (unavailable counts as closed)."""
+    return state is not None and state.state == STATE_ON and now - state.last_changed >= OPENING_MIN_OPEN
 
 
 @dataclass
@@ -219,6 +266,10 @@ class RoomStatus:
 class DegreeDealerData:
     indoor: float | None = None
     outdoor: float | None = None
+    # the outdoor temperature the night setback is worked out with: the forecast mean for the
+    # night ("forecast") or, without a usable forecast, the current one ("current")
+    night_outdoor: float | None = None
+    night_outdoor_source: str | None = None
     supply: float | None = None
     return_temperature: float | None = None
     control_mode: str = CONTROL_RETURN
@@ -287,6 +338,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         # the meter's daily energy statistic was read (when it was, and whether it exists)
         self._statistic_read_at: datetime | None = None
         self.statistic_available = False
+        # the weather entity's hourly forecast: which entity, when it was asked and when it answered
+        self._forecast_entity: str | None = None
+        self._forecast: list[tuple[datetime, float]] = []
+        self._forecast_read_at: datetime | None = None
+        self._forecast_at: datetime | None = None
 
     @property
     def options(self) -> dict[str, Any]:
@@ -353,9 +409,63 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self.statistic_available = days is not None
         self.learner.add_meter_days(days or {})
 
+    async def _async_read_forecast(self, now: datetime) -> None:
+        """Read the weather entity's hourly forecast (every FORECAST_REFRESH).
+
+        A failed or empty answer keeps the last forecast until it is FORECAST_MAX_AGE old; then
+        the night is worked out with the current outdoor temperature again. An entity that is
+        not there yet (Home Assistant starting) is looked for again at the next update.
+        """
+        entity_id = self.options.get(CONF_WEATHER) or None
+        if entity_id != self._forecast_entity:
+            self._forecast_entity, self._forecast, self._forecast_read_at, self._forecast_at = entity_id, [], None, None
+        if entity_id is None or (
+            self._forecast_read_at is not None and now - self._forecast_read_at < FORECAST_REFRESH
+        ):
+            return
+        state = self.hass.states.get(entity_id)
+        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return
+        try:
+            features = int(state.attributes.get(ATTR_SUPPORTED_FEATURES) or 0)
+        except (TypeError, ValueError):
+            features = 0
+        # the house model is in °C: a forecast in another unit would scale the night's change
+        if not features & WeatherEntityFeature.FORECAST_HOURLY or (
+            state.attributes.get("temperature_unit") != UnitOfTemperature.CELSIUS
+        ):
+            return
+        self._forecast_read_at = now
+        try:
+            async with asyncio.timeout(FORECAST_TIMEOUT):
+                response = await self.hass.services.async_call(
+                    WEATHER_DOMAIN,
+                    "get_forecasts",
+                    {ATTR_ENTITY_ID: entity_id, "type": "hourly"},
+                    blocking=True,
+                    return_response=True,
+                )
+        except HomeAssistantError as err:
+            _LOGGER.debug("Could not read the forecast of %s: %s", entity_id, err)
+            return
+        except Exception:  # noqa: BLE001 - the advice must not fail because the weather provider does
+            _LOGGER.debug("Could not read the forecast of %s", entity_id, exc_info=True)
+            return
+        answer = response.get(entity_id) if isinstance(response, dict) else None
+        forecast = parse_forecast(answer.get("forecast") if isinstance(answer, dict) else None)
+        if forecast:
+            self._forecast, self._forecast_at = forecast, now
+
+    def night_forecast(self, start: datetime, end: datetime, now: datetime, outdoor_now: float | None) -> float | None:
+        """The outdoor temperature for what is left of the night from a fresh forecast (model.night_outdoor)."""
+        if self._forecast_at is None or now - self._forecast_at > FORECAST_MAX_AGE:
+            return None
+        return night_outdoor(self._forecast, start, end, now, outdoor_now)
+
     async def _async_update_data(self) -> DegreeDealerData:
         now = dt_util.now()
         await self._async_read_statistic(now)
+        await self._async_read_forecast(now)
         data = self.calculate(now)
         self._store.async_delay_save(self.learner.to_dict, SAVE_DELAY)
         return data
@@ -461,9 +571,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             known = [value for value in actions if value is not None]
             reading.demand = max(known) if known else None
 
-        reading.window_open = any(
-            (state := get(entity_id)) is not None and state.state == STATE_ON for entity_id in room.get(ROOM_OPENINGS, [])
-        )
+        reading.window_open = any(_opening_open(get(entity_id), now) for entity_id in room.get(ROOM_OPENINGS, []))
         motion_states = [state for entity_id in room.get(ROOM_MOTION, []) if (state := get(entity_id))]
         if any(state.state == STATE_ON for state in motion_states):
             reading.last_motion = now
@@ -670,13 +778,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
         # night setback economics
         data.window = next_window(now, _parse_time(options[CONF_NIGHT_START]), _parse_time(options[CONF_NIGHT_END]))
+        forecast = self.night_forecast(*data.window, now, data.outdoor)
+        if forecast is not None:
+            data.night_outdoor, data.night_outdoor_source = round(forecast, 1), "forecast"
+        elif data.outdoor is not None:
+            data.night_outdoor, data.night_outdoor_source = data.outdoor, "current"
         data.setback_missing = [
             key
             for key, value in (
                 ("heat_loss_coefficient", data.ua),
                 ("time_constant", data.time_constant),
                 ("comfort_temperature", data.comfort),
-                ("outdoor_temperature", data.outdoor),
+                ("outdoor_temperature", data.night_outdoor),
             )
             if value is None
         ]
@@ -698,14 +811,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         learnt_rise = learnt_return_rise(learner.nights, configured_rise)
         data.return_rise_learnt = learnt_rise is not None
         data.return_rise = learnt_rise if learnt_rise is not None else configured_rise
-        ua, time_constant, comfort, outdoor = data.ua, data.time_constant, data.comfort, data.outdoor
+        ua, time_constant, comfort, outdoor = data.ua, data.time_constant, data.comfort, data.night_outdoor
         if not data.setback_missing and None not in (ua, time_constant, comfort, outdoor):
             # real time: a night with a clock change is an hour shorter or longer
             hours = (data.window[1].astimezone(dt_util.UTC) - data.window[0].astimezone(dt_util.UTC)).total_seconds() / 3600
             data.setback, data.setback_options = plan_setback(
                 SetbackInputs(
                     comfort=data.comfort,
-                    outdoor=data.outdoor,
+                    outdoor=data.night_outdoor,
                     hours=hours,
                     ua=data.ua,
                     time_constant=data.time_constant,
@@ -786,6 +899,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     "recovery_start": recovery.isoformat() if recovery else None,
                     "model_best": data.model_best,
                     "rate_learnt": data.heat_up_rate_learnt,
+                    # what the night was worked out with (the forecast or the current value)
+                    "outdoor": data.night_outdoor,
+                    "outdoor_source": data.night_outdoor_source,
                 }
         # a night without a plan by its start gets none: the automation has applied its own by then
         deciding = window_start - PLAN_LEAD <= now < window_start

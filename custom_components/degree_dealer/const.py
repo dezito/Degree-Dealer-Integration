@@ -54,6 +54,14 @@ ROOM_EXCLUDE = "exclude_from_supply"
 ROOM_ENTITY_KEYS = (ROOM_CLIMATES, ROOM_TEMPERATURES, ROOM_VALVES, ROOM_OPENINGS, ROOM_MOTION, ROOM_HUMIDITY)
 # a room counts as occupied this long after the last motion
 OCCUPIED_MINUTES = 30
+# a window or door counts as open once it has been open this long: a door opened for a few
+# seconds as someone passes must not void a night's learning (the states are read every 5 minutes)
+OPENING_MIN_OPEN = timedelta(minutes=3)
+
+# Weather forecast for the night's outdoor temperature (the weather entity's hourly forecast)
+FORECAST_REFRESH = timedelta(minutes=30)
+# a forecast read longer ago than this is not used (the current outdoor temperature is)
+FORECAST_MAX_AGE = timedelta(hours=3)
 
 # Meter data
 CONF_HEAT_ENERGY = "heat_energy_entity_id"

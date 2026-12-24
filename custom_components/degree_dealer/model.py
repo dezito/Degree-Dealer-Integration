@@ -6,7 +6,7 @@ heat loss coefficient (UA) in W/K and money in the configured currency.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 import math
 
 # heat loss fit
@@ -448,6 +448,71 @@ def plan_setback(
     worth_it = [option for option in options if option.net >= min_saving]
     best = max(worth_it, key=lambda option: option.net) if worth_it else None
     return best, options
+
+
+FORECAST_MIN_COVERAGE = 0.75  # share of the night the forecast must cover
+FORECAST_RANGE = (-60.0, 60.0)  # °C; anything else is not a temperature
+
+
+def forecast_mean(forecast: list[tuple[datetime, float]], start: datetime, end: datetime) -> float | None:
+    """Mean forecast temperature from start to end, weighted by the time each hour covers.
+
+    forecast: (start of the hour, temperature) pairs of an hourly forecast, each valid for one
+    hour. None when the forecast covers less than FORECAST_MIN_COVERAGE of the span: a partial
+    forecast must not stand for the whole night. In real time (UTC): a night with a clock change
+    is an hour shorter or longer.
+    """
+    start, end = start.astimezone(UTC), end.astimezone(UTC)
+    span = (end - start).total_seconds()
+    if span <= 0:
+        return None
+    covered = weighted = 0.0
+    for hour, temperature in forecast:
+        if not FORECAST_RANGE[0] <= temperature <= FORECAST_RANGE[1]:
+            continue
+        overlap = (min(hour + timedelta(hours=1), end) - max(hour, start)).total_seconds()
+        if overlap > 0:
+            covered += overlap
+            weighted += temperature * overlap
+    if covered < span * FORECAST_MIN_COVERAGE:
+        return None
+    return weighted / covered
+
+
+def forecast_at(forecast: list[tuple[datetime, float]], moment: datetime) -> float | None:
+    """The forecast temperature of the hour that holds moment, else of the first hour that starts
+    within an hour after it (a forecast that starts at the next full hour); None otherwise."""
+    moment = moment.astimezone(UTC)
+    upcoming = None
+    for hour, temperature in forecast:
+        if not FORECAST_RANGE[0] <= temperature <= FORECAST_RANGE[1]:
+            continue
+        if hour <= moment < hour + timedelta(hours=1):
+            return temperature
+        if moment < hour <= moment + timedelta(hours=1) and upcoming is None:
+            upcoming = temperature
+    return upcoming
+
+
+def night_outdoor(
+    forecast: list[tuple[datetime, float]], start: datetime, end: datetime, now: datetime, outdoor_now: float | None
+) -> float | None:
+    """The night's outdoor temperature: the outdoor value now plus how much the forecast says the
+    rest of the night differs from now.
+
+    The house model (heat loss, time constant, the nights) is learnt against the outdoor value,
+    which can read warmer or colder than the forecast's level (a sensor on a wall, another
+    place): only the forecast's change is used, so such an offset does not make a night look
+    colder (more profitable) than the model supports. None without an outdoor value, or when
+    the forecast does not cover now and the rest of the night.
+    """
+    if outdoor_now is None:
+        return None
+    mean = forecast_mean(forecast, max(start.astimezone(UTC), now.astimezone(UTC)), end)
+    current = forecast_at(forecast, now)
+    if mean is None or current is None:
+        return None
+    return outdoor_now + mean - current
 
 
 def next_window(now: datetime, start: time, end: time) -> tuple[datetime, datetime]:

@@ -106,7 +106,9 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
         "window_start": window[0].isoformat() if window else None,
         "window_end": window[1].isoformat() if window else None,
         "comfort_temperature": _round(data.comfort),
-        "outdoor_temperature": data.outdoor,
+        # what the night is worked out with: the forecast mean for the night, else the current one
+        "outdoor_temperature": data.night_outdoor,
+        "outdoor_source": data.night_outdoor_source,
         # back to the day setpoint: early enough for a room that cooled to the night setpoint
         "recovery_start": night["recovery_start"] if night else None,
         "decided_at": plan["decided_at"] if plan else None,

@@ -25,7 +25,9 @@ Degree Dealer aims to get as much heat as possible out of every litre of distric
 Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for:
 
 1. **Heating plant**: supply and return temperature, outdoor temperature (sensor or weather
-   entity), and what the controller can control:
+   entity; with a weather entity that has an hourly forecast, the night setback adds the
+   forecast's change from now to the night to the outdoor temperature now), and what the
+   controller can control:
    - **Return temperature limit** (default): directly connected district heating, where the
      supply comes from the utility and the controller can only limit the return by throttling
      the flow. Optionally the controller's current return limit entity and the limits.
@@ -105,7 +107,7 @@ in the raw configuration editor.
 | Heat loss coefficient | UA in W/K, learnt from daily meter data against indoor-outdoor temperature; outlier days are left out (`days_rejected`) |
 | Cooling time constant | How slowly the house cools down (learnt at night while the setpoint is below the room temperature and the valves are closed; a measurement in which the room warms up is dropped); attributes `fast_drop`, `fast_time_constant` and `slow_time_constant` for the two stages of cooling |
 | Heat-up rate | How fast the house heats up again after a night setback (K/h): the lower quartile of the last five nights' recoveries within 30 days, once three nights are measured; 1 K/h until then (attribute `learnt`) |
-| Night setback | Setback in K for the coming night (0 = not worth it), fixed an hour before the night and kept until it ends; unknown in a night that has no fixed setback. Attributes `mode` (`test`, `advice`, `preview` before it is fixed, or none in a night without a fixed setback), `recovery_start` (when to go back to the day setpoint), `model_best`, `depth_cap`, `test_nights`, `return_rise`, `last_night`, and saving, tariff cost and net per depth |
+| Night setback | Setback in K for the coming night (0 = not worth it), fixed an hour before the night and kept until it ends; unknown in a night that has no fixed setback. Attributes `mode` (`test`, `advice`, `preview` before it is fixed, or none in a night without a fixed setback), `recovery_start` (when to go back to the day setpoint), `model_best`, `depth_cap`, `test_nights`, `return_rise`, `last_night`, `outdoor_temperature` with `outdoor_source` (the outdoor temperature the night is worked out with; `forecast`: the outdoor temperature now plus the weather entity's hourly forecast change from now to the night, or to the rest of it during the night; `current`: the outdoor temperature now, used without a forecast that is at most three hours old and covers three quarters of the night. Until this version `outdoor_temperature` was always the outdoor temperature now), and saving, tariff cost and net per depth |
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
 | Learn from history (button) | Start over from the recorder history (administrators only, and automations that run by themselves) |
 | Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick) Only administrators (and automations that run by themselves) can switch it. |
@@ -160,7 +162,9 @@ below the lowest room temperature, so clamp each room in the automation if that 
 (`[day - setback, 17] | max`).
 
 While a window or door in a room is open, the room pauses learning and does not decide the
-advice.
+advice; an open window or door before the house is warm again also makes the night's record
+unusable. A window or door counts as open only once it has been open for 3 minutes, so a door
+opened briefly as someone passes does not void a night.
 
 ## Support
 

@@ -1,0 +1,291 @@
+"""The night setback is worked out with the weather entity's hourly forecast for the night."""
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta
+from typing import Any
+
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import async_fire_time_changed
+
+from custom_components.degree_dealer import coordinator as coordinator_module
+from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, CONF_WEATHER
+from custom_components.degree_dealer.coordinator import parse_forecast
+
+from .conftest import set_climate, set_plant
+
+SETBACK = "sensor.degree_dealer_night_setback"
+WEATHER = "weather.home"
+HOURLY = 2  # WeatherEntityFeature.FORECAST_HOURLY
+
+
+def _at(day: int, hour: int, minute: int = 0) -> datetime:
+    return datetime(2026, 1, day, hour, minute, tzinfo=dt_util.get_default_time_zone())
+
+
+def _forecast(first: datetime, temperatures: list[float]) -> list[dict[str, Any]]:
+    """An answer of weather.get_forecasts as Home Assistant gives it (UTC times as text)."""
+    return [
+        {"datetime": dt_util.as_utc(first + timedelta(hours=index)).isoformat(), "temperature": value, "condition": "cloudy"}
+        for index, value in enumerate(temperatures)
+    ]
+
+
+class FakeWeather:
+    """weather.get_forecasts for one entity; it can fail or answer nothing."""
+
+    def __init__(
+        self, hass: HomeAssistant, forecast: list[dict[str, Any]], features: int = HOURLY, entity: bool = True
+    ) -> None:
+        self.forecast = forecast
+        self.fail = False
+        # what the provider raises (not a HomeAssistantError: the weather service passes it on)
+        self.error: Exception | None = None
+        self.hang = False
+        self.calls: list[dict[str, Any]] = []
+        if entity:
+            self.add_entity(hass, features)
+        hass.services.async_register("weather", "get_forecasts", self._handle, supports_response=SupportsResponse.ONLY)
+
+    @staticmethod
+    def add_entity(hass: HomeAssistant, features: int = HOURLY, unit: str = "°C") -> None:
+        hass.states.async_set(
+            WEATHER, "cloudy", {"temperature": 0.0, "temperature_unit": unit, "supported_features": features}
+        )
+
+    async def _handle(self, call: ServiceCall) -> dict[str, Any]:
+        self.calls.append(dict(call.data))
+        if self.fail:
+            raise HomeAssistantError("the weather service is down")
+        if self.error is not None:
+            raise self.error
+        if self.hang:
+            await asyncio.Event().wait()  # never answers
+        return {WEATHER: {"forecast": self.forecast}}
+
+
+async def _setup(hass: HomeAssistant, entry, freezer, when: datetime, monkeypatch) -> list[float]:
+    """The entry with a learnt house, a weather entity and the outdoor sensor at 0 °C.
+
+    Returns the outdoor temperatures plan_setback was called with.
+    """
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            CONF_NIGHT_START: "21:00:00",
+            CONF_NIGHT_END: "07:00:00",
+            CONF_WEATHER: WEATHER,
+            "manual_heat_loss_coefficient": 200.0,
+        },
+    )
+    used: list[float] = []
+    plan_setback = coordinator_module.plan_setback
+
+    def recording(inputs, *args):
+        used.append(inputs.outdoor)
+        return plan_setback(inputs, *args)
+
+    monkeypatch.setattr(coordinator_module, "plan_setback", recording)
+    freezer.move_to(when)
+    set_plant(hass, outdoor=0)
+    set_climate(hass, "climate.living_trv", 22.0, 22.0, "idle")
+    set_climate(hass, "climate.bath_trv", 22.0, 22.0, "idle")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    for room in coordinator.learner.rooms.values():
+        room.time_constant = 30.0
+    return used
+
+
+async def _refresh(hass: HomeAssistant, entry, freezer, when: datetime) -> None:
+    freezer.move_to(when)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_the_night_is_worked_out_with_the_forecast(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    # -1 °C in the evening and -6 °C through the night; the outdoor sensor reads 0 °C now, 1 K
+    # above the forecast: the night is 5 K colder than now, from the sensor's level
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-1.0] * 3 + [-6.0] * 10 + [-1.0] * 5))
+    used = await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    await _refresh(hass, entry, freezer, _at(10, 20, 5))
+    data = entry.runtime_data.data
+    assert (data.night_outdoor, data.night_outdoor_source) == (-5.0, "forecast")
+    assert data.outdoor == 0.0  # the current value stays what the sensor says
+    assert used[-1] == -5.0
+    state = hass.states.get(SETBACK)
+    assert (state.attributes["outdoor_temperature"], state.attributes["outdoor_source"]) == (-5.0, "forecast")
+    # the plan fixed for the night tells what it was worked out with
+    plan = entry.runtime_data.learner.night_plan
+    assert (plan["outdoor"], plan["outdoor_source"]) == (-5.0, "forecast")
+    # asked for the hourly forecast of the chosen entity, not on every update
+    assert weather.calls == [{"entity_id": WEATHER, "type": "hourly"}] * len(weather.calls)
+    assert len(weather.calls) == 2  # at 18:00 and again 30 minutes or more later (20:05)
+
+
+async def test_the_forecast_is_read_at_most_every_half_hour(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-6.0] * 18))
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    await _refresh(hass, entry, freezer, _at(10, 18, 10))
+    await _refresh(hass, entry, freezer, _at(10, 18, 25))
+    assert len(weather.calls) == 1
+    await _refresh(hass, entry, freezer, _at(10, 18, 30))
+    assert len(weather.calls) == 2
+
+
+async def test_a_failing_forecast_keeps_the_last_one_until_it_is_old(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-2.0] * 3 + [-6.0] * 15))
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    weather.fail = True
+    await _refresh(hass, entry, freezer, _at(10, 20, 5))
+    data = entry.runtime_data.data
+    assert (data.night_outdoor, data.night_outdoor_source) == (-4.0, "forecast")
+    # more than three hours after the last answer: the current outdoor temperature again
+    await _refresh(hass, entry, freezer, _at(10, 21, 5))
+    data = entry.runtime_data.data
+    assert (data.night_outdoor, data.night_outdoor_source) == (0.0, "current")
+    assert len(weather.calls) == 3
+
+
+async def test_a_provider_error_does_not_stop_the_advice(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-6.0] * 18))
+    weather.error = KeyError("hourly")  # what a provider can raise; the weather service passes it on
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    assert entry.runtime_data.last_update_success
+    data = entry.runtime_data.data
+    assert (data.night_outdoor, data.night_outdoor_source) == (0.0, "current")
+    assert hass.states.get(SETBACK).state != "unavailable"
+
+
+async def test_a_provider_that_hangs_is_given_up(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-2.0] * 3 + [-6.0] * 15))
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    weather.hang = True
+    coordinator = entry.runtime_data
+    freezer.move_to(_at(10, 18, 30))
+    refresh = hass.async_create_task(coordinator.async_refresh())
+    for _ in range(100):  # until the service is called
+        if len(weather.calls) == 2:
+            break
+        await asyncio.sleep(0)
+    assert len(weather.calls) == 2
+    assert not refresh.done()
+    # the test clock drives the event loop's timers: past the timeout the call is given up
+    freezer.tick(timedelta(seconds=coordinator_module.FORECAST_TIMEOUT + 1))
+    async_fire_time_changed(hass)
+    await refresh
+    assert coordinator.last_update_success
+    # the forecast read at 18:00 is still fresh
+    assert coordinator.data.night_outdoor_source == "forecast"
+
+
+async def test_a_weather_entity_that_appears_later_is_read_at_once(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    # Home Assistant is starting: the weather integration has not created its entity yet
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-2.0] * 3 + [-6.0] * 15), entity=False)
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    assert weather.calls == []
+    FakeWeather.add_entity(hass)
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    assert len(weather.calls) == 1
+    assert entry.runtime_data.data.night_outdoor_source == "forecast"
+
+
+async def test_a_forecast_in_another_unit_is_not_used(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-2.0] * 3 + [-6.0] * 15), entity=False)
+    FakeWeather.add_entity(hass, unit="°F")
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    assert weather.calls == []
+    assert entry.runtime_data.data.night_outdoor_source == "current"
+
+
+async def test_a_forecast_without_a_value_for_now_is_not_used(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    # it starts at 20:00: nothing to compare the outdoor value at 18:00 with
+    FakeWeather(hass, _forecast(_at(10, 20), [-6.0] * 16))
+    used = await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    assert entry.runtime_data.data.night_outdoor_source == "current"
+    assert used[-1] == 0.0
+    # from 19:00 the next hour is close enough
+    await _refresh(hass, entry, freezer, _at(10, 19, 10))
+    assert entry.runtime_data.data.night_outdoor_source == "forecast"
+
+
+async def test_another_weather_entity_forgets_the_forecast(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    FakeWeather(hass, _forecast(_at(10, 18), [-2.0] * 3 + [-6.0] * 15))
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    assert entry.runtime_data.data.night_outdoor_source == "forecast"
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_WEATHER: "weather.other"})
+    await hass.async_block_till_done()
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    assert entry.runtime_data.data.night_outdoor_source == "current"
+
+
+async def test_an_empty_or_broken_answer_is_no_forecast(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    FakeWeather(hass, [{"datetime": "not a time", "temperature": -6.0}, {"temperature": "cold"}])
+    used = await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    data = entry.runtime_data.data
+    assert (data.night_outdoor, data.night_outdoor_source) == (0.0, "current")
+    assert used[-1] == 0.0
+    assert hass.states.get(SETBACK).attributes["outdoor_source"] == "current"
+
+
+async def test_a_forecast_that_does_not_reach_through_the_night_is_not_used(
+    hass: HomeAssistant, entry, freezer, monkeypatch
+) -> None:
+    # ends at midnight: three of the night's ten hours
+    FakeWeather(hass, _forecast(_at(10, 18), [-6.0] * 6))
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    data = entry.runtime_data.data
+    assert (data.night_outdoor, data.night_outdoor_source) == (0.0, "current")
+
+
+async def test_a_weather_entity_without_an_hourly_forecast_is_not_asked(
+    hass: HomeAssistant, entry, freezer, monkeypatch
+) -> None:
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-6.0] * 18), features=1)  # daily only
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    assert weather.calls == []
+    assert entry.runtime_data.data.night_outdoor_source == "current"
+
+
+async def test_without_the_weather_service_the_current_outdoor_temperature_is_used(
+    hass: HomeAssistant, entry, freezer, monkeypatch
+) -> None:
+    # the entity says it has an hourly forecast, but the weather integration is not loaded
+    FakeWeather.add_entity(hass)
+    used = await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    await _refresh(hass, entry, freezer, _at(10, 18, 30))
+    data = entry.runtime_data.data
+    assert (data.night_outdoor, data.night_outdoor_source) == (0.0, "current")
+    assert used[-1] == 0.0
+
+
+async def test_without_any_outdoor_temperature_there_is_no_setback(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    hass.states.async_set(WEATHER, "cloudy", {"supported_features": HOURLY})
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    hass.states.async_remove("sensor.ecl_outdoor")
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    data = entry.runtime_data.data
+    assert (data.night_outdoor, data.night_outdoor_source) == (None, None)
+    assert "outdoor_temperature" in data.setback_missing
+    assert data.setback_options == []
+
+
+def test_parse_forecast_keeps_one_value_per_hour_with_a_time_zone() -> None:
+    first = _at(10, 21)
+    items = [
+        *_forecast(first, [-1.0, -2.0]),
+        {"datetime": dt_util.as_utc(first).isoformat(), "temperature": -5.0},  # the same hour again: the later wins
+        {"datetime": "2026-01-10T23:00:00", "temperature": -3.0},  # no time zone
+        {"datetime": dt_util.as_utc(first).isoformat(), "temperature": True},
+        {"datetime": dt_util.as_utc(first).isoformat(), "temperature": None},
+        "not a dict",
+    ]
+    assert parse_forecast(items) == [(dt_util.as_utc(first), -5.0), (dt_util.as_utc(first + timedelta(hours=1)), -2.0)]
+    assert parse_forecast(None) == []
+    assert parse_forecast({"forecast": []}) == []

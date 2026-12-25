@@ -109,6 +109,10 @@ alongside implementing the request. Point out assumptions that look wrong.
   least as well (`nights.model_check` → `two_stage.better`); with two stages only
   the slow stage's degree hours are a saving. A model that predicts a more
   profitable setback must never be used without measured nights.
+- The heat loss coefficient is the one of the fit with the sun (`model.fit_heat_loss_sun`)
+  only once `model.energy_check` shows it predicted the meter's recent days better than the
+  fit without the sun (`energy_check.sun.better`); a fit that makes a setback pay more must
+  never be used without measured days.
 
 ## Code map
 
@@ -128,6 +132,7 @@ custom_components/degree_dealer/
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
 ├── model.py         Pure maths: heat loss fit, supply advice, setback economics
 ├── mould.py         Pure maths: humidity at the coldest surface, mould risk, lowest temperature without mould
+├── solar.py         Pure maths: the sun's elevation and the sunshine from the cloud cover
 ├── nights.py        Night records and the night plan: test depths, cap, recovery start,
 │                    house heat-up rate
 ├── sensor.py        The published sensors

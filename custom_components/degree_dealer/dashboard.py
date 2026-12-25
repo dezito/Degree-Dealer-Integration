@@ -202,12 +202,14 @@ MODEL = """\
 {% set t = '<<tau>>' %}{% set u = '<<heat_up>>' %}
 | | |
 |---|---|
-| [[source]] | {% if source == 'manual' %}[[source_manual]]{% elif source == 'learnt' %}[[source_learnt]]{% else %}[[not_learnt]]{% endif %} |
+| [[source]] | {% if source == 'manual' %}[[source_manual]]{% elif source == 'learnt' %}[[source_learnt]]{% elif source == 'learnt_sun' %}[[source_learnt_sun]]{% else %}[[not_learnt]]{% endif %} |
 | [[days_used]] | {{ state_attr(e, 'days_used') }} |
 | [[days_rejected]] | {{ state_attr(e, 'days_rejected') or 0 }} |
 | [[base_load]] | {{ state_attr(e, 'base_load_kwh_per_day') if state_attr(e, 'base_load_kwh_per_day') is not none else '-' }} kWh |
 | [[r2]] | {{ state_attr(e, 'r2') if state_attr(e, 'r2') is not none else '-' }} |
 {% set c = state_attr(e, 'energy_check') %}| [[check_energy]] | {% if c %}[[predicted]] {{ c.predicted }} kWh, [[measured]] {{ c.measured }} kWh, ± {{ c.median_abs_error }} kWh ({{ c.days }} [[days]]){% else %}-{% endif %} |
+{% set s = state_attr(e, 'sun') %}| [[sun_fit]] | {% if s %}{{ s.learnt_value }} W/K, {{ s.sun_area_m2 }} m² ({% if s.in_use %}[[sun_in_use]]{% else %}[[sun_shadow]]{% endif %}){% else %}-{% endif %} |
+{% set k = c.sun if c else none %}| [[check_sun]] | {% if k %}± {{ k.median_abs_error }} kWh; [[sun_without]] ± {{ k.plain_median_abs_error }} kWh ({{ k.days }} [[days]]){% else %}-{% endif %} |
 | [[fast_drop]] | {{ state_attr(t, 'fast_drop') if state_attr(t, 'fast_drop') is not none else '-' }} K / {{ state_attr(t, 'fast_time_constant') if state_attr(t, 'fast_time_constant') is not none else '-' }} h |
 | [[slow_time_constant]] | {{ state_attr(t, 'slow_time_constant') if state_attr(t, 'slow_time_constant') is not none else '-' }} h |
 | [[dead_time]] | {{ state_attr(u, 'dead_time') if state_attr(u, 'dead_time') is not none else '-' }} h |

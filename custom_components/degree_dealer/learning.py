@@ -426,6 +426,8 @@ class HouseLearner:
         # the first reading of the new day is the reading at the end of the closed day
         record: dict[str, Any] = {"date": self.day, "meter_kwh": meter_kwh, "samples": self.counts.get("indoor", 0)}
         for key, total in self.sums.items():
+            if key == "sun" and self.counts[key] < MIN_DAY_SAMPLES:
+                continue  # the sun of part of a day says nothing of the day (the nights alone would be 0)
             record[key] = round(total / self.counts[key], 3)
         self.days = [day for day in self.days if day["date"] != self.day] + [record]
         self.days = self.days[-MAX_DAYS:]
@@ -523,6 +525,17 @@ class HouseLearner:
         A dated daily value from the meter belongs to its own day. Without one the energy is the
         difference of the meter readings at the day's end; lag_days: readings that arrive days late.
         """
+        return [(day, record["indoor"] - record["outdoor"], energy) for day, record, energy in self._heat_loss_records(lag_days)]
+
+    def heat_loss_sun_days(self, lag_days: int = 0) -> list[tuple[date, float, float, float]]:
+        """(day, indoor - outdoor, sunshine in kWh/m², kWh) of the heat_loss_days with the sun all day."""
+        return [
+            (day, record["indoor"] - record["outdoor"], record["sun"] * 24 / 1000, energy)
+            for day, record, energy in self._heat_loss_records(lag_days)
+            if isinstance(record.get("sun"), int | float) and record["sun"] >= 0
+        ]
+
+    def _heat_loss_records(self, lag_days: int) -> list[tuple[date, dict[str, Any], float]]:
         by_date = {date.fromisoformat(day["date"]): day for day in self.days}
         samples = []
         for day, record in sorted(by_date.items()):
@@ -531,7 +544,7 @@ class HouseLearner:
             if record["outdoor"] >= HEATING_LIMIT:
                 continue
             if (dated := self.meter_days.get(day.isoformat())) is not None:
-                samples.append((day, record["indoor"] - record["outdoor"], dated))
+                samples.append((day, record, dated))
                 continue
             end = by_date.get(day + timedelta(days=lag_days))
             previous = by_date.get(day + timedelta(days=lag_days - 1))
@@ -539,7 +552,7 @@ class HouseLearner:
                 continue
             energy = end["meter_kwh"] - previous["meter_kwh"]
             if energy >= 0:
-                samples.append((day, record["indoor"] - record["outdoor"], energy))
+                samples.append((day, record, energy))
         return samples
 
     def time_constant(self) -> float | None:

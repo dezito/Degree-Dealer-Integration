@@ -67,6 +67,35 @@ class HistoryReader:
         index = self._index.get(entity_id, -1)
         return self._states[entity_id][index] if index >= 0 else None
 
+    def latest(self) -> dict[str, State]:
+        """The last recorded state of each entity."""
+        return {entity_id: items[-1] for entity_id, items in self._states.items() if items}
+
+
+def carry_over(states: dict[str, list[State]], previous: dict[str, State], start: datetime) -> dict[str, list[State]]:
+    """The recorded states of a chunk, its start states with their real times where nothing changed.
+
+    The recorder gives the state an entity had at the start of a period the period's start as its
+    last_updated and last_changed. Each chunk of the replay starts at midnight, so a weather entity
+    that stopped was fresh again for WEATHER_STALE after each midnight, a window open since the
+    evening opened at midnight and a motion sensor off since then saw motion. A start state equal to the last state of
+    the chunk before (state and attributes) is that state: it keeps its times. Only the start of the
+    replay itself has no chunk before."""
+    carried: dict[str, list[State]] = {}
+    for entity_id, items in states.items():
+        before = previous.get(entity_id)
+        if (
+            items
+            and before is not None
+            and items[0].last_updated == start
+            and before.last_updated < start
+            and items[0].state == before.state
+            and items[0].attributes == before.attributes
+        ):
+            items = [before, *items[1:]]
+        carried[entity_id] = items
+    return carried
+
 
 def daily_records_from_statistics(
     statistics: dict[str, list[dict[str, Any]]],
@@ -217,6 +246,7 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
     state_days = 0
     first_day: date | None = date.fromisoformat(learner.days[0]["date"]) if learner.days else None
     moment = states_start
+    previous: dict[str, State] = {}
     while moment < started and entity_ids:
         chunk_end = min(moment + CHUNK, started)
         states = await instance.async_add_executor_job(
@@ -231,10 +261,11 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
             )
         )
         if any(states.values()):
-            reader = HistoryReader(states)  # type: ignore[arg-type]
+            reader = HistoryReader(carry_over(states, previous, moment))  # type: ignore[arg-type]
             for step in replay_moments(moment, chunk_end):
                 reader.advance(step)
                 coordinator.learn(learner, step, coordinator.snapshot(reader.get, step))
+            previous = reader.latest()
             state_days += 1
             first_day = first_day or moment.date()
         moment = chunk_end

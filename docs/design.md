@@ -88,14 +88,24 @@ temperature counts only while the entity has been updated (`last_updated`) withi
 one or two; a provider that answers with exactly the same values for three hours reads as
 stopped. Without the outdoor value there is no setback, and the learning that needs it pauses:
 the rooms' cooling, their humidity, the window-drop check (a room without a window contact is
-not watched for a fall), the day's and the night's outdoor mean. The replay is more lenient:
-the recorder stamps the first state of each day at midnight, so a stopped entity is fresh for
-three hours after each midnight. The coverage of the means catches that: a day is a heat-loss
-day only with its outdoor value in `MIN_DAY_SAMPLES` and 80 % of its samples
+not watched for a fall), the day's and the night's outdoor mean. A day is a heat-loss day only
+with its outdoor value in `MIN_DAY_SAMPLES` and 80 % of its samples
 (`outdoor_samples`, `OUTDOOR_SHARE_MIN`; days of the statistics and of earlier versions have no
 count), and a night has its outdoor mean only from 80 % of its length (`MAX_MISSING_SHARE`,
 like its missing samples). The heat-up rate is learnt from all its nights, its reference
 outdoor temperature only from those with one (`learnt_heat_up`).
+
+The recorder gives the state an entity had at the start of a period the period's start as its
+`last_updated` and `last_changed`. The replay reads the recorder a day at a time from midnight,
+so a weather entity that stopped was fresh again for three hours after each midnight, a window
+open since the evening opened at midnight and a motion sensor off since the evening saw motion
+at midnight (a sun value that hangs only where the sun rises within the hour, as the stuck
+rule waits for the sun to have been up). `history.carry_over` keeps the real times: a start state equal to the last state of
+the day before (state and attributes) is that state. Only the start of the replay itself has no
+day before; there the coverage of the means still catches a stopped entity, while the learning
+that runs sample by sample (cooling, humidity, the window-drop check) can take its three hours
+once. The replay test with the real recorder (`test_history.py`, a stopped weather entity)
+pins this.
 
 Return tariff (motivation tariff): the utility settles it on the year's return
 temperature, weighted the utility's way (most weight by volume). Per K the year's return is
@@ -475,11 +485,11 @@ windows/doors, motion/presence and humidity sensors.
   `last_changed`, also in the history replay): the states are read every 5 minutes, so a door
   open for a few seconds as someone passes was otherwise seen now and then and voided the
   night's record. Unavailable counts as closed. In the history replay a state that was
-  already on when a recorded day starts has `last_changed` at that day's start (the recorder
-  gives start states the start time), so it reads closed for the first sample of the day and
-  open from the next: a night stays invalid once marked (`nights.observe_night`), and the
-  room's learning pause starts one sample late. After a restart the live states behave the
-  same way.
+  already on when a recorded day starts keeps its real `last_changed` (`history.carry_over`,
+  under the stale weather above); only at the start of the replay it has the start's time, so
+  it reads closed for the first sample and open from the next: a night stays invalid once
+  marked (`nights.observe_night`), and the room's learning pause starts one sample late. After a
+  restart the live states behave the same way.
 - Open window from a temperature drop (`RoomLearner.detect_drop`, through `learn()`): the
   room's temperature falling `DROP_K` (1 K) or more within `DROP_WINDOW` (15 min), counted
   from the highest reading of those 15 minutes but from no higher than the room's setpoint

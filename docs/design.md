@@ -151,8 +151,27 @@ not matter; close to it, set the setback depth by hand.
   and gives no curve); the slow time constant is only
   accepted after at least two hours of the slow stage, and a fast drop above 5 K is
   treated as a disturbance (draught, sun, moved thermostat).
-  The setback simulation still uses the single time constant; a two-node room model
-  needs nights with deeper setbacks to identify the slow stage reliably.
+  The setback simulation (`model.simulate_setback`) cools the house with the single time
+  constant, or in two stages (the fast drop with its time constant, then the slow time
+  constant) once all three are learnt and the model check showed on at least three checked
+  nights that told the two apart (their drops 0.05 K or their degree hours 0.5 K·h apart, the
+  night started within 0.3 K of the house's usual start against comfort, the median of the
+  last nights: sensors and setpoints may differ for good) that the two stages predicted the drop better (by
+  0.05 K to switch to them, not worse to stay) and the degree hours below the start at least as
+  well (`nights.model_check`, `two_stage`), and only while the newest of those nights is at most
+  30 days old (`nights.two_stage_in_use`): a plan that no longer sets back stores no prediction,
+  so it goes back to the time constant and gathers new evidence. Only the room temperature is
+  measured, so the check is on the curve's shape, not on heat; with two stages the saving row of
+  the check therefore predicts less than it measures (the slow stage against the room's degree
+  hours). The fast drop is learnt per K above outdoor
+  (`RoomLearner.fast_drop_ratio`) and scaled by tonight's comfort − outdoor. The fast stage is
+  the air and the radiators at the thermostats, not the envelope, so with two stages only the
+  slow stage's degree hours count as saving (conservative: the ventilation's share of the fast
+  stage is left out). The other model is worked out alongside (`setback_shadow`) and both
+  predictions are stored with the night's plan, so the check compares them on the same nights.
+  The return tariff takes the larger of the stored heat of the two models (UA × time constant ×
+  drop against each stage's own). The medians of the rooms' fast and slow stages may come from
+  different rooms, and a night is judged on the values of its evening.
 - A room within the setpoint margin (default 0.3 K) below its setpoint has reached it;
   further below it is cold. The margin also ends heat-up; a cooling episode runs only while
   the room is more than the margin above its setpoint.
@@ -276,7 +295,8 @@ restart or outage in the night leaves a gap.
   without a setback do not push out what the setbacks taught.
 - Known limit: nights tried at a depth the model does not pick still cost or save what they
   do; three nights per depth keeps that small.
-- Model check (shadow mode, it changes nothing). When the plan is fixed, it stores what the
+- Model check (shadow mode: it only chooses the model of cooling, see the two stages under
+  Rooms). When the plan is fixed, it stores what the
   model predicts for its depth (`nights.night_prediction`, the plan's `predicted`): the drop
   below comfort at the lowest, the saving in kWh, the heat-up time until within the setpoint
   margin of comfort (drop - margin over the heat-up rate), the UA, the heat-up rate used and

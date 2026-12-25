@@ -85,6 +85,8 @@ class RoomLearner:
     # the two stages of cooling (fit_cooling_curve), measured from the moment the valve closed
     fast_drop: float | None = None
     fast_time_constant: float | None = None
+    # the fast drop per K the room was above outdoor: it scales with the night's difference
+    fast_drop_ratio: float | None = None
     curve_samples: int = 0
     slow_time_constant: float | None = None
     slow_time_constant_samples: int = 0
@@ -288,6 +290,7 @@ class RoomLearner:
         if fit is None or fit.fast_drop > MAX_FAST_DROP:
             return
         self.fast_drop = _blend(self.fast_drop, fit.fast_drop, LEARN_SMOOTHING)
+        self.fast_drop_ratio = _blend(self.fast_drop_ratio, fit.fast_drop / (curve[0][1] - outdoor), LEARN_SMOOTHING)
         self.fast_time_constant = _blend(self.fast_time_constant, fit.fast_time_constant, LEARN_SMOOTHING)
         self.curve_samples += 1
         if fit.slow_time_constant is not None:
@@ -337,6 +340,7 @@ class RoomLearner:
             "heat_up_rate_samples": self.heat_up_rate_samples,
             "fast_drop": self.fast_drop,
             "fast_time_constant": self.fast_time_constant,
+            "fast_drop_ratio": self.fast_drop_ratio,
             "curve_samples": self.curve_samples,
             "slow_time_constant": self.slow_time_constant,
             "slow_time_constant_samples": self.slow_time_constant_samples,
@@ -530,6 +534,9 @@ class HouseLearner:
 
     def fast_time_constant(self) -> float | None:
         return self._median_of("fast_time_constant")
+
+    def fast_drop_ratio(self) -> float | None:
+        return self._median_of("fast_drop_ratio")
 
     def slow_time_constant(self) -> float | None:
         return self._median_of("slow_time_constant")

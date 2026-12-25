@@ -196,6 +196,8 @@ def test_room_learns_both_cooling_stages_from_the_moment_the_valve_closes() -> N
         room.update(start + step * STEP, temp, 17.0, 0.0, outdoor, night=True)
     room.update(start + 85 * STEP, 19.0, 22.0, 100.0, outdoor, night=True)  # heating starts again
     assert room.fast_drop == pytest.approx(1.0, abs=0.1)
+    # 1 K of the 20 K the room started above outdoor
+    assert room.fast_drop_ratio == pytest.approx(0.05, abs=0.005)
     assert room.fast_time_constant == 1.0
     assert room.slow_time_constant == pytest.approx(150, rel=0.1)
     assert (room.curve_samples, room.slow_time_constant_samples) == (1, 1)

@@ -94,6 +94,7 @@
           "recovery_return_rise": "Aumento del ritorno durante il riscaldamento",
           "min_saving": "Risparmio minimo",
           "min_room_temperature": "Temperatura minima della stanza",
+          "surface_temperature_factor": "Fattore di temperatura della superficie più fredda",
           "max_setback": "Abbassamento massimo",
           "night_start": "La notte inizia",
           "night_end": "La notte finisce",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "Di quanti K sale la temperatura di ritorno mentre la casa si riscalda di nuovo dopo un abbassamento.",
           "min_saving": "Un abbassamento viene consigliato solo quando fa risparmiare almeno questa cifra per notte.",
           "min_room_temperature": "L’abbassamento non lascia mai scendere le stanze sotto questo valore (muffa e comfort).",
+          "surface_temperature_factor": "Per il rischio di muffa: dove si trova l'angolo più freddo tra la temperatura esterna (0) e quella della stanza (1). 0,7 è il minimo delle norme edilizie e va bene per la maggior parte delle case; abbassalo con angoli freddi e ponti termici (una casa più vecchia), una casa nuova ben isolata può usare 0,8.",
           "max_setback": "Abbassamento massimo in K sotto la temperatura di comfort.",
           "night_end": "Le stanze devono essere di nuovo alla temperatura di comfort a quest’ora.",
           "manual_heat_loss_coefficient": "0 per apprenderlo dai dati del contatore. Impostalo se non hai dati del contatore o conosci il valore.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Aumento del ritorno durante il riscaldamento",
           "min_saving": "Risparmio minimo",
           "min_room_temperature": "Temperatura minima della stanza",
+          "surface_temperature_factor": "Fattore di temperatura della superficie più fredda",
           "max_setback": "Abbassamento massimo",
           "night_start": "La notte inizia",
           "night_end": "La notte finisce",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "Di quanti K sale la temperatura di ritorno mentre la casa si riscalda di nuovo dopo un abbassamento.",
           "min_saving": "Un abbassamento viene consigliato solo quando fa risparmiare almeno questa cifra per notte.",
           "min_room_temperature": "L’abbassamento non lascia mai scendere le stanze sotto questo valore (muffa e comfort).",
+          "surface_temperature_factor": "Per il rischio di muffa: dove si trova l'angolo più freddo tra la temperatura esterna (0) e quella della stanza (1). 0,7 è il minimo delle norme edilizie e va bene per la maggior parte delle case; abbassalo con angoli freddi e ponti termici (una casa più vecchia), una casa nuova ben isolata può usare 0,8.",
           "max_setback": "Abbassamento massimo in K sotto la temperatura di comfort.",
           "night_end": "Le stanze devono essere di nuovo alla temperatura di comfort a quest’ora.",
           "manual_heat_loss_coefficient": "0 per apprenderlo dai dati del contatore. Impostalo se non hai dati del contatore o conosci il valore.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Abbassamento notturno"
+      },
+      "mould_risk": {
+        "name": "Rischio di muffa"
       },
       "learning_days": {
         "name": "Giorni appresi"

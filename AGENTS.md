@@ -98,7 +98,11 @@ alongside implementing the request. Point out assumptions that look wrong.
   temperature (`nights.heat_up_rate_at`), faster only within the outdoor temperatures
   measured. While it is not learnt, the setback is capped at 1 K and comfort is
   not judged. The comfort temperature is learnt only from setpoints unchanged for
-  three hours.
+  three hours. The lowest room temperature of the setback is raised so that, in every
+  room with a humidity sensor and a thermostat, the day's mean humidity at the
+  coldest surface with the night in it stays at most 80 % and the night at most
+  90 % (`coordinator._mould_limit`); without the night's outdoor temperature
+  there is no setback below comfort.
 
 ## Code map
 
@@ -117,6 +121,7 @@ custom_components/degree_dealer/
 ├── learning.py      Stored learning: daily records, time constant, room heat-up rates
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
 ├── model.py         Pure maths: heat loss fit, supply advice, setback economics
+├── mould.py         Pure maths: humidity at the coldest surface, mould risk, lowest temperature without mould
 ├── nights.py        Night records and the night plan: test depths, cap, recovery start,
 │                    house heat-up rate
 ├── sensor.py        The published sensors

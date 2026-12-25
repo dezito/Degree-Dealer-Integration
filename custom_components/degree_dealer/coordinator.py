@@ -45,6 +45,7 @@ from .const import (
     CONF_MAX_SETBACK,
     CONF_METER_LAG,
     CONF_MIN_ROOM_TEMP,
+    CONF_SURFACE_FACTOR,
     CONF_MIN_SAVING,
     CONF_NIGHT_END,
     CONF_NIGHT_START,
@@ -87,6 +88,7 @@ from .const import (
     default_options,
 )
 from .learning import HouseLearner
+from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, room_mould
 from .meters import (
     TARIFF_MAX_DATA_AGE,
     TO_KWH,
@@ -213,6 +215,19 @@ class RoomReading:
     window_open: bool = False
     last_motion: datetime | None = None
     humidity: float | None = None
+    # every thermostat that answers is off: the room is not heated, so not set back
+    heating_off: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class HumidRoom:
+    """A room the coming night is judged with for mould."""
+
+    status: RoomStatus
+    vapour: float  # Pa
+    day_temperature: float  # °C
+    day_outdoor: float | None  # °C over the day, with a mean
+    setpoint: float | None  # None: its thermostat does not answer now
 
 
 @dataclass
@@ -246,6 +261,12 @@ class RoomStatus:
     fast_drop: float | None = None
     fast_time_constant: float | None = None
     slow_time_constant: float | None = None
+    # mould (mould.py): % at the coldest surface now and over about a day, the day's risk, and the
+    # lowest room temperature that keeps the surface below the limit in the coming night
+    surface_humidity: float | None = None
+    surface_humidity_mean: float | None = None
+    mould_risk: str | None = None
+    mould_min_temperature: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -265,6 +286,10 @@ class RoomStatus:
             "fast_drop": _round(self.fast_drop, 2),
             "fast_time_constant": _round(self.fast_time_constant, 2),
             "slow_time_constant": _round(self.slow_time_constant),
+            "surface_humidity": self.surface_humidity,
+            "surface_humidity_mean": self.surface_humidity_mean,
+            "mould_risk": self.mould_risk,
+            "mould_min_temperature": _round(self.mould_min_temperature),
         }
 
 
@@ -309,6 +334,20 @@ class DegreeDealerData:
     fast_drop: float | None = None
     fast_time_constant: float | None = None
     slow_time_constant: float | None = None
+    # mould: the worst room's day risk and surface humidity, the lowest room temperature for the
+    # coming night of the room with the least to spare (its own temperature) and that room, and
+    # the lowest room temperature the setback uses (house terms): the configured one, raised for
+    # mould
+    mould_risk: str | None = None
+    mould_surface: float | None = None
+    mould_room: str | None = None
+    mould_min_temperature: float | None = None
+    mould_min_room: str | None = None
+    mould_min_area: str | None = None
+    min_room_temperature: float | None = None
+    mould_raised: bool = False
+    # raised to comfort: rooms with a humidity but no outdoor temperature for the night
+    mould_no_outdoor: bool = False
     comfort: float | None = None
     window: tuple[datetime, datetime] | None = None
     setback: SetbackOption | None = None
@@ -580,6 +619,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             if (state := get(entity_id)) is not None and state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)
         ]
         heating = [state for state in climates if state.state != "off"]
+        reading.heating_off = bool(climates) and not heating
 
         temperatures = [value for entity_id in room.get(ROOM_TEMPERATURES, []) if (value := _number(get, entity_id)) is not None]
         if not temperatures:
@@ -652,6 +692,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 night,
                 paused=reading.window_open,
                 margin=margin,
+            )
+            learner.room(room[ROOM_AREA]).update_humidity(
+                now, reading.temperature, reading.humidity, snapshot.outdoor, paused=reading.window_open
             )
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
@@ -729,9 +772,21 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         )
         temperatures: list[float] = []
         setpoints: list[float] = []
+        factor = float(options[CONF_SURFACE_FACTOR])
+        # the rooms the mould limit of the night is worked out with
+        humid: list[HumidRoom] = []
         for room, reading in snapshot.rooms:
             area_id = room[ROOM_AREA]
             room_learner = learner.room(area_id)
+            mould = room_mould(
+                reading.temperature,
+                reading.humidity,
+                snapshot.outdoor,
+                reading.window_open,
+                room_learner.humidity_mean(now),
+                factor,
+                room_learner.humidity_mean(now, HUMIDITY_MEAN_HOURS),
+            )
             if reading.temperature is not None:
                 temperatures.append(reading.temperature)
             if reading.setpoint is not None:
@@ -756,9 +811,19 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     fast_drop=room_learner.fast_drop,
                     fast_time_constant=room_learner.fast_time_constant,
                     slow_time_constant=room_learner.slow_time_constant,
+                    surface_humidity=mould.surface_now,
+                    surface_humidity_mean=mould.surface_mean,
+                    mould_risk=mould.level,
                 )
             )
+            # a room without a thermostat, or with every one off, is not set back
+            heated = bool(room.get(ROOM_CLIMATES)) and not reading.heating_off
+            if heated and mould.vapour is not None and mould.day_temperature is not None:
+                humid.append(HumidRoom(data.rooms[-1], mould.vapour, mould.day_temperature, mould.day_outdoor, reading.setpoint))
         data.indoor = _round(_mean(temperatures), 2)
+        worst = max((room for room in data.rooms if room.surface_humidity_mean is not None), key=lambda room: room.surface_humidity_mean, default=None)
+        if worst is not None:
+            data.mould_risk, data.mould_surface, data.mould_room = worst.mould_risk, worst.surface_humidity_mean, worst.name
 
         # return temperature target
         # 0.0 is how utilities show a missing value: it must not become the target
@@ -826,6 +891,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             data.heat_up_rate, data.dead_time = tonight.rate, heat_up.dead_time
             data.heat_up_base, data.heat_up_outdoor = heat_up.rate, heat_up.outdoor
             data.heat_up_slope, data.heat_up_slope_source = tonight.slope, tonight.source
+        self._mould_limit(data, humid, factor, now)
         data.setback_missing = [
             key
             for key, value in (
@@ -870,7 +936,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     heat_price=float(options[CONF_HEAT_PRICE]),
                     return_penalty=return_penalty,
                     recovery_return_rise=data.return_rise,
-                    min_room_temperature=float(options[CONF_MIN_ROOM_TEMP]),
+                    min_room_temperature=data.min_room_temperature,
                     tariff=tariff,
                     year_kwh=year_kwh,
                 ),
@@ -879,6 +945,59 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             )
         self._plan_night(data, now)
         return data
+
+    def _mould_limit(
+        self, data: DegreeDealerData, humid: list[HumidRoom], factor: float, now: datetime
+    ) -> None:
+        """The lowest room temperature of the setback: the configured one, raised where mould would grow.
+
+        Each heated room with a humidity reading (an unheated one is not set back) is kept warm
+        enough in the coming night for its coldest surface to stay below the limits
+        (mould.night_min_temperature), at the night's forecast outdoor temperature, else at the
+        colder of the evening's and the day's mean less EVENING_MARGIN. The setback is the same for
+        every room, so the room with the least to spare sets it: its own setpoint minus its limit
+        is the setback it allows, in house terms comfort minus that (a thermostat that does not
+        answer counts as at comfort). During the night the setpoints are the night's: the values
+        of the fixed plan are kept. Without the night's outdoor temperature the corners are not
+        known: no setback below comfort. Not rounded here: the cap is rounded down once.
+        """
+        configured = float(self.options[CONF_MIN_ROOM_TEMP])
+        data.min_room_temperature = configured
+        if data.window is None:
+            return
+        window_start, window_end = data.window
+        hours = (window_end.astimezone(dt_util.UTC) - window_start.astimezone(dt_util.UTC)).total_seconds() / 3600
+        limits: list[tuple[float, float, str, str]] = []
+        for room in humid:
+            outdoor = data.night_outdoor
+            if outdoor is None:
+                continue
+            if data.night_outdoor_source != "forecast":
+                # the evening is warmer than the night: no forecast must not allow a deeper night
+                outdoor = min(outdoor, room.day_outdoor if room.day_outdoor is not None else outdoor) - EVENING_MARGIN
+            limit = night_min_temperature(room.vapour, room.day_temperature, outdoor, hours, factor)
+            room.status.mould_min_temperature = round(limit, 1)
+            setpoint = room.setpoint if room.setpoint is not None else data.comfort
+            house = limit if data.comfort is None or setpoint is None else data.comfort - (setpoint - limit)
+            limits.append((house, limit, room.status.name, room.status.area_id))
+        plan = self.learner.night_plan
+        if now >= window_start and plan is not None and plan.get("start") == window_start.isoformat() and "mould" in plan:
+            # the night's setpoints are not the day's: the values the plan was fixed with
+            kept = plan["mould"]
+            data.min_room_temperature = max(configured, float(kept["min_room_temperature"]))
+            data.mould_min_temperature, data.mould_min_area = kept["mould_min_temperature"], kept["mould_min_area"]
+            data.mould_min_room = next((status.name for status in data.rooms if status.area_id == data.mould_min_area), None)
+            data.mould_raised, data.mould_no_outdoor = bool(kept["mould_raised"]), bool(kept["mould_no_outdoor"])
+            return
+        if data.night_outdoor is None and humid:
+            if data.comfort is not None and data.comfort > configured:
+                data.min_room_temperature, data.mould_raised, data.mould_no_outdoor = data.comfort, True, True
+            return
+        if limits:
+            house, limit, name, area_id = max(limits)
+            data.mould_min_temperature, data.mould_min_room, data.mould_min_area = round(limit, 1), name, area_id
+            data.min_room_temperature = max(configured, house)
+            data.mould_raised = house > configured
 
     def _plan_night(self, data: DegreeDealerData, now: datetime) -> None:
         """Fix the depth of the coming night an hour before it starts and keep it until it ends.
@@ -902,7 +1021,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         if data.comfort is not None:
             data.depth_cap = comfort_cap(
                 learner.nights,
-                depth_cap(data.comfort, float(options[CONF_MIN_ROOM_TEMP]), float(options[CONF_MAX_SETBACK])),
+                depth_cap(data.comfort, data.min_room_temperature, float(options[CONF_MAX_SETBACK])),
             )
             if not data.heat_up_rate_learnt:
                 # the start time rests on a guessed heat-up rate: no deeper than the shallowest
@@ -964,6 +1083,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     "outdoor": data.night_outdoor,
                     "outdoor_source": data.night_outdoor_source,
                     "predicted": predicted,
+                    # the mould limit the night was fixed with, kept through the night
+                    "mould": {
+                        "min_room_temperature": data.min_room_temperature,
+                        "mould_min_temperature": data.mould_min_temperature,
+                        "mould_min_area": data.mould_min_area,
+                        "mould_raised": data.mould_raised,
+                        "mould_no_outdoor": data.mould_no_outdoor,
+                    },
                 }
         # a night without a plan by its start gets none: the automation has applied its own by then
         deciding = window_start - PLAN_LEAD <= now < window_start

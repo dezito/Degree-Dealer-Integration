@@ -94,6 +94,7 @@
           "recovery_return_rise": "Subida del retorno durante la recuperación",
           "min_saving": "Ahorro mínimo",
           "min_room_temperature": "Temperatura más baja de la habitación",
+          "surface_temperature_factor": "Factor de temperatura de la superficie más fría",
           "max_setback": "Mayor reducción",
           "night_start": "La noche empieza",
           "night_end": "La noche termina",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "Cuántos K sube la temperatura de retorno mientras la casa se calienta de nuevo tras una reducción.",
           "min_saving": "Solo se recomienda una reducción si ahorra al menos esto por noche.",
           "min_room_temperature": "La reducción nunca deja las habitaciones por debajo de este valor (moho y confort).",
+          "surface_temperature_factor": "Para el riesgo de moho: dónde está la esquina más fría entre la temperatura exterior (0) y la de la habitación (1). 0,7 es el mínimo de las normas de construcción y sirve para la mayoría de las casas; bájelo con esquinas frías y puentes térmicos (una casa antigua), una casa nueva bien aislada puede usar 0,8.",
           "max_setback": "Mayor reducción en K por debajo de la temperatura de confort.",
           "night_end": "Las habitaciones deben estar a la temperatura de confort a esta hora.",
           "manual_heat_loss_coefficient": "0 para aprenderlo de los datos del contador. Ponlo si no tienes datos del contador o conoces el valor.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Subida del retorno durante la recuperación",
           "min_saving": "Ahorro mínimo",
           "min_room_temperature": "Temperatura más baja de la habitación",
+          "surface_temperature_factor": "Factor de temperatura de la superficie más fría",
           "max_setback": "Mayor reducción",
           "night_start": "La noche empieza",
           "night_end": "La noche termina",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "Cuántos K sube la temperatura de retorno mientras la casa se calienta de nuevo tras una reducción.",
           "min_saving": "Solo se recomienda una reducción si ahorra al menos esto por noche.",
           "min_room_temperature": "La reducción nunca deja las habitaciones por debajo de este valor (moho y confort).",
+          "surface_temperature_factor": "Para el riesgo de moho: dónde está la esquina más fría entre la temperatura exterior (0) y la de la habitación (1). 0,7 es el mínimo de las normas de construcción y sirve para la mayoría de las casas; bájelo con esquinas frías y puentes térmicos (una casa antigua), una casa nueva bien aislada puede usar 0,8.",
           "max_setback": "Mayor reducción en K por debajo de la temperatura de confort.",
           "night_end": "Las habitaciones deben estar a la temperatura de confort a esta hora.",
           "manual_heat_loss_coefficient": "0 para aprenderlo de los datos del contador. Ponlo si no tienes datos del contador o conoces el valor.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Reducción nocturna"
+      },
+      "mould_risk": {
+        "name": "Riesgo de moho"
       },
       "learning_days": {
         "name": "Días aprendidos"

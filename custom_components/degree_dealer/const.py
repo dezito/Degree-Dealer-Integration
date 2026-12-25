@@ -78,6 +78,8 @@ CONF_RECOVERY_RETURN_RISE = "recovery_return_rise"
 CONF_MIN_SAVING = "min_saving"
 CONF_MIN_ROOM_TEMP = "min_room_temperature"
 CONF_MAX_SETBACK = "max_setback"
+# mould: temperature factor of the coldest surface of a room (mould.SURFACE_FACTOR)
+CONF_SURFACE_FACTOR = "surface_temperature_factor"
 CONF_NIGHT_START = "night_start"
 CONF_NIGHT_END = "night_end"
 CONF_MANUAL_UA = "manual_heat_loss_coefficient"
@@ -104,6 +106,7 @@ ECONOMY_KEYS = (
     CONF_RECOVERY_RETURN_RISE,
     CONF_MIN_SAVING,
     CONF_MIN_ROOM_TEMP,
+    CONF_SURFACE_FACTOR,
     CONF_MAX_SETBACK,
     CONF_NIGHT_START,
     CONF_NIGHT_END,
@@ -134,6 +137,7 @@ def default_options() -> dict[str, Any]:
         CONF_RECOVERY_RETURN_RISE: 3.0,
         CONF_MIN_SAVING: 1.0,
         CONF_MIN_ROOM_TEMP: 16.0,
+        CONF_SURFACE_FACTOR: 0.7,
         CONF_MAX_SETBACK: 4.0,
         CONF_NIGHT_START: "22:00:00",
         CONF_NIGHT_END: "06:00:00",

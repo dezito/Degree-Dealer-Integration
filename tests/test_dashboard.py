@@ -35,7 +35,7 @@ def _cards(config: dict) -> list[dict]:
 
 def test_every_language_has_the_same_texts_and_all_used_keys() -> None:
     english = set(json.loads((TEXTS_DIR / "en.json").read_text(encoding="utf-8"))["dashboard"])
-    templates = [SETBACK, MODEL, ROOM] + [ADVICE.replace("<<mode>>", mode) for mode in ("supply", "return")]
+    templates = [SETBACK, MODEL, ROOM, dd.MOULD] + [ADVICE.replace("<<mode>>", mode) for mode in ("supply", "return")]
     used = {key for template in templates for key in re.findall(r"\[\[(\w+)\]\]", template)}
     used |= {f"reason_{reason}" for reason in dd.REASONS}
     used |= set(re.findall(r'texts\["(\w+)"\]', SOURCE))

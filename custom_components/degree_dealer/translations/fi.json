@@ -94,6 +94,7 @@
           "recovery_return_rise": "Paluun nousu palautumisen aikana",
           "min_saving": "Vähimmäissäästö",
           "min_room_temperature": "Alin huonelämpötila",
+          "surface_temperature_factor": "Kylmimmän pinnan lämpötilakerroin",
           "max_setback": "Suurin alennus",
           "night_start": "Yö alkaa",
           "night_end": "Yö päättyy",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "Kuinka monta K paluulämpötila nousee, kun talo lämpenee takaisin alennuksen jälkeen.",
           "min_saving": "Alennus suositellaan vain, kun se säästää vähintään tämän verran per yö.",
           "min_room_temperature": "Alennus ei koskaan laske huoneita tämän alle (homeen esto ja mukavuus).",
+          "surface_temperature_factor": "Homeriskiä varten: missä kylmin nurkka on ulkolämpötilan (0) ja huonelämpötilan (1) välissä. 0,7 on rakennusmääräysten vähimmäisarvo ja sopii useimpiin taloihin; laske sitä kylmien nurkkien ja kylmäsiltojen kanssa (vanhempi talo), uusi hyvin eristetty talo voi käyttää arvoa 0,8.",
           "max_setback": "Suurin alennus K:na mukavuuslämpötilan alapuolella.",
           "night_end": "Huoneiden on oltava takaisin mukavuuslämpötilassa tähän aikaan.",
           "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Paluun nousu palautumisen aikana",
           "min_saving": "Vähimmäissäästö",
           "min_room_temperature": "Alin huonelämpötila",
+          "surface_temperature_factor": "Kylmimmän pinnan lämpötilakerroin",
           "max_setback": "Suurin alennus",
           "night_start": "Yö alkaa",
           "night_end": "Yö päättyy",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "Kuinka monta K paluulämpötila nousee, kun talo lämpenee takaisin alennuksen jälkeen.",
           "min_saving": "Alennus suositellaan vain, kun se säästää vähintään tämän verran per yö.",
           "min_room_temperature": "Alennus ei koskaan laske huoneita tämän alle (homeen esto ja mukavuus).",
+          "surface_temperature_factor": "Homeriskiä varten: missä kylmin nurkka on ulkolämpötilan (0) ja huonelämpötilan (1) välissä. 0,7 on rakennusmääräysten vähimmäisarvo ja sopii useimpiin taloihin; laske sitä kylmien nurkkien ja kylmäsiltojen kanssa (vanhempi talo), uusi hyvin eristetty talo voi käyttää arvoa 0,8.",
           "max_setback": "Suurin alennus K:na mukavuuslämpötilan alapuolella.",
           "night_end": "Huoneiden on oltava takaisin mukavuuslämpötilassa tähän aikaan.",
           "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Yöalennus"
+      },
+      "mould_risk": {
+        "name": "Homeriski"
       },
       "learning_days": {
         "name": "Opittuja päiviä"

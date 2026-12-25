@@ -7,6 +7,7 @@ from statistics import median
 from typing import Any
 
 from .model import cooling_time_constant, fit_cooling_curve
+from .mould import MAX_AGE_HOURS, MEAN_HOURS, MIN_HOURS, plausible_humidity, vapour_pressure
 from .nights import NIGHT_START_GRACE, finish_night, new_night, observe_night, trim_nights
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
@@ -90,6 +91,13 @@ class RoomLearner:
     # when the valve was last seen open: a cooling episode starting soon after starts at the
     # moment it closed, so its curve holds the fast stage
     valve_open_at: str | None = None
+    # mould (mould.py): about a day's mean of the room's vapour pressure (Pa), its temperature and
+    # the outdoor temperature, the hours the means hold (at most a day) and the last sample
+    vapour_pressure: float | None = None
+    humidity_temperature: float | None = None
+    humidity_outdoor: float | None = None
+    humidity_hours: float = 0.0
+    humidity_at: str | None = None
 
     def update(
         self,
@@ -125,6 +133,58 @@ class RoomLearner:
             self.cold_since = now.isoformat()
         self._update_cooling(now, temperature, setpoint, raw_demand, outdoor, night, margin)
         self._update_heating(now, temperature, setpoint, raw_demand, margin)
+
+    def update_humidity(
+        self,
+        now: datetime,
+        temperature: float | None,
+        humidity: float | None,
+        outdoor: float | None,
+        paused: bool = False,
+    ) -> None:
+        """The day's mean of the room's humidity and temperatures, for the mould risk.
+
+        An exponential mean over about MEAN_HOURS: a shower or a meal lifts it a little, a humid
+        day a lot. A sample with a window open is outdoor air, not the room's; a gap (a restart, a
+        sensor away) counts as at most an hour.
+        """
+        if paused or temperature is None or outdoor is None or humidity is None or not plausible_humidity(humidity):
+            return
+        vapour = vapour_pressure(temperature, humidity)
+        last = _time(self.humidity_at)
+        self.humidity_at = now.isoformat()
+        if (
+            last is None
+            or None in (self.vapour_pressure, self.humidity_temperature, self.humidity_outdoor)
+            or (now - last).total_seconds() / 3600 > MEAN_HOURS
+        ):
+            self.vapour_pressure, self.humidity_temperature, self.humidity_outdoor = vapour, temperature, outdoor
+            self.humidity_hours = 0.0
+            return
+        hours = min(max((now - last).total_seconds() / 3600, 0.0), 1.0)
+        weight = hours / MEAN_HOURS
+        self.vapour_pressure = _blend(self.vapour_pressure, vapour, weight)
+        self.humidity_temperature = _blend(self.humidity_temperature, temperature, weight)
+        self.humidity_outdoor = _blend(self.humidity_outdoor, outdoor, weight)
+        self.humidity_hours = min(self.humidity_hours + hours, MEAN_HOURS)
+
+    def humidity_mean(self, now: datetime, max_age_hours: float = MAX_AGE_HOURS) -> tuple[float, float, float] | None:
+        """The day's (vapour pressure, room temperature, outdoor temperature), once it holds MIN_HOURS.
+
+        Only when its last sample is at most max_age_hours old: the risk now needs a current one,
+        the night may use one up to a day old.
+        """
+        last = _time(self.humidity_at)
+        if (
+            last is None
+            or self.humidity_hours < MIN_HOURS - 1e-6  # 72 samples of 5 minutes sum to a hair under 6 h
+            or (now - last).total_seconds() / 3600 > max_age_hours
+            or self.vapour_pressure is None
+            or self.humidity_temperature is None
+            or self.humidity_outdoor is None
+        ):
+            return None
+        return self.vapour_pressure, self.humidity_temperature, self.humidity_outdoor
 
     def cold_minutes(self, now: datetime) -> float:
         since = _time(self.cold_since)
@@ -281,6 +341,11 @@ class RoomLearner:
             "slow_time_constant": self.slow_time_constant,
             "slow_time_constant_samples": self.slow_time_constant_samples,
             "valve_open_at": self.valve_open_at,
+            "vapour_pressure": self.vapour_pressure,
+            "humidity_temperature": self.humidity_temperature,
+            "humidity_outdoor": self.humidity_outdoor,
+            "humidity_hours": self.humidity_hours,
+            "humidity_at": self.humidity_at,
         }
 
     @classmethod

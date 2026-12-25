@@ -94,6 +94,7 @@
           "recovery_return_rise": "Ökning av retur vid återuppvärmning",
           "min_saving": "Minsta besparing",
           "min_room_temperature": "Lägsta rumstemperatur",
+          "surface_temperature_factor": "Temperaturfaktor för den kallaste ytan",
           "max_setback": "Största sänkning",
           "night_start": "Natten börjar",
           "night_end": "Natten slutar",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "Hur många K returtemperaturen stiger medan huset värms upp igen efter en sänkning.",
           "min_saving": "En sänkning rekommenderas bara när den sparar minst detta per natt.",
           "min_room_temperature": "Sänkningen låter aldrig rummen gå under detta (mögel och komfort).",
+          "surface_temperature_factor": "För mögelrisken: var det kallaste hörnet ligger mellan utetemperaturen (0) och rumstemperaturen (1). 0,7 är byggreglernas minimum och passar de flesta hus; sänk den vid kalla hörn och köldbryggor (ett äldre hus), ett nytt välisolerat hus kan använda 0,8.",
           "max_setback": "Största sänkning i K under komforttemperaturen.",
           "night_end": "Rummen måste vara tillbaka på komforttemperatur vid denna tid.",
           "manual_heat_loss_coefficient": "0 för att lära sig den från mätardata. Ange den om du inte har mätardata eller känner till värdet.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Ökning av retur vid återuppvärmning",
           "min_saving": "Minsta besparing",
           "min_room_temperature": "Lägsta rumstemperatur",
+          "surface_temperature_factor": "Temperaturfaktor för den kallaste ytan",
           "max_setback": "Största sänkning",
           "night_start": "Natten börjar",
           "night_end": "Natten slutar",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "Hur många K returtemperaturen stiger medan huset värms upp igen efter en sänkning.",
           "min_saving": "En sänkning rekommenderas bara när den sparar minst detta per natt.",
           "min_room_temperature": "Sänkningen låter aldrig rummen gå under detta (mögel och komfort).",
+          "surface_temperature_factor": "För mögelrisken: var det kallaste hörnet ligger mellan utetemperaturen (0) och rumstemperaturen (1). 0,7 är byggreglernas minimum och passar de flesta hus; sänk den vid kalla hörn och köldbryggor (ett äldre hus), ett nytt välisolerat hus kan använda 0,8.",
           "max_setback": "Största sänkning i K under komforttemperaturen.",
           "night_end": "Rummen måste vara tillbaka på komforttemperatur vid denna tid.",
           "manual_heat_loss_coefficient": "0 för att lära sig den från mätardata. Ange den om du inte har mätardata eller känner till värdet.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Nattsänkning"
+      },
+      "mould_risk": {
+        "name": "Mögelrisk"
       },
       "learning_days": {
         "name": "Dagar inlärda"

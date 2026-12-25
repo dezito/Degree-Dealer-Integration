@@ -267,6 +267,8 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
             "night_outdoor": data.night_outdoor,
             "slope": data.heat_up_slope,
             "slope_source": data.heat_up_slope_source,
+            # what held tonight's rate back from the slope (nights.HeatUpTonight.limit)
+            "limit": data.heat_up_limit,
             "dead_time": data.dead_time,
         },
     ),

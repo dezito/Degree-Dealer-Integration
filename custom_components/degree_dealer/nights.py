@@ -853,6 +853,12 @@ class HeatUpTonight:
     rate: float  # K/h at tonight's outdoor temperature
     slope: float | None  # K/h per K outdoor temperature
     source: str | None  # "nights" (fitted), "time_constant" (only slower when colder) or None
+    # the last limit that applied to tonight's rate: "slope" (the change per K at the end of
+    # OUTDOOR_SLOPE_RANGE, for a night at another outdoor temperature than the learnt one),
+    # "measured" (faster only within the outdoor temperatures measured), "faster" (at most
+    # OUTDOOR_FASTER_MAX faster), "forecast" (not faster without a forecast), "range"
+    # (RECOVERY_RATE_RANGE) or None
+    limit: str | None = None
 
 
 def heat_up_rate_at(
@@ -897,18 +903,26 @@ def heat_up_rate_at(
     if len(points) >= OUTDOOR_FIT_NIGHTS and max(temperatures) - min(temperatures) >= OUTDOOR_FIT_SPREAD:
         mean_t = sum(temperatures) / len(points)
         mean_r = sum(rate for _, rate in points) / len(points)
-        slope = sum((t - mean_t) * (r - mean_r) for t, r in points) / sum((t - mean_t) ** 2 for t in temperatures)
-        slope = min(max(slope, slope_low), slope_high)
+        fitted = sum((t - mean_t) * (r - mean_r) for t, r in points) / sum((t - mean_t) ** 2 for t in temperatures)
+        slope = min(max(fitted, slope_low), slope_high)
+        limit = "slope" if slope != fitted and outdoor != heat_up.outdoor else None
         within = min(max(outdoor, min(temperatures)), max(temperatures))
         rate, source = min(at(outdoor, slope), at(within, slope)), "nights"
-        rate = min(rate, heat_up.rate * (1 + OUTDOOR_FASTER_MAX) if faster else heat_up.rate)
+        if rate < at(outdoor, slope):
+            limit = "measured"
+        cap = heat_up.rate * (1 + OUTDOOR_FASTER_MAX) if faster else heat_up.rate
+        if rate > cap:
+            rate, limit = cap, "faster" if faster else "forecast"
     elif time_constant is not None and time_constant > 0:
         slope = min(1 / time_constant, slope_high)
+        limit = "slope" if slope < 1 / time_constant and outdoor < heat_up.outdoor else None
         rate, source = at(min(outdoor, heat_up.outdoor), slope), "time_constant"
     else:
         return HeatUpTonight(heat_up.rate, None, None)
     low, high = RECOVERY_RATE_RANGE
-    return HeatUpTonight(round(min(max(rate, low), high), 3), round(slope, 4), source)
+    if not low <= rate <= high:
+        rate, limit = min(max(rate, low), high), "range"
+    return HeatUpTonight(round(rate, 3), round(slope, 4), source, limit)
 
 
 def learnt_return_rise(nights: list[dict[str, Any]], configured: float) -> float | None:

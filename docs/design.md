@@ -343,7 +343,11 @@ or outage in the night leaves a gap.
   slower also beyond them. Without such nights the slope is 1/tau (at most 0.1 K/h per K)
   and only a night colder than the learnt ones is made slower: a missing fit must not start
   heating later. The rate stays within 0.05-3 K/h. The plan stores the rate and dead time it
-  used.
+  used. `HeatUpTonight.limit` (the sensor's `limit`, on the dashboard's row) names the last
+  of these limits that applied to tonight's rate: `slope` (the fitted change or 1/tau at its
+  limit, only for a night whose outdoor temperature makes it matter; the slope shown is the
+  limited one), or `measured`, `faster`, `forecast` and `range`, with which tonight's rate did
+  not follow the slope shown.
 - Comfort temperature: learnt from the mean day setpoint only once it has been unchanged
   (within 0.05 K) for three hours, so the steps of a gradual heat-up do not pull it down.
 - The last 120 nights with a setback are kept, and the last 14 without one, so nights

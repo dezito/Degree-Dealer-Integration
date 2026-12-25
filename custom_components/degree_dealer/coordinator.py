@@ -377,6 +377,8 @@ class DegreeDealerData:
     heat_up_outdoor: float | None = None
     heat_up_slope: float | None = None
     heat_up_slope_source: str | None = None
+    # what held tonight's rate back from the slope (HeatUpTonight.limit)
+    heat_up_limit: str | None = None
     dead_time: float | None = None
     fast_drop: float | None = None
     fast_time_constant: float | None = None
@@ -1058,6 +1060,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             data.heat_up_rate, data.dead_time = tonight.rate, heat_up.dead_time
             data.heat_up_base, data.heat_up_outdoor = heat_up.rate, heat_up.outdoor
             data.heat_up_slope, data.heat_up_slope_source = tonight.slope, tonight.source
+            data.heat_up_limit = tonight.limit
         self._mould_limit(data, humid, factor, now)
         data.setback_missing = [
             key

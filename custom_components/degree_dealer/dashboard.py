@@ -214,7 +214,7 @@ MODEL = """\
 | [[slow_time_constant]] | {{ state_attr(t, 'slow_time_constant') if state_attr(t, 'slow_time_constant') is not none else '-' }} h |
 | [[dead_time]] | {{ state_attr(u, 'dead_time') if state_attr(u, 'dead_time') is not none else '-' }} h |
 | [[heat_up_learnt]] | {% if state_attr(u, 'learnt_rate') is not none %}{{ state_attr(u, 'learnt_rate') }} K/h{% if state_attr(u, 'learnt_outdoor') is not none %} ([[at_outdoor]] {{ state_attr(u, 'learnt_outdoor') }} °C){% endif %}{% else %}-{% endif %} |
-| [[heat_up_slope]] | {% set src = state_attr(u, 'slope_source') %}{% if src %}{{ state_attr(u, 'slope') }} K/h/K ({% if src == 'nights' %}[[slope_nights]]{% else %}[[slope_time_constant]]{% endif %}){% else %}-{% endif %} |
+| [[heat_up_slope]] | {% set src = state_attr(u, 'slope_source') %}{% if src %}{{ state_attr(u, 'slope') }} K/h/K ({% if src == 'nights' %}[[slope_nights]]{% else %}[[slope_time_constant]]{% endif %}{% set lim = state_attr(u, 'limit') %}{% if lim == 'slope' %}; [[limit_slope]]{% elif lim == 'measured' %}; [[limit_measured]]{% elif lim == 'faster' %}; [[limit_faster]]{% elif lim == 'forecast' %}; [[limit_forecast]]{% elif lim == 'range' %}; [[limit_range]]{% endif %}){% else %}-{% endif %} |
 | [[history]] | {% if status == 'running' %}[[history_running]]{% elif status == 'done' %}[[history_done]]{% elif status == 'failed' %}[[history_failed]]{% elif status == 'no_recorder' %}[[history_no_recorder]]{% else %}-{% endif %} |
 {% if status == 'done' %}| [[history_first_day]] | {{ state_attr(h, 'history_first_day') or '-' }} |
 | [[history_statistics_days]] | {{ state_attr(h, 'history_statistics_days') }} |

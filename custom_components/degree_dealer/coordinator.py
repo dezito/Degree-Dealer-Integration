@@ -35,6 +35,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
     CONF_CONTROL_MODE,
@@ -213,10 +214,29 @@ def _parse_time(value: str) -> time:
     return time.fromisoformat(value)
 
 
-def parse_forecast(items: Any) -> list[tuple[datetime, float]]:
-    """(start of the hour, temperature) pairs of a weather.get_forecasts answer, oldest first.
+def _temperature_unit(unit: Any) -> bool:
+    return isinstance(unit, str) and unit in TemperatureConverter.VALID_UNITS
 
-    Entries without a time zone, a time or a number are left out; one per hour.
+
+def weather_celsius(value: Any, unit: Any) -> float | None:
+    """A temperature of a weather entity in °C, from the unit it gives (its temperature_unit).
+
+    The house model is in °C: a value in °F would be read as a far warmer outdoor temperature (and
+    scale a forecast's change). None for no number or no known temperature unit.
+    """
+    if value is None or isinstance(value, bool) or not _temperature_unit(unit):
+        return None
+    try:
+        return TemperatureConverter.convert(float(value), unit, UnitOfTemperature.CELSIUS)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_forecast(items: Any, unit: str) -> list[tuple[datetime, float]]:
+    """(start of the hour, temperature in °C) pairs of a weather.get_forecasts answer, oldest first.
+
+    unit: the entity's temperature_unit. Entries without a time zone, a time or a number are left
+    out; one per hour.
     """
     hours: dict[datetime, float] = {}
     for item in items if isinstance(items, list) else []:
@@ -224,12 +244,10 @@ def parse_forecast(items: Any) -> list[tuple[datetime, float]]:
             continue
         moment = dt_util.parse_datetime(str(item.get(ATTR_FORECAST_TIME) or ""))
         temperature = item.get(ATTR_FORECAST_TEMP)
-        if moment is None or moment.tzinfo is None or isinstance(temperature, bool):
+        if moment is None or moment.tzinfo is None:
             continue
-        try:
-            hours[moment] = float(temperature)
-        except (TypeError, ValueError):
-            continue
+        if (celsius := weather_celsius(temperature, unit)) is not None:
+            hours[moment] = celsius
     return sorted(hours.items())
 
 
@@ -560,10 +578,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             features = int(state.attributes.get(ATTR_SUPPORTED_FEATURES) or 0)
         except (TypeError, ValueError):
             features = 0
-        # the house model is in °C: a forecast in another unit would scale the night's change
-        if not features & WeatherEntityFeature.FORECAST_HOURLY or (
-            state.attributes.get("temperature_unit") != UnitOfTemperature.CELSIUS
-        ):
+        # the forecast is in the entity's unit (converted to °C); without a known unit it is none
+        unit = state.attributes.get("temperature_unit")
+        if not features & WeatherEntityFeature.FORECAST_HOURLY or not _temperature_unit(unit):
             return
         self._forecast_read_at = now
         try:
@@ -582,7 +599,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             _LOGGER.debug("Could not read the forecast of %s", entity_id, exc_info=True)
             return
         answer = response.get(entity_id) if isinstance(response, dict) else None
-        forecast = parse_forecast(answer.get("forecast") if isinstance(answer, dict) else None)
+        forecast = parse_forecast(answer.get("forecast") if isinstance(answer, dict) else None, unit)
         if forecast:
             self._forecast, self._forecast_at = forecast, now
 
@@ -755,7 +772,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             weather = get(weather_id)
             # a weather entity that stopped keeps its last temperature: that is no outdoor temperature
             if weather is not None and now - weather.last_updated < WEATHER_STALE:
-                outdoor = _number(get, weather_id, "temperature")
+                outdoor = weather_celsius(weather.attributes.get("temperature"), weather.attributes.get("temperature_unit"))
         meter = options.get(CONF_HEAT_ENERGY)
         meter_state = get(meter) if meter else None
         per_day = self.meter_is_per_day() or is_per_day_sensor(meter_state)

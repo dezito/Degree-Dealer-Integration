@@ -6,6 +6,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant import data_entry_flow
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
@@ -41,6 +42,7 @@ from .const import (
     CONF_SUPPLY_REFERENCE,
     CONF_TARGET_RETURN,
     CONF_RETURN_TARIFF,
+    CONF_SUN,
     CONF_WEATHER,
     CONTROL_MODES,
     DEFAULT_NAME,
@@ -138,6 +140,11 @@ class _HeatingSteps:
                 vol.Required(CONF_RETURN, description=_suggested(options, CONF_RETURN)): _entity("sensor"),
                 vol.Optional(CONF_OUTDOOR, description=_suggested(options, CONF_OUTDOOR)): _entity("sensor"),
                 vol.Optional(CONF_WEATHER, description=_suggested(options, CONF_WEATHER)): _entity("weather"),
+                vol.Optional(CONF_SUN, description=_suggested(options, CONF_SUN)): selector.EntitySelector(
+                    selector.EntitySelectorConfig(
+                        domain="sensor", device_class=[SensorDeviceClass.POWER, SensorDeviceClass.IRRADIANCE]
+                    )
+                ),
                 vol.Required(CONF_CONTROL_MODE, default=options[CONF_CONTROL_MODE]): selector.SelectSelector(
                     selector.SelectSelectorConfig(
                         options=list(CONTROL_MODES), translation_key=CONF_CONTROL_MODE, mode=selector.SelectSelectorMode.LIST

@@ -18,6 +18,8 @@ MIN_SUN_FIT_DAYS = 14
 MIN_SUN_SPREAD = 0.2  # kWh/m² per day
 # more than this many m² of window facing the sun as a whole is not a house: a fit that says so is noise
 SUN_AREA_MAX = 40.0  # m²
+# sun and indoor-outdoor difference that move together more closely than this (correlation) are refused
+SUN_MAX_CORRELATION = 0.9
 # the energy check uses the fit with the sun once it predicted this many days better (by this
 # share of the typical deviation) than the fit without it
 SUN_CHECK_MIN_DAYS = 20
@@ -123,6 +125,12 @@ def _fit_plane(points: list[tuple[float, float, float]]) -> tuple[float, float, 
     xs = [x for x, _, _ in points]
     suns = [sun for _, sun, _ in points]
     if max(xs) - min(xs) < MIN_FIT_SPREAD or max(suns) - min(suns) < MIN_SUN_SPREAD:
+        return None
+    # days whose sun follows the cold so closely cannot tell the sun's heat from the heat loss
+    mean_x, mean_sun = sum(xs) / len(xs), sum(suns) / len(suns)
+    sxx = sum((x - mean_x) ** 2 for x in xs)
+    sss = sum((sun - mean_sun) ** 2 for sun in suns)
+    if sxx <= 0 or sss <= 0 or abs(sum((x - mean_x) * (sun - mean_sun) for x, sun in zip(xs, suns))) > SUN_MAX_CORRELATION * math.sqrt(sxx * sss):
         return None
     columns = [[x, 1.0, sun] for x, sun, _ in points]
     ys = [y for _, _, y in points]

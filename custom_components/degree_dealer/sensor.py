@@ -78,10 +78,13 @@ def _heat_loss(data: DegreeDealerData) -> dict[str, Any]:
         "r2": _round(fit.r2, 3) if fit else None,
         # the fit against the meter's days it had not seen (model.energy_check)
         "energy_check": data.energy_check,
-        # the fit with the sun (model.fit_heat_loss_sun), in shadow mode until in_use
+        # the fit with the sun (model.fit_heat_loss_sun), in shadow mode until in_use; sun_gain is
+        # the window facing the sun in m² (sun_kind cloud or irradiance), or kWh of heat per kWh the
+        # solar panels produce (power)
         "sun": {
             "learnt_value": _round(sun.ua),
-            "sun_area_m2": _round(sun.sun_area, 1),
+            "sun_gain": _round(sun.sun_area, 2),
+            "sun_kind": data.sun_kind,
             "base_load_kwh_per_day": _round(sun.base_kwh_per_day, 2),
             "days_used": sun.days,
             "days_rejected": sun.rejected,

@@ -64,6 +64,7 @@ from .const import (
     CONF_SUPPLY_REFERENCE,
     CONF_TARGET_RETURN,
     CONF_RETURN_TARIFF,
+    CONF_SUN,
     CONF_WEATHER,
     CONTROL_RETURN,
     CONTROL_SUPPLY,
@@ -89,7 +90,7 @@ from .const import (
 )
 from .learning import HouseLearner
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, room_mould
-from .solar import irradiance
+from .solar import clear_sky_irradiance, clear_sky_sum, irradiance, sensor_sunshine, sun_elevation
 from .meters import (
     TARIFF_MAX_DATA_AGE,
     TO_KWH,
@@ -161,6 +162,11 @@ def _round(value: float | None, digits: int = 1) -> float | None:
 # the sun's check must reach the newest days the heat loss fit has: a weather entity without cloud
 # cover for longer leaves the heat loss coefficient to the fit without the sun
 SUN_CHECK_MAX_LAG = timedelta(days=7)
+
+
+def _sun_source(options: dict[str, Any]) -> str:
+    """Where the sun comes from: a day of one source is never fitted with another's."""
+    return f"sensor:{entity_id}" if (entity_id := options.get(CONF_SUN)) else "cloud"
 
 
 def _sun_proven(check: dict[str, Any] | None) -> bool:
@@ -262,8 +268,15 @@ class Snapshot:
     rooms: list[tuple[dict[str, Any], RoomReading]]
     # heat used per day (ISO date -> kWh) from a per-day meter sensor
     meter_days: dict[str, float] = field(default_factory=dict)
-    # W/m² of sun from the weather entity's cloud cover (solar.irradiance), None without it
+    # the sun now: W/m² (irradiance, also worked out from the weather's cloud cover) or W (solar
+    # power), 0 with the sun down, None while the source has no value; where it comes from
+    # (_sun_source), whether the sun is up, and the clear-sky W/m² now and summed over today's
+    # samples (HouseLearner._day_sun)
     sun: float | None = None
+    sun_source: str | None = None
+    daylight: bool = False
+    clear: float = 0.0
+    clear_day: float = 0.0
 
 
 @dataclass
@@ -345,6 +358,8 @@ class DegreeDealerData:
     # own: only once the energy check shows it predicted the meter's days better
     heat_loss_sun: HeatLossFit | None = None
     sun_in_use: bool = False
+    # what the sun of the fit is: "cloud" (worked out), "irradiance" or "power" (a sensor)
+    sun_kind: str | None = None
     ua: float | None = None
     ua_source: str | None = None
     time_constant: float | None = None
@@ -437,6 +452,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._energy_check_days: tuple[tuple[Any, ...], tuple[Any, ...]] | None = None
         self._energy_check_wanted: tuple[tuple[Any, ...], tuple[Any, ...]] | None = None
         self._energy_check: dict[str, Any] | None = None
+        self._clear_days: dict[tuple[date, float, float], float] = {}
+        self._sun_kinds: dict[str, str] = {}
 
     @property
     def options(self) -> dict[str, Any]:
@@ -560,19 +577,33 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         now = dt_util.now()
         await self._async_read_statistic(now)
         await self._async_read_forecast(now)
+        # before the calculation, so the heat loss coefficient is chosen on a check of its own days
+        await self._async_energy_check(self._heat_loss_input(self.learner))
         data = self.calculate(now)
-        if (wanted := self._energy_check_wanted) is not None and wanted != self._energy_check_days:
-            # up to 30 fits of up to three years of days, with and without the sun: not in the event loop
-            self._energy_check_days = wanted
-            days, sun_days = wanted
-            try:
-                self._energy_check = await self.hass.async_add_executor_job(energy_check, list(days), list(sun_days))
-            except Exception:  # noqa: BLE001 - a check in shadow mode must not stop the advice
-                _LOGGER.warning("Could not check the heat loss fit against the meter", exc_info=True)
-                self._energy_check = None
+        # a day closed by this update's sample: shown now, chosen on at the next update
+        if self._energy_check_wanted is not None and await self._async_energy_check(self._energy_check_wanted):
             data.energy_check = self._energy_check
         self._store.async_delay_save(self.learner.to_dict, SAVE_DELAY)
         return data
+
+    def _heat_loss_input(self, learner: HouseLearner) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
+        """The days of the heat loss fit, without and with the sun (of the source chosen now)."""
+        lag = int(self.options[CONF_METER_LAG])
+        return tuple(learner.heat_loss_days(lag)), tuple(learner.heat_loss_sun_days(lag, _sun_source(self.options)))
+
+    async def _async_energy_check(self, wanted: tuple[tuple[Any, ...], tuple[Any, ...]]) -> bool:
+        """Check the heat loss fits against the meter (model.energy_check) when their days changed."""
+        if wanted == self._energy_check_days:
+            return False
+        # up to 30 fits of up to three years of days, with and without the sun: not in the event loop
+        self._energy_check_days = wanted
+        days, sun_days = wanted
+        try:
+            self._energy_check = await self.hass.async_add_executor_job(energy_check, list(days), list(sun_days))
+        except Exception:  # noqa: BLE001 - a check in shadow mode must not stop the advice
+            _LOGGER.warning("Could not check the heat loss fit against the meter", exc_info=True)
+            self._energy_check = None
+        return True
 
     def history_replay_pending(self) -> bool:
         """Whether this start has to learn from the recorder: the first one, or one after a replay that did not finish.
@@ -623,6 +654,12 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 elif live and learner.night and live.get("start") == learner.night.get("start"):
                     for key in PLAN_FIELDS:
                         learner.night[key] = live.get(key)
+                # the long-term statistics have no sun: a day the recorder no longer has keeps the sun
+                # the live learner measured (a replayed day judges its own sun)
+                live_sun = {day["date"]: day for day in self.learner.days if "sun" in day and day.get("sun_source")}
+                for day in learner.days:
+                    if day.get("source") == "statistics" and "sun" not in day and (measured := live_sun.get(day["date"])):
+                        day["sun"], day["sun_source"] = measured["sun"], measured["sun_source"]
                 self.learner = learner
         except Exception:  # noqa: BLE001 - a failing history must not break live learning
             _LOGGER.exception("Learning from the history failed")
@@ -707,13 +744,48 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             meter_kwh=None if per_day else _energy_kwh(get, meter),
             rooms=[(room, self._room(get, room, now)) for room in options[CONF_ROOMS]],
             meter_days=meter_days,
-            sun=irradiance(
-                now,
-                self.hass.config.latitude,
-                self.hass.config.longitude,
-                _number(get, options.get(CONF_WEATHER), "cloud_coverage"),
-            ),
+            **self._sun(get, now),
         )
+
+    def _sun(self, get: StateGetter, now: datetime) -> dict[str, Any]:
+        """The sun now for the heat loss fit (solar.py): a solar power or irradiance sensor, else the
+        weather's cloud cover. With the sun down it is 0, also while an inverter that sleeps has no value."""
+        latitude, longitude = self.hass.config.latitude, self.hass.config.longitude
+        elevation = sun_elevation(now, latitude, longitude)
+        daylight = elevation > 0
+        if entity_id := self.options.get(CONF_SUN):
+            state = get(entity_id)
+            unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
+            value, _ = sensor_sunshine(_number(get, entity_id), unit)
+        else:
+            value = irradiance(now, latitude, longitude, _number(get, self.options.get(CONF_WEATHER), "cloud_coverage"))
+        return {
+            "sun": value if daylight else 0.0,
+            "sun_source": _sun_source(self.options),
+            "daylight": daylight,
+            "clear": clear_sky_irradiance(elevation),
+            "clear_day": self._clear_day(dt_util.as_local(now).date(), latitude, longitude),
+        }
+
+    def _clear_day(self, day: date, latitude: float, longitude: float) -> float:
+        """The clear-sky sun summed over the local day's samples (solar.clear_sky_sum), once per day."""
+        key = (day, latitude, longitude)
+        if (total := self._clear_days.get(key)) is None:
+            start = dt_util.start_of_local_day(day)
+            total = clear_sky_sum(start, dt_util.start_of_local_day(day + timedelta(days=1)), latitude, longitude)
+            self._clear_days = {key: total}  # live and replay go forward day by day
+        return total
+
+    def _sun_kind(self) -> str | None:
+        """"cloud", or what the sun sensor measures now ("power" or "irradiance"; None for another unit)."""
+        if not (entity_id := self.options.get(CONF_SUN)):
+            return "cloud"
+        state = self.hass.states.get(entity_id)
+        kind = sensor_sunshine(0.0, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None)[1]
+        if kind is not None:
+            self._sun_kinds[entity_id] = kind
+        # a sensor not loaded yet at start keeps what it measured
+        return self._sun_kinds.get(entity_id)
 
     # -- learning ---------------------------------------------------------------------
 
@@ -770,8 +842,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 "supply": snapshot.supply,
                 "return": snapshot.return_temperature,
                 "sun": snapshot.sun,
+                "_clear_have": snapshot.clear if snapshot.sun is not None else None,
+                "_clear_day": snapshot.clear_day,
             },
             snapshot.meter_kwh,
+            snapshot.sun_source,
         )
 
     # -- calculation ------------------------------------------------------------------
@@ -909,14 +984,19 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             )
 
         # house model
-        days = learner.heat_loss_days(int(options[CONF_METER_LAG]))
-        sun_days = learner.heat_loss_sun_days(int(options[CONF_METER_LAG]))
+        wanted = self._heat_loss_input(learner)
+        days, sun_days = wanted
+        data.sun_kind = self._sun_kind()
         data.heat_loss = fit_heat_loss([(difference, energy) for _, difference, energy in days])
         data.heat_loss_sun = fit_heat_loss_sun([(difference, sun, energy) for _, difference, sun, energy in sun_days])
         # worked out in _async_update_data, outside the event loop, when the days have changed
-        self._energy_check_wanted = (tuple(days), tuple(sun_days))
+        self._energy_check_wanted = wanted
         data.energy_check = self._energy_check
-        data.sun_in_use = data.heat_loss_sun is not None and _sun_proven(data.energy_check)
+        # only a check of these very days proves the fit with the sun (not one of another learner,
+        # e.g. before Learn from history, or of the days before a day closed)
+        data.sun_in_use = (
+            data.heat_loss_sun is not None and self._energy_check_days == wanted and _sun_proven(data.energy_check)
+        )
         manual_ua = float(options[CONF_MANUAL_UA])
         if manual_ua > 0:
             data.ua, data.ua_source = manual_ua, "manual"

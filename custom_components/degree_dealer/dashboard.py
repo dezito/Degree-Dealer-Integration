@@ -195,7 +195,7 @@ SETBACK = """\
 MODEL = """\
 {% set e = '<<heat_loss>>' %}{% set source = state_attr(e, 'source') %}
 {% set h = '<<learning>>' %}{% set status = state_attr(h, 'history_status') %}
-{% set t = '<<tau>>' %}
+{% set t = '<<tau>>' %}{% set u = '<<heat_up>>' %}
 | | |
 |---|---|
 | [[source]] | {% if source == 'manual' %}[[source_manual]]{% elif source == 'learnt' %}[[source_learnt]]{% else %}[[not_learnt]]{% endif %} |
@@ -206,6 +206,9 @@ MODEL = """\
 {% set c = state_attr(e, 'energy_check') %}| [[check_energy]] | {% if c %}[[predicted]] {{ c.predicted }} kWh, [[measured]] {{ c.measured }} kWh, ± {{ c.median_abs_error }} kWh ({{ c.days }} [[days]]){% else %}-{% endif %} |
 | [[fast_drop]] | {{ state_attr(t, 'fast_drop') if state_attr(t, 'fast_drop') is not none else '-' }} K / {{ state_attr(t, 'fast_time_constant') if state_attr(t, 'fast_time_constant') is not none else '-' }} h |
 | [[slow_time_constant]] | {{ state_attr(t, 'slow_time_constant') if state_attr(t, 'slow_time_constant') is not none else '-' }} h |
+| [[dead_time]] | {{ state_attr(u, 'dead_time') if state_attr(u, 'dead_time') is not none else '-' }} h |
+| [[heat_up_learnt]] | {% if state_attr(u, 'learnt_rate') is not none %}{{ state_attr(u, 'learnt_rate') }} K/h{% if state_attr(u, 'learnt_outdoor') is not none %} ([[at_outdoor]] {{ state_attr(u, 'learnt_outdoor') }} °C){% endif %}{% else %}-{% endif %} |
+| [[heat_up_slope]] | {% set src = state_attr(u, 'slope_source') %}{% if src %}{{ state_attr(u, 'slope') }} K/h/K ({% if src == 'nights' %}[[slope_nights]]{% else %}[[slope_time_constant]]{% endif %}){% else %}-{% endif %} |
 | [[history]] | {% if status == 'running' %}[[history_running]]{% elif status == 'done' %}[[history_done]]{% elif status == 'failed' %}[[history_failed]]{% elif status == 'no_recorder' %}[[history_no_recorder]]{% else %}-{% endif %} |
 {% if status == 'done' %}| [[history_first_day]] | {{ state_attr(h, 'history_first_day') or '-' }} |
 | [[history_statistics_days]] | {{ state_attr(h, 'history_statistics_days') }} |
@@ -255,6 +258,7 @@ def build_dashboard(
         "heat_loss": sensors.get("heat_loss_coefficient") or "",
         "learning": sensors.get("learning_days") or "",
         "tau": sensors.get("time_constant") or "",
+        "heat_up": sensors.get("heat_up_rate") or "",
         "indoor": sensors.get("indoor_temperature") or "",
         "currency": currency,
     }

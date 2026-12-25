@@ -7,7 +7,7 @@ from statistics import median
 from typing import Any
 
 from .model import cooling_time_constant, fit_cooling_curve
-from .nights import NIGHT_START_GRACE, finish_night, learnt_heat_up_rate, new_night, observe_night, trim_nights
+from .nights import NIGHT_START_GRACE, finish_night, new_night, observe_night, trim_nights
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
 LEARN_SMOOTHING = 0.2  # weight of a new time constant / heat-up rate
@@ -455,15 +455,6 @@ class HouseLearner:
     def time_constant(self) -> float | None:
         values = [room.time_constant for room in self.rooms.values() if room.time_constant is not None]
         return median(values) if values else None
-
-    def heat_up_rate(self, now: datetime) -> float | None:
-        """The house's heat-up rate, learnt from the recoveries of the last nights.
-
-        Not the rooms' own rates: they are only learnt from a setpoint far above the room, which
-        a gradual heat-up never gives, and they are faster than a recovery with the owner's own
-        automation, valve presetting and thermostats in it.
-        """
-        return learnt_heat_up_rate(self.nights, now)
 
     def _median_of(self, name: str) -> float | None:
         values = [value for room in self.rooms.values() if (value := getattr(room, name)) is not None]

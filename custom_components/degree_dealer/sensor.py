@@ -211,7 +211,17 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=2,
         value_fn=lambda data: _round(data.heat_up_rate, 2),
-        attrs_fn=lambda data: {"learnt": data.heat_up_rate_learnt},
+        attrs_fn=lambda data: {
+            "learnt": data.heat_up_rate_learnt,
+            # the learnt rate, at the mean outdoor temperature of its nights; tonight's rate follows
+            # the night's outdoor temperature by the slope (from the nights or the time constant)
+            "learnt_rate": data.heat_up_base,
+            "learnt_outdoor": data.heat_up_outdoor,
+            "night_outdoor": data.night_outdoor,
+            "slope": data.heat_up_slope,
+            "slope_source": data.heat_up_slope_source,
+            "dead_time": data.dead_time,
+        },
     ),
     DegreeDealerSensorDescription(
         key="night_setback",

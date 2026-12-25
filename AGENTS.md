@@ -92,9 +92,11 @@ alongside implementing the request. Point out assumptions that look wrong.
   is fixed only in the hour before the night starts and kept until the night ends.
   The economics use the same recovery start as the published `recovery_start`
   (`model.recovery_offset`). Comfort is judged only for nights whose recovery
-  started at the plan's time. The heat-up rate is the house's, learnt from the last
-  nights' recoveries (`nights.learnt_heat_up_rate`: at least three of the last five
-  within 30 days). While it is not learnt, the setback is capped at 1 K and comfort is
+  started at the plan's time. The heat-up rate and the heating's dead time are the
+  house's, learnt from the last nights' recoveries (`nights.learnt_heat_up`: at least
+  three of the last five within 30 days); tonight's rate follows the night's outdoor
+  temperature (`nights.heat_up_rate_at`), faster only within the outdoor temperatures
+  measured. While it is not learnt, the setback is capped at 1 K and comfort is
   not judged. The comfort temperature is learnt only from setpoints unchanged for
   three hours.
 

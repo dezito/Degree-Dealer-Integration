@@ -122,6 +122,8 @@ from .nights import (
     comfort_cap,
     depth_cap,
     depth_counts,
+    heat_up_rate_at,
+    learnt_heat_up,
     learnt_return_rise,
     merge_nights,
     model_check,
@@ -294,8 +296,16 @@ class DegreeDealerData:
     ua: float | None = None
     ua_source: str | None = None
     time_constant: float | None = None
+    # the heat-up rate for the coming night (at its outdoor temperature), whether it was learnt,
+    # and what it came from: the learnt rate, the mean outdoor temperature of its nights, the
+    # change per K outdoor and where that came from (nights.heat_up_rate_at), the dead time
     heat_up_rate: float | None = None
     heat_up_rate_learnt: bool = False
+    heat_up_base: float | None = None
+    heat_up_outdoor: float | None = None
+    heat_up_slope: float | None = None
+    heat_up_slope_source: str | None = None
+    dead_time: float | None = None
     fast_drop: float | None = None
     fast_time_constant: float | None = None
     slow_time_constant: float | None = None
@@ -792,9 +802,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         elif data.heat_loss:
             data.ua, data.ua_source = data.heat_loss.ua, "learnt"
         data.time_constant = learner.time_constant()
-        learnt_rate = learner.heat_up_rate(now)
-        data.heat_up_rate_learnt = learnt_rate is not None
-        data.heat_up_rate = learnt_rate if learnt_rate is not None else DEFAULT_HEAT_UP_RATE
+        heat_up = learnt_heat_up(learner.nights, now)
+        data.heat_up_rate_learnt = heat_up is not None
+        data.heat_up_rate = DEFAULT_HEAT_UP_RATE
         data.fast_drop = learner.fast_drop()
         data.fast_time_constant = learner.fast_time_constant()
         data.slow_time_constant = learner.slow_time_constant()
@@ -807,6 +817,15 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             data.night_outdoor, data.night_outdoor_source = round(forecast, 1), "forecast"
         elif data.outdoor is not None:
             data.night_outdoor, data.night_outdoor_source = data.outdoor, "current"
+        if heat_up is not None:
+            # the learnt heat-up at the night's outdoor temperature, after the learnt dead time
+            # only a forecast may make it faster: the evening's temperature is warmer than the night's
+            tonight = heat_up_rate_at(
+                heat_up, learner.nights, now, data.night_outdoor, data.time_constant, data.night_outdoor_source == "forecast"
+            )
+            data.heat_up_rate, data.dead_time = tonight.rate, heat_up.dead_time
+            data.heat_up_base, data.heat_up_outdoor = heat_up.rate, heat_up.outdoor
+            data.heat_up_slope, data.heat_up_slope_source = tonight.slope, tonight.source
         data.setback_missing = [
             key
             for key, value in (
@@ -847,6 +866,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     ua=data.ua,
                     time_constant=data.time_constant,
                     heat_up_rate=data.heat_up_rate,
+                    dead_time=data.dead_time,
                     heat_price=float(options[CONF_HEAT_PRICE]),
                     return_penalty=return_penalty,
                     recovery_return_rise=data.return_rise,
@@ -900,7 +920,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             # a test depth must leave time to cool before heating starts; one that does not is
             # skipped (it would never get a valid night) and the model picks instead
             rate = data.heat_up_rate or DEFAULT_HEAT_UP_RATE
-            test_cap = min(cap, recoverable_depth(window_start, window_end, rate))
+            test_cap = min(cap, recoverable_depth(window_start, window_end, rate, data.dead_time))
             if learner.exploring and (test := choose_test_depth(learner.nights, test_cap)) is not None:
                 mode, depth = "test", test
             elif not data.setback_missing:
@@ -913,7 +933,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 ]
                 mode, depth = "advice", max(allowed, key=lambda option: option.net).depth if allowed else 0.0
             if mode is not None and depth is not None:
-                recovery = recovery_start(window_start, window_end, depth, rate)
+                recovery = recovery_start(window_start, window_end, depth, rate, data.dead_time)
                 if recovery is None:
                     mode, depth = "advice", 0.0  # cannot be recovered within the night
                 # what the model says this depth does, checked against the night afterwards
@@ -921,7 +941,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 option = next((option for option in data.setback_options if abs(option.depth - depth) < 1e-6), None)
                 if depth and option is not None and data.comfort is not None and data.ua is not None:
                     predicted = night_prediction(
-                        option, data.comfort, data.ua, rate, float(options[CONF_SETPOINT_MARGIN]), data.heat_up_rate_learnt
+                        option,
+                        data.comfort,
+                        data.ua,
+                        rate,
+                        float(options[CONF_SETPOINT_MARGIN]),
+                        data.heat_up_rate_learnt,
+                        data.dead_time,
                     )
                 choice = {
                     "start": window_start.isoformat(),
@@ -931,6 +957,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     "recovery_start": recovery.isoformat() if recovery else None,
                     "model_best": data.model_best,
                     "rate_learnt": data.heat_up_rate_learnt,
+                    # the heat-up the recovery start rests on
+                    "heat_up_rate": rate,
+                    "dead_time": data.dead_time,
                     # what the night was worked out with (the forecast or the current value)
                     "outdoor": data.night_outdoor,
                     "outdoor_source": data.night_outdoor_source,

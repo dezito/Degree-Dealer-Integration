@@ -958,14 +958,24 @@ def choose_test_depth(nights: list[dict[str, Any]], cap: float) -> float | None:
     return min(open_depths, key=lambda depth: (counts[depth], depth))
 
 
+# a float a little under a half degree (21.4 - 18.9 = 2.4999999999999982) is that half degree
+HALF_DEGREE_EPSILON = 1e-9  # K
+
+
 def _half_degrees(value: float) -> float:
-    # rounded first: a smoothed comfort of 20.9999 must still allow 3 K above 18 °C
-    return max(math.floor(round(value, 2) * 2) / 2, 0.0)
+    """Down to half degrees: a limit (the lowest room temperature, the time to heat up) is never
+    passed, not even by a rounding."""
+    return max(math.floor((value + HALF_DEGREE_EPSILON) * 2) / 2, 0.0)
 
 
 def depth_cap(comfort: float, min_room_temperature: float, max_setback: float) -> float:
-    """The deepest setback the settings allow, in half degrees."""
-    return _half_degrees(min(max_setback, comfort - min_room_temperature))
+    """The deepest setback the settings allow, in half degrees.
+
+    The comfort temperature is rounded to 0.01 K first: it is a smoothed setpoint, so 20.9999 is
+    21 °C and still allows 3 K above 18 °C. The lowest room temperature is not: a mould limit of
+    18.004 °C allows 2.5 K below 21 °C, not 3.
+    """
+    return _half_degrees(min(max_setback, round(comfort, 2) - min_room_temperature))
 
 
 def _hours(window_start: datetime, window_end: datetime) -> float:

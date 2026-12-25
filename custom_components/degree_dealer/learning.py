@@ -8,7 +8,16 @@ from typing import Any
 
 from .model import cooling_time_constant, fit_cooling_curve
 from .mould import MAX_AGE_HOURS, MEAN_HOURS, MIN_HOURS, plausible_humidity, vapour_pressure
-from .nights import NIGHT_START_GRACE, finish_night, new_night, observe_night, trim_nights
+from .nights import (
+    NIGHT_START_GRACE,
+    RoomSample,
+    finish_night,
+    house_sample,
+    new_night,
+    observe_night,
+    start_rooms,
+    trim_nights,
+)
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
 LEARN_SMOOTHING = 0.2  # weight of a new time constant / heat-up rate
@@ -432,8 +441,13 @@ class HouseLearner:
         window_open: bool,
         margin: float,
         setpoint_median: float | None = None,
+        rooms: dict[str, RoomSample] | None = None,
     ) -> None:
-        """Record what the night does: window is the night now running or just ended (with its watch)."""
+        """Record what the night does: window is the night now running or just ended (with its watch).
+
+        rooms: each room's temperature, setpoint and open window or door; with them a room with a
+        window open is left out of the night instead of the whole night (nights.house_sample).
+        """
         night = self.night
         if night is not None and (window is None or night.get("start") != window[0].isoformat()):
             self._finish_night()
@@ -458,8 +472,15 @@ class HouseLearner:
                 plan.get("outdoor") if plan else None,
                 plan.get("outdoor_source") if plan else None,
             )
+            if rooms:
+                start_rooms(night, rooms)
+        invalidating = None
         try:
-            observe_night(night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin, setpoint_median)
+            if rooms:
+                indoor, setpoint, setpoint_median, window_open, invalidating = house_sample(night, now, rooms)
+            observe_night(
+                night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin, setpoint_median, invalidating
+            )
         except (KeyError, TypeError, ValueError):
             self.night = None  # stored by another version
 

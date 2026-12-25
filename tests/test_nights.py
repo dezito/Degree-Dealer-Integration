@@ -15,6 +15,7 @@ from custom_components.degree_dealer.nights import (
     depth_cap,
     depth_counts,
     finish_night,
+    house_sample,
     learnt_heat_up,
     learnt_return_rise,
     merge_nights,
@@ -22,6 +23,7 @@ from custom_components.degree_dealer.nights import (
     observe_night,
     recoverable_depth,
     recovery_start,
+    start_rooms,
     trim_nights,
 )
 
@@ -503,3 +505,161 @@ def test_recent_window_across_dst_change():
     start, end = window
     assert (start.hour, end.hour) == (21, 7)
     assert end.astimezone(UTC) - start.astimezone(UTC) == timedelta(hours=9)
+
+
+def _house_night(
+    open_rooms: dict[str, float],
+    *,
+    comfort_hour: float = 9.0,
+    rooms: tuple[str, ...] = ("a", "b", "c"),
+    setbacks: dict[str, float] | None = None,
+    lag: bool = False,
+    late: tuple[str, ...] = (),
+    gone: dict[str, list[tuple[float, float]]] | None = None,
+) -> dict:
+    """Rooms at 21, 22 and 23 °C, set back 2 K (or setbacks) and cooling that much over 5 hours, heating
+    from 8 h and warm at 9 h; a room with its window open from the given hour falls 3 K more and its
+    thermostat goes to 5 °C. lag: the contact is on 3 minutes before it counts as open; late: rooms
+    without values for the first half hour; gone: hours in which a room's sensors have no value."""
+    from custom_components.degree_dealer.learning import HouseLearner
+
+    learner = HouseLearner(comfort=22.0)
+    starts = dict(zip(rooms, (21.0, 22.0, 23.0, 20.0)))
+    now = START
+    while now < END + timedelta(hours=1):
+        hours = (now - START).total_seconds() / 3600
+        samples = {}
+        for area in rooms:
+            opened = area in open_rooms and hours >= open_rooms[area]
+            contact = area in open_rooms and hours >= open_rooms[area] - (0.05 if lag else 0.0)
+            recovered = hours >= 8.0
+            setback = (setbacks or {}).get(area, 2.0)
+            temperature = starts[area] if hours >= comfort_hour else starts[area] - setback * min(hours / 5, 1.0)
+            setpoint = 22.0 if recovered else 22.0 - setback
+            if contact:
+                temperature, setpoint = temperature - 3.0, 5.0
+            if area in late and hours < 0.5:
+                temperature, setpoint = None, None
+            if any(begin <= hours < until for begin, until in (gone or {}).get(area, [])):
+                temperature, setpoint = None, None
+            samples[area] = (temperature, setpoint, opened, contact)
+        temperatures = [sample[0] for sample in samples.values() if sample[0] is not None]
+        setpoints = [sample[1] for sample in samples.values() if sample[1] is not None]
+        learner.observe_night(
+            now,
+            (START, END),
+            sum(temperatures) / len(temperatures),
+            sum(setpoints) / len(setpoints),
+            35.0 if hours >= 8.0 else 30.0,
+            0.0,
+            any(sample[2] for sample in samples.values()),
+            MARGIN,
+            sorted(setpoints)[len(setpoints) // 2],
+            samples,
+        )
+        now += timedelta(minutes=5)
+    learner.observe_night(now, None, None, None, None, None, False, MARGIN)
+    return learner.nights[-1]
+
+
+def test_a_window_leaves_only_its_room_out_of_the_night() -> None:
+    closed = _house_night({})
+    assert (closed["valid"], closed["depth"], closed["drop"], closed["rooms_left_out"]) == (True, 2.0, 2.0, 0)
+    # the bathroom's window opens at 3 h: its outdoor air and shut thermostat are not the house's
+    record = _house_night({"b": 3.0})
+    assert (record["valid"], record["reason"], record["rooms_left_out"]) == (True, None, 1)
+    # the setback the other rooms had, how far they cooled and when they were warm again (the room
+    # leaves with its reading of the sample before: 0.01 K)
+    assert record["depth"] == 2.0
+    assert (record["drop"], record["lowest"]) == (pytest.approx(2.0, abs=0.02), pytest.approx(20.0, abs=0.02))
+    assert record["comfort_at"] == closed["comfort_at"]
+    # the valves open for the window: the return rise is not the recovery's
+    assert closed["return_rise"] is not None and record["return_rise"] is None
+
+
+def test_too_many_rooms_with_a_window_void_the_night() -> None:
+    assert _house_night({"a": 3.0, "b": 4.0})["reason"] == "window"
+    # one of two rooms: the other is still the house
+    assert _house_night({"a": 3.0}, rooms=("a", "b"))["valid"] is True
+
+
+def test_a_window_after_the_house_is_warm_leaves_no_room_out() -> None:
+    record = _house_night({"b": 9.5})
+    assert (record["valid"], record["rooms_left_out"]) == (True, 0)
+
+
+def test_a_night_started_by_the_previous_version_still_counts_any_window() -> None:
+    night = new_night(START, END, 22.0, 22.0, "test")
+    observe_night(night, START + timedelta(hours=3), 21.0, 20.0, 30.0, 0.0, True, MARGIN)
+    assert finish_night(night)["reason"] == "window"
+
+
+def test_a_window_opened_while_the_house_heats_up_voids_the_night() -> None:
+    # the room left out would hide that it is still cold from the comfort verdict
+    assert _house_night({"b": 8.5})["reason"] == "window"
+
+
+def test_leaving_a_room_out_does_not_move_the_house() -> None:
+    planned = (START + timedelta(hours=8)).isoformat()
+    # the bedroom not set back: the house mean setback is 1.3 K, and leaving a set back room out
+    # must not look like heating starting
+    record = _house_night({"a": 3.0}, setbacks={"c": 0.0})
+    assert (record["valid"], record["depth"], record["recovery_start"]) == (True, 1.3, planned)
+    # a thermostat that shuts the moment the contact opens, 3 minutes before it counts as open:
+    # the room keeps its last reading meanwhile, so neither the depth nor the recovery move
+    record = _house_night({"b": 3.0}, lag=True)
+    assert (record["valid"], record["depth"], record["recovery_start"]) == (True, 2.0, planned)
+    assert record["drop"] == pytest.approx(2.0, abs=0.02)
+
+
+def test_a_room_without_values_at_the_start_joins_from_its_first() -> None:
+    record = _house_night({}, late=("c",))
+    assert (record["valid"], record["depth"], record["recovery_start"]) == (True, 2.0, (START + timedelta(hours=8)).isoformat())
+    assert record["drop"] == pytest.approx(2.0, abs=0.02)
+
+
+def test_a_sensor_gone_keeps_its_room_at_its_last_reading() -> None:
+    closed = _house_night({})
+    keys = ("valid", "depth", "drop", "lowest", "recovery_start", "comfort_at", "rooms_left_out")
+    # the coldest room's sensor is gone while the house cools, then while it heats up, then on and
+    # off all night: once it is back the night is the same as without the gap
+    for gone in ([(1.0, 4.0)], [(8.0, 8.5)], [(hour / 4, hour / 4 + 0.1) for hour in range(2, 36, 2)]):
+        record = _house_night({}, gone={"a": gone})
+        assert {key: record[key] for key in keys} == {key: closed[key] for key in keys}
+        assert record["drop"] == closed["drop"]
+
+
+def test_a_sensor_back_after_a_gap_is_not_rebased_away() -> None:
+    night = new_night(START, END, 20.0, 20.0, "test")
+    rooms = {"a": (20.0, 20.0, False, False), "b": (20.0, 20.0, False, False), "c": (20.0, 20.0, False, False)}
+    start_rooms(night, rooms)
+    now = START + timedelta(hours=7)
+    assert house_sample(night, now, rooms)[0] == pytest.approx(20.0)
+    # c's sensor is gone for a sample while the others heat up: it counts with its last reading
+    gap = {"a": (22.0, 22.0, False, False), "b": (22.0, 22.0, False, False), "c": (None, None, False, False)}
+    assert house_sample(night, now + timedelta(minutes=5), gap)[0] == pytest.approx(64.0 / 3)
+    # back at 20.5 K: the house is the true mean (the previous version kept 22.0 for the rest of the night)
+    back = {"a": (22.0, 22.0, False, False), "b": (22.0, 22.0, False, False), "c": (20.5, 22.0, False, False)}
+    assert house_sample(night, now + timedelta(minutes=10), back)[0] == pytest.approx(21.5)
+    # a room missing from the samples altogether also keeps its last reading
+    missing = {"a": (22.0, 22.0, False, False), "b": (22.0, 22.0, False, False)}
+    assert house_sample(night, now + timedelta(minutes=15), missing)[:2] == (pytest.approx(21.5), pytest.approx(22.0))
+
+
+def test_the_rooms_of_a_night_survive_storage() -> None:
+    import json
+
+    night = new_night(START, END, 22.0, 22.0, "test")
+    rooms = {"a": (21.0, 20.0, False, False), "b": (23.0, 20.0, False, False)}
+    start_rooms(night, rooms)
+    house_sample(night, START + timedelta(hours=1), rooms)
+    # a sample of three values (a version without the contact state) counts the window as the contact
+    windowed = {"a": (20.0, 20.0, False), "b": (21.0, 5.0, True)}
+    first = house_sample(night, START + timedelta(hours=2), windowed)
+    assert night["opened"] == ["b"]
+    stored = json.loads(json.dumps(night))
+    later = {"a": (19.5, 20.0, False), "b": (20.0, 5.0, True)}
+    assert house_sample(stored, START + timedelta(hours=3), later) == house_sample(night, START + timedelta(hours=3), later)
+    # b leaves with its reading of the sample before (23 °C), a has cooled 1 K: half of that
+    assert first[0] == pytest.approx(21.5)
+    assert stored == night

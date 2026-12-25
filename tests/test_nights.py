@@ -49,6 +49,7 @@ def _run(
     planned=PLANNED,
     return_gap: tuple[float, float] | None = None,
     rate_learnt: bool | None = True,
+    outdoor_until: float | None = None,
 ):
     """A night at 22 °C comfort, the setpoint down by depth, back up at recovery_hour after start.
 
@@ -79,7 +80,7 @@ def _run(
             None if missing else indoor,
             setpoint,
             ret,
-            2.0,
+            2.0 if outdoor_until is None or hours < outdoor_until else None,
             window_at is not None and abs(hours - window_at) < 0.01,
             MARGIN,
         )
@@ -99,6 +100,19 @@ def test_finished_night_records_depth_recovery_and_return_rise():
     assert record["return_rise"] == 5.0
     assert record["outdoor"] == 2.0
     assert record["date"] == "2026-01-10"
+
+
+def test_the_outdoor_temperature_of_part_of_a_night_is_not_the_nights():
+    # a 10 hour night (120 samples): the outdoor value lost after 8 hours still covers 80 % of it
+    assert _run(2.0, 8.0, 9.0, outdoor_until=8.0)["outdoor"] == 2.0
+    # lost after 7.5 hours, or after 5 (a weather entity that stopped): not the night's
+    for until in (7.5, 5.0):
+        record = _run(2.0, 8.0, 9.0, outdoor_until=until)
+        assert (record["outdoor"], record["valid"]) == (None, True)
+    # counted against the night's length: two hours missing (still a valid night) and the outdoor
+    # value lost after 8 hours leaves it 60 % of the night
+    record = _run(2.0, 8.0, 9.0, gap=(2.0, 4.0), outdoor_until=8.0)
+    assert (record["outdoor"], record["valid"]) == (None, True)
 
 
 def test_comfort_missed_when_room_is_late():

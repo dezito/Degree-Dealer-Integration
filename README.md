@@ -25,7 +25,8 @@ Degree Dealer aims to get as much heat as possible out of every litre of distric
 Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for:
 
 1. **Heating plant**: supply and return temperature, outdoor temperature (sensor or weather
-   entity; with a weather entity that has an hourly forecast, the night setback adds the
+   entity, whose temperature counts only while it has been updated within three hours; with a
+   weather entity that has an hourly forecast, the night setback adds the
    forecast's change from now to the night to the outdoor temperature now), optionally a solar
    power or irradiance sensor for the sun in the heat loss fit (without it the weather entity's
    cloud cover is used), and what the controller can control:
@@ -76,7 +77,9 @@ replaces what was learnt, so it never runs by itself over more than that. The bu
 Only days below 12 °C outside are used for the heat loss coefficient (on warmer days sun and
 people heat the house). Each day's sunshine comes from the optional solar power or irradiance
 sensor of the plant (best the panels' DC input, without a battery), else it is worked out from
-the sun's elevation and the weather entity's cloud cover; a second fit takes the sun's heat
+the sun's elevation and the weather entity's cloud cover. By day a sensor value that has not
+changed for an hour, or a weather entity not updated for three hours, has stopped and counts as
+no sun known (a real solar sensor changes within minutes); a second fit takes the sun's heat
 through the windows out. Its coefficient is used once it predicts the meter's days better than
 the fit without the sun (see the heat loss sensor below), which takes about five weeks of
 heating days; *Learn from history* keeps the sun already measured. The button **Learn from history** forgets what was learnt and starts

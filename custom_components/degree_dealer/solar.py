@@ -61,6 +61,23 @@ def irradiance(moment: datetime, latitude: float, longitude: float, cloud_covera
 
 SAMPLE = timedelta(minutes=5)
 
+# a solar power or irradiance sensor that stands still for an hour of daylight has stopped (an
+# integration that hangs, an inverter that keeps its last value): a real one changes within
+# minutes, with each cloud and as the sun moves
+SENSOR_STUCK = timedelta(hours=1)
+# the cloud cover may stay at 100 % all day, but the weather around it changes: a weather entity
+# not updated for three hours has stopped (Met.no updates hourly, a quiet night skips one or two)
+WEATHER_STALE = timedelta(hours=3)
+
+
+def stuck(since: datetime, now: datetime, limit: timedelta, latitude: float, longitude: float) -> bool:
+    """Whether a value unchanged since `since` has stood still for at least `limit` of daylight.
+
+    The sun must have been up `limit` ago: a value kept through the night (0 W, an inverter that
+    slept) only counts as stuck an hour into the day.
+    """
+    return now - since >= limit and sun_elevation(now - limit, latitude, longitude) > 0
+
 
 def clear_sky_sum(start: datetime, end: datetime, latitude: float, longitude: float) -> float:
     """The clear-sky W/m² summed over the 5 minute samples from start to end (a local day: give

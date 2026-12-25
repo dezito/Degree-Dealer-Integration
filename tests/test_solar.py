@@ -8,11 +8,19 @@ import pytest
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.degree_dealer.const import CONF_MANUAL_UA, CONF_SUN, CONF_WEATHER
+from custom_components.degree_dealer.const import CONF_MANUAL_UA, CONF_OUTDOOR, CONF_SUN, CONF_WEATHER
 from custom_components.degree_dealer.coordinator import _sun_proven
 from custom_components.degree_dealer.learning import HouseLearner
 from custom_components.degree_dealer.model import energy_check, fit_heat_loss, fit_heat_loss_sun
-from custom_components.degree_dealer.solar import clear_sky_irradiance, irradiance, sensor_sunshine, sun_elevation
+from custom_components.degree_dealer.solar import (
+    SENSOR_STUCK,
+    WEATHER_STALE,
+    clear_sky_irradiance,
+    irradiance,
+    sensor_sunshine,
+    stuck,
+    sun_elevation,
+)
 
 from .test_night_plan import _at, _refresh, _setup
 
@@ -244,6 +252,89 @@ def test_the_sun_of_one_source_is_never_fitted_with_another() -> None:
     assert HouseLearner.from_dict(house.to_dict()).sun_source == "sensor:sensor.pv_power"
 
 
+def test_a_value_that_stands_still_in_daylight_is_stuck() -> None:
+    # Copenhagen, 21 December: the sun's centre is above the horizon from 08:45 to 15:31
+    noon = datetime(2026, 12, 21, 12, 0, tzinfo=TZ)
+    assert stuck(noon - SENSOR_STUCK, noon, SENSOR_STUCK, *COPENHAGEN)
+    assert not stuck(noon - SENSOR_STUCK + timedelta(minutes=1), noon, SENSOR_STUCK, *COPENHAGEN)
+    # 0 W kept through the night is stuck only once the sun has been up for the hour
+    evening = datetime(2026, 12, 20, 16, 0, tzinfo=TZ)
+    assert not stuck(evening, datetime(2026, 12, 21, 9, 30, tzinfo=TZ), SENSOR_STUCK, *COPENHAGEN)
+    assert stuck(evening, datetime(2026, 12, 21, 9, 50, tzinfo=TZ), SENSOR_STUCK, *COPENHAGEN)
+    # the weather may stand still for longer: three hours of daylight
+    assert not stuck(noon - timedelta(hours=2), noon, WEATHER_STALE, *COPENHAGEN)
+    assert stuck(datetime(2026, 12, 21, 9, 0, tzinfo=TZ), datetime(2026, 12, 21, 12, 40, tzinfo=TZ), WEATHER_STALE, *COPENHAGEN)
+    # the same moment in another time zone is the same
+    assert stuck((noon - SENSOR_STUCK).astimezone(ZoneInfo("UTC")), noon, SENSOR_STUCK, *COPENHAGEN)
+
+
+async def test_a_solar_sensor_that_hangs_is_no_sun(hass: HomeAssistant, entry, freezer) -> None:
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_SUN: "sensor.pv_power"})
+    await _setup(hass, entry, freezer, _at(10, 12))
+    coordinator = entry.runtime_data
+    attributes = {"unit_of_measurement": "W", "device_class": "power"}
+    freezer.move_to(_at(10, 11))
+    hass.states.async_set("sensor.pv_power", "640", attributes)
+    # unchanged for 59 minutes: still the sun; for an hour: it hangs
+    assert coordinator.snapshot(hass.states.get, _at(10, 11, 59)).sun == 640.0
+    assert coordinator.snapshot(hass.states.get, _at(10, 12)).sun is None
+    # reported again with the same value, or with only an attribute changed, it has still not changed
+    freezer.move_to(_at(10, 12))
+    hass.states.async_set("sensor.pv_power", "640", attributes)
+    assert coordinator.snapshot(hass.states.get, _at(10, 12)).sun is None
+    hass.states.async_set("sensor.pv_power", "640", {**attributes, "last_poll": "12:00"})
+    assert hass.states.get("sensor.pv_power").last_updated > hass.states.get("sensor.pv_power").last_changed
+    assert coordinator.snapshot(hass.states.get, _at(10, 12)).sun is None
+    # a new value is the sun again; at night it is 0, stuck or not
+    hass.states.async_set("sensor.pv_power", "655", attributes)
+    assert coordinator.snapshot(hass.states.get, _at(10, 12, 5)).sun == 655.0
+    assert coordinator.snapshot(hass.states.get, _at(10, 23, 30)).sun == 0.0
+
+
+async def test_a_weather_entity_that_stopped_is_no_sun(hass: HomeAssistant, entry, freezer) -> None:
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_WEATHER: "weather.home"})
+    await _setup(hass, entry, freezer, _at(10, 12))
+    coordinator = entry.runtime_data
+    freezer.move_to(_at(10, 9))
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "cloud_coverage": 100})
+    expected = irradiance(_at(10, 11, 59), hass.config.latitude, hass.config.longitude, 100.0)
+    assert coordinator.snapshot(hass.states.get, _at(10, 11, 59)).sun == pytest.approx(expected)
+    assert coordinator.snapshot(hass.states.get, _at(10, 12)).sun is None
+    # still overcast, but the weather changed around it: updated, so the sun again
+    freezer.move_to(_at(10, 12))
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.5, "cloud_coverage": 100})
+    assert coordinator.snapshot(hass.states.get, _at(10, 12)).sun == pytest.approx(
+        irradiance(_at(10, 12), hass.config.latitude, hass.config.longitude, 100.0)
+    )
+
+
+@pytest.mark.parametrize("sensor", [False, True])
+async def test_the_outdoor_temperature_of_a_weather_entity_that_stopped_is_not_known(
+    hass: HomeAssistant, entry, freezer, sensor: bool
+) -> None:
+    options = {**entry.options, CONF_WEATHER: "weather.home"}
+    if not sensor:
+        options[CONF_OUTDOOR] = None
+    hass.config_entries.async_update_entry(entry, options=options)
+    await _setup(hass, entry, freezer, _at(10, 12))
+    coordinator = entry.runtime_data
+    freezer.move_to(_at(10, 20))
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "cloud_coverage": 100})
+    outdoor = coordinator.snapshot(hass.states.get, _at(10, 22, 59)).outdoor
+    stopped = coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor
+    if sensor:
+        # the outdoor sensor is read, whatever the weather
+        assert outdoor == stopped == float(hass.states.get(entry.options[CONF_OUTDOOR]).state) != 3.5
+    else:
+        # also at night: three hours without an update and the weather entity has stopped
+        assert (outdoor, stopped) == (3.5, None)
+        freezer.move_to(_at(10, 23))
+        hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "cloud_coverage": 99})
+        assert coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor == 3.5
+        hass.states.async_set("weather.home", "unavailable", {})
+        assert coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor is None
+
+
 async def test_the_sunshine_comes_from_the_weather_entity(hass: HomeAssistant, entry, freezer) -> None:
     hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_WEATHER: "weather.home"})
     hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "cloud_coverage": 60})
@@ -294,8 +385,11 @@ async def test_a_day_of_the_solar_sensor_is_learnt_end_to_end(hass: HomeAssistan
             daylight = sun_elevation(moment, hass.config.latitude, hass.config.longitude) > 0
             # asleep at night; with gap, also for two hours around noon
             awake = daylight and not (gap and 11 <= moment.hour < 13)
+            freezer.move_to(moment)
+            # 800 W, written differently each time: a value that stands still in daylight hangs
+            value = ("800", "800.0")[index % 2]
             hass.states.async_set(
-                "sensor.pv_power", "800" if awake else "unavailable", {"unit_of_measurement": "W", "device_class": "power"}
+                "sensor.pv_power", value if awake else "unavailable", {"unit_of_measurement": "W", "device_class": "power"}
             )
             coordinator.learn(house, moment, coordinator.snapshot(hass.states.get, moment))
         day = house.days[0]

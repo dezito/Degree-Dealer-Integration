@@ -78,6 +78,18 @@ def _heat_loss(data: DegreeDealerData) -> dict[str, Any]:
         "r2": _round(fit.r2, 3) if fit else None,
         # the fit against the meter's days it had not seen (model.energy_check)
         "energy_check": data.energy_check,
+        # the fit with the sun (model.fit_heat_loss_sun), in shadow mode until in_use
+        "sun": {
+            "learnt_value": _round(sun.ua),
+            "sun_area_m2": _round(sun.sun_area, 1),
+            "base_load_kwh_per_day": _round(sun.base_kwh_per_day, 2),
+            "days_used": sun.days,
+            "days_rejected": sun.rejected,
+            "r2": _round(sun.r2, 3),
+            "in_use": data.sun_in_use,
+        }
+        if (sun := data.heat_loss_sun)
+        else None,
     }
 
 

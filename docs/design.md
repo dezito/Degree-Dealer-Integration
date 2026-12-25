@@ -135,6 +135,25 @@ not matter; close to it, set the setback depth by hand.
   0 kWh is a missing day. Another meter drops the days of the old one; its statistic or
   the history learns them again. Days far off the first fit (median absolute deviation)
   are left out and the line is fitted again.
+- The sun in the heat loss fit (`model.fit_heat_loss_sun`, `solar.py`): sunny days are often
+  the cold, clear ones (in spring the mild ones), so the sun's heat through the windows bends
+  a line of energy against degree days. Each 5 minute sample has the sunshine of a clear sky
+  at the sun's elevation (Haurwitz, from Home Assistant's latitude and longitude) less what
+  the weather entity's `cloud_coverage` takes away (Kasten and Czeplak); a day keeps its mean
+  only with a cloud cover in at least 200 samples (a cloud cover only at night would read as
+  a dull day). The fit is energy = a × K + base - area × kWh/m² of sunshine, with the same
+  outlier pass; area is the window facing the sun as a whole in m². It needs 14 such days at
+  least 2 K and 0.2 kWh/m² apart, and is refused for a negative area (a sun that costs heat)
+  or one above 40 m². A higher UA makes a setback pay more, so the fit with the sun is in
+  shadow mode until `model.energy_check` shows it predicted the meter better: on the last 30
+  days with the sun, each from the days before it, against the fit without the sun on the
+  same days, at least 20 days with a median absolute error 5 % smaller (strictly: two exact
+  fits are not "better") and a mean absolute error not larger, and the newest of them at
+  most 7 days before the newest day of the check (a weather entity that lost its cloud cover
+  falls back). Then the UA is the one with the sun (`ua_source` `learnt_sun`). Days from the
+  long-term statistics have no sun, so the fit with the sun starts with the recorded states.
+  It is only a correction: the horizontal sunshine stands for the sun on the windows, whose
+  share changes with the season.
 - Cooling rate (time constant) is learnt from night-time room cooling, only while the
   setpoint is below the room temperature by more than the setpoint margin and the valve is
   closed: a room held at its setpoint is heated on and off and would look far better
@@ -373,7 +392,8 @@ Dealer therefore advises what the plant can actually control:
 On the first start (and with the *Learn from history* button) the recorder is used as far
 back as it goes: long-term statistics (daily means, kept forever) for the heat loss fit before
 the recorded states, and the recorded states (keep_days) replayed in 5 minute steps through the
-same snapshot/learn code as live. The heat loss fit only uses days below 12 °C outside.
+same snapshot/learn code as live. The heat loss fit only uses days below 12 °C outside. The
+sun of a replayed day comes from the weather entity's recorded `cloud_coverage`.
 
 Only a replay that finished (`history.status` is `done`) is not repeated by itself. A status that is still `running`
 at start (cut short by a restart), `failed` or `no_recorder` (the recorder was not ready) starts it again at the next

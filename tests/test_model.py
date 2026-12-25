@@ -231,6 +231,55 @@ def _inputs(**overrides: object) -> SetbackInputs:
     return SetbackInputs(**values)
 
 
+def test_the_house_cools_in_two_stages() -> None:
+    single = _inputs(ua=200.0, time_constant=40.0)
+    # no fast drop and the slow time constant the single one: the same house
+    same = replace(single, fast_drop=0.0, fast_time_constant=1.0, slow_time_constant=40.0)
+    assert simulate_setback(same, 3.0).lowest_temperature == simulate_setback(single, 3.0).lowest_temperature
+    assert simulate_setback(same, 3.0).saving_kwh == pytest.approx(simulate_setback(single, 3.0).saving_kwh, abs=0.002)
+    # 1 K within about an hour, then the walls with 200 h: at the start of heating (4.5 h at 3 K) the
+    # room is 20 e^(-4.5/200) + e^(-4.5) = 19.57 + 0.01 above outdoor
+    two = replace(single, fast_drop=1.0, fast_time_constant=1.0, slow_time_constant=200.0)
+    assert recovery_offset(8.0, 3.0, 1.0) == 4.5
+    deep = simulate_setback(two, 3.0)
+    assert deep.lowest_temperature == pytest.approx(20 * math.exp(-4.5 / 200) + math.exp(-4.5), abs=0.01)
+    # faster at first than one time constant of 40 h (more degree hours), slower later
+    assert (simulate_setback(two, 0.5).kelvin_hours, simulate_setback(single, 0.5).kelvin_hours) == (3.49, 3.38)
+    assert deep.lowest_temperature > simulate_setback(single, 3.0).lowest_temperature
+    # the fast stage is the air at the thermostats, not the walls: only the slow stage saves heat
+    assert (deep.kelvin_hours, deep.saving_kwh) == (5.54, 0.309)
+    assert deep.saving_kwh < two.ua * deep.kelvin_hours / 1000
+    assert simulate_setback(two, 0.5).saving_kwh < simulate_setback(single, 0.5).saving_kwh
+    # a fast drop larger than the house is above outdoor: all of it fast, nothing saved
+    huge = simulate_setback(replace(two, fast_drop=25.0), 3.0)
+    assert (huge.lowest_temperature, huge.saving_kwh) == (18.0, 0.0)
+    # the night setpoint holds the room: 1 K
+    assert simulate_setback(two, 1.0).lowest_temperature == 20.0
+    # with a dead time heating starts earlier and the room waits at its lowest: still only the slow stage saves
+    late = simulate_setback(replace(two, dead_time=0.5), 3.0)
+    assert (late.lowest_temperature, late.kelvin_hours, late.saving_kwh) == (19.6, 5.77, 0.316)
+    assert late.saving_kwh < two.ua * late.kelvin_hours / 1000
+    # a missing stage is the single time constant
+    assert simulate_setback(replace(two, slow_time_constant=None), 3.0) == simulate_setback(single, 3.0)
+
+
+def test_the_two_stages_never_take_the_stored_heat_lower() -> None:
+    # the return tariff on the stored heat: the larger of UA * tau * drop and the two stages' own
+    # 3 K of return rise at 0.1 per K*kWh: 0.3 per kWh of recovery
+    charged = _inputs(return_penalty=100.0)
+    walls = replace(charged, fast_drop=1.0, fast_time_constant=1.0, slow_time_constant=60.0)
+    option = simulate_setback(walls, 3.0)
+    # 60 h walls: 18.57 °C, 2.5 h recovering. UA * 40 h * 2.43 K = 19.44 kWh against
+    # UA * (60 h * 1.45 K + 1 h * 0.99 K) = 17.5 kWh: the single model's, plus 2.5 h * 4.2 kW
+    assert (option.lowest_temperature, option.recovery_hours) == (18.57, 2.5)
+    assert option.penalty_cost == pytest.approx(0.3 * (19.44 + 10.5), abs=0.02)
+    heavy = simulate_setback(replace(walls, slow_time_constant=2000.0), 3.0)
+    # 2000 h walls: 19.97 °C, the slow stage 0.045 K down holds 2000 h * 200 W/K * 0.045 K = 18 kWh,
+    # far more than UA * 40 h * 1.03 K = 8.2 kWh: the two stages' (with 1.1 h * 4.2 kW)
+    assert heavy.lowest_temperature == 19.97
+    assert heavy.penalty_cost > 0.3 * (8.24 + 1.1 * 4.2) + 1.0
+
+
 def test_setback_saves_and_is_back_at_comfort_in_time() -> None:
     option = simulate_setback(_inputs(), 2.0)
     assert option.lowest_temperature >= 19.0

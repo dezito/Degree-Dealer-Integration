@@ -6,7 +6,7 @@ from the live states and from recorded history (history.py).
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 import asyncio
 from datetime import datetime, time, timedelta
 import logging
@@ -124,6 +124,7 @@ from .nights import (
     comfort_cap,
     depth_cap,
     depth_counts,
+    two_stage_in_use,
     heat_up_rate_at,
     learnt_heat_up,
     learnt_return_rise,
@@ -352,6 +353,12 @@ class DegreeDealerData:
     window: tuple[datetime, datetime] | None = None
     setback: SetbackOption | None = None
     setback_options: list[SetbackOption] = field(default_factory=list)
+    # the model of cooling the plan uses (single: the time constant, two_stage: the fast drop and
+    # the slow time constant, once the model check showed it predicts better), and the other
+    # model's options, worked out alongside so the model check can compare them
+    cooling_model: str = "single"
+    two_stage_learnt: bool = False
+    setback_shadow: list[SetbackOption] = field(default_factory=list)
     setback_missing: list[str] = field(default_factory=list)
     # the depth fixed for the coming night (nights.py), what the model alone would pick, the
     # deepest setback allowed, the valid nights per test depth and the return rise learnt
@@ -921,10 +928,16 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         data.return_rise_learnt = learnt_rise is not None
         data.return_rise = learnt_rise if learnt_rise is not None else configured_rise
         ua, time_constant, comfort, outdoor = data.ua, data.time_constant, data.comfort, data.night_outdoor
+        data.model_check = model_check(learner.nights)
+        fast_drop_ratio = learner.fast_drop_ratio()
+        data.two_stage_learnt = None not in (fast_drop_ratio, data.fast_time_constant, data.slow_time_constant)
+        data.cooling_model = (
+            "two_stage" if data.two_stage_learnt and two_stage_in_use(data.model_check.get("two_stage"), now) else "single"
+        )
         if not data.setback_missing and None not in (ua, time_constant, comfort, outdoor):
             # real time: a night with a clock change is an hour shorter or longer
             hours = (data.window[1].astimezone(dt_util.UTC) - data.window[0].astimezone(dt_util.UTC)).total_seconds() / 3600
-            data.setback, data.setback_options = plan_setback(
+            inputs = (
                 SetbackInputs(
                     comfort=data.comfort,
                     outdoor=data.night_outdoor,
@@ -939,10 +952,24 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     min_room_temperature=data.min_room_temperature,
                     tariff=tariff,
                     year_kwh=year_kwh,
-                ),
-                float(options[CONF_MAX_SETBACK]),
-                float(options[CONF_MIN_SAVING]),
+                )
             )
+            two_stage = (
+                replace(
+                    inputs,
+                    # the fast drop scales with how far the house is above outdoor tonight
+                    fast_drop=fast_drop_ratio * max(comfort - outdoor, 0.0),  # type: ignore[operator]
+                    fast_time_constant=data.fast_time_constant,
+                    slow_time_constant=data.slow_time_constant,
+                )
+                if data.two_stage_learnt
+                else None
+            )
+            used, shadow = (two_stage, inputs) if data.cooling_model == "two_stage" else (inputs, two_stage)
+            max_setback, min_saving = float(options[CONF_MAX_SETBACK]), float(options[CONF_MIN_SAVING])
+            data.setback, data.setback_options = plan_setback(used, max_setback, min_saving)  # type: ignore[arg-type]
+            if shadow is not None:
+                data.setback_shadow = plan_setback(shadow, max_setback, min_saving)[1]
         self._plan_night(data, now)
         return data
 
@@ -1014,7 +1041,6 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         window_start, window_end = data.window
         data.exploring = learner.exploring
         data.last_night = learner.nights[-1] if learner.nights else None
-        data.model_check = model_check(learner.nights)
         data.test_counts = depth_counts(learner.nights)
         if not data.setback_missing:
             data.model_best = data.setback.depth if data.setback else 0.0
@@ -1067,6 +1093,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                         float(options[CONF_SETPOINT_MARGIN]),
                         data.heat_up_rate_learnt,
                         data.dead_time,
+                        data.cooling_model,
+                        {
+                            data.cooling_model: option,
+                            ("single" if data.cooling_model == "two_stage" else "two_stage"): next(
+                                (other for other in data.setback_shadow if abs(other.depth - depth) < 1e-6), None
+                            ),
+                        },
                     )
                 choice = {
                     "start": window_start.isoformat(),

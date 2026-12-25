@@ -6,9 +6,9 @@ them. The owner's own automation applies the depth; Degree Dealer never writes a
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import math
-from statistics import quantiles
+from statistics import median, quantiles
 from typing import Any
 
 from .model import SetbackOption, recovery_lead, recovery_offset
@@ -94,6 +94,22 @@ NIGHTS_MAX = 120  # with a setback
 NIGHTS_WITHOUT_SETBACK_MAX = 14
 # the model check compares what the plan predicted with what the last nights measured
 CHECK_NIGHTS = 10
+# the plan cools the house in two stages once this many checked nights told the two models apart
+# and the two stages predicted the drop better (by TWO_STAGE_MARGIN to switch to them, not worse
+# to stay) and the degree hours at least as well
+TWO_STAGE_MIN_NIGHTS = 3
+TWO_STAGE_MARGIN = 0.05  # K
+# a night tells the models apart when their drops differ by this much or their degree hours by
+# TWO_STAGE_DISTINCT_HOURS
+TWO_STAGE_DISTINCT = 0.05  # K
+TWO_STAGE_DISTINCT_HOURS = 0.5  # K*h
+# the models start at comfort, the night measures from where the house was: only nights that
+# started within this of where the house usually starts against comfort (the median; sensors and
+# setpoints can differ for good) compare them, as a warm evening favours the one that cools more
+TWO_STAGE_START = 0.3  # K
+# the two stages are only used while the newest night that compared them is this recent: a plan
+# that no longer sets back (no prediction to check) must not keep them for good
+TWO_STAGE_MAX_AGE = timedelta(days=30)
 # what a night record takes over from the night's plan (also when the history is replayed again)
 PLAN_FIELDS = ("plan", "planned_recovery", "rate_learnt", "predicted", "outdoor_planned", "outdoor_planned_source")
 
@@ -277,6 +293,8 @@ def _measured(night: dict[str, Any], recovery: datetime | None, comfort_at: date
         "recovery_hours": round(max(recovery_hours, 0.0), 2) if recovery_hours is not None else None,
         "recovery_rise": round(reached - start_temp, 2) if reached is not None and start_temp is not None else None,
         "recovery_bound": bound,
+        # where the house started against the comfort the plan worked from
+        "start_offset": round(night["indoor_start"] - night["comfort"], 2),
     }
 
 
@@ -433,7 +451,8 @@ def _summary(pairs: list[tuple[float, float]]) -> dict[str, Any] | None:
 
 
 def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
-    """How well the model predicted the last nights (CHECK_NIGHTS of each kind), in shadow mode.
+    """How well the model predicted the last nights (CHECK_NIGHTS of each kind), in shadow mode (it only
+    chooses the model of cooling, two_stage_in_use).
 
     Only valid nights whose setpoints went as deep as the plan said and whose heating started at
     the plan's time count: another depth or start (the owner's own automation, a change by hand)
@@ -448,6 +467,8 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
     """
     pairs: dict[str, list[tuple[float, float]]] = {"drop": [], "saving_kwh": [], "recovery_hours": [], "outdoor": []}
     unfinished: list[bool] = []
+    candidates: list[tuple[dict[str, float], dict[str, float], float, float, float, str | None]] = []
+    cooling = "single"  # the model the newest checked plan used
     last: str | None = None
     for night in nights:
         measured = night.get("measured")
@@ -489,10 +510,85 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
             # a house that did not rise at all (still cold when the watch ended) counts too: the worst case
             pairs["recovery_hours"].append((dead + max(rise, 0.0) / rate, measured["recovery_hours"]))
             unfinished.append(bool(measured.get("recovery_bound")))
+        # the two models of cooling on the same nights: what the plan used and the other one
+        single, two = _cooling(predicted, "single"), _cooling(predicted, "two_stage")
+        if (
+            single
+            and two
+            and _number(measured.get("drop"))
+            and _number(measured.get("kelvin_hours"))
+            and _number(measured.get("start_offset"))
+        ):
+            candidates.append((single, two, measured["drop"], measured["kelvin_hours"], measured["start_offset"], night.get("date")))
+        if isinstance(predicted.get("cooling"), str):
+            cooling = predicted["cooling"]
     check: dict[str, Any] = {key: _summary(values[-CHECK_NIGHTS:]) for key, values in pairs.items()}
     if check["recovery_hours"] is not None:
         check["recovery_hours"]["unfinished"] = sum(unfinished[-CHECK_NIGHTS:])
+    candidates = candidates[-CHECK_NIGHTS:]
+    usual = median(candidate[4] for candidate in candidates) if candidates else 0.0
+    both = [candidate for candidate in candidates if abs(candidate[4] - usual) <= TWO_STAGE_START]
+    check["two_stage"] = _two_stage_check([candidate[:4] for candidate in both], cooling)
+    if check["two_stage"] is not None:
+        check["two_stage"]["newest_night"] = both[-1][5]
     check["newest_night"] = last
+    return check
+
+
+def two_stage_in_use(check: dict[str, Any] | None, now: datetime) -> bool:
+    """Whether the plan cools in two stages: better (model_check) on nights no older than TWO_STAGE_MAX_AGE."""
+    if not check or not check.get("better") or not isinstance(check.get("newest_night"), str):
+        return False
+    try:
+        newest = date.fromisoformat(check["newest_night"])
+    except ValueError:
+        return False
+    return now.date() - newest <= TWO_STAGE_MAX_AGE
+
+
+def _cooling(predicted: dict[str, Any], model: str) -> dict[str, float] | None:
+    """The drop and degree hours one model of cooling predicted (None for a plan from before the
+    two stages: it has no degree hours to compare)."""
+    values = predicted.get(model)
+    if isinstance(values, dict) and _number(values.get("drop")) and _number(values.get("kelvin_hours")):
+        return {"drop": values["drop"], "kelvin_hours": values["kelvin_hours"]}
+    return None
+
+
+def _two_stage_check(both: list[tuple[dict[str, float], dict[str, float], float, float]], cooling: str) -> dict[str, Any] | None:
+    """How well each model of cooling predicted the same nights, and whether the plan uses the two stages.
+
+    Only the room temperature is measured (the drop and the degree hours below where the night
+    started), not the heat: the check is on the curve's shape. cooling: the model the newest plan
+    used, so switching to the two stages takes a margin and staying with them does not.
+    """
+    if not both:
+        return None
+    count = len(both)
+
+    def error(index: int, key: str, measured_index: int) -> float:
+        return round(sum(abs(night[measured_index] - night[index][key]) for night in both) / count, 2)
+
+    distinct = sum(
+        1
+        for single, two, _, _ in both
+        if abs(single["drop"] - two["drop"]) > TWO_STAGE_DISTINCT
+        or abs(single["kelvin_hours"] - two["kelvin_hours"]) > TWO_STAGE_DISTINCT_HOURS
+    )
+    check = {
+        "nights": count,
+        "distinct_nights": distinct,
+        "drop_error": error(1, "drop", 2),
+        "single_drop_error": error(0, "drop", 2),
+        "kelvin_hours_error": error(1, "kelvin_hours", 3),
+        "single_kelvin_hours_error": error(0, "kelvin_hours", 3),
+    }
+    margin = 0.0 if cooling == "two_stage" else TWO_STAGE_MARGIN
+    check["better"] = (
+        distinct >= TWO_STAGE_MIN_NIGHTS
+        and check["drop_error"] <= check["single_drop_error"] - margin
+        and check["kelvin_hours_error"] <= check["single_kelvin_hours_error"]
+    )
     return check
 
 
@@ -504,15 +600,30 @@ def night_prediction(
     margin: float,
     rate_learnt: bool,
     dead_time: float | None = None,
+    cooling: str = "single",
+    models: dict[str, SetbackOption | None] | None = None,
 ) -> dict[str, Any]:
     """What the model says a night at the option's depth does, in the terms the night records.
 
     drop: below comfort at the lowest; saving_kwh: the lower heat loss; recovery_hours: from the
     start of heating until within the margin of comfort (when a night counts as warm again): the
     dead time, then heat_up_rate (rate_learnt: learnt from the nights, not the default).
+    cooling: the model of cooling the option comes from (single, two_stage); models: each model's
+    option at the same depth, so the model check can compare them on the same nights.
     """
     drop = max(comfort - option.lowest_temperature, 0.0)
+    shapes = {
+        name: {
+            "drop": round(max(comfort - other.lowest_temperature, 0.0), 2),
+            "kelvin_hours": other.kelvin_hours,
+            "saving_kwh": other.saving_kwh,
+        }
+        for name, other in (models or {}).items()
+        if other is not None
+    }
     return {
+        "cooling": cooling,
+        **shapes,
         "depth": option.depth,
         "drop": round(drop, 2),
         "saving_kwh": option.saving_kwh,

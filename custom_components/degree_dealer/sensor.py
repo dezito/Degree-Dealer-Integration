@@ -125,6 +125,10 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
         "last_night": data.last_night,
         # what the plans predicted against what the nights measured (nights.model_check)
         "model_check": data.model_check,
+        # how the plan lets the house cool: single (the time constant) or two_stage (fast drop and
+        # slow time constant, once the model check showed they predict better)
+        "cooling_model": data.cooling_model,
+        "two_stage_learnt": data.two_stage_learnt,
         **({f"best_{key}": value for key, value in asdict(best).items()} if best else {}),
         "best_net": round(best.net, 2) if best else None,
         "options": [{**asdict(option), "net": round(option.net, 2)} for option in data.setback_options],

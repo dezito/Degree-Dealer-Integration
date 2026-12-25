@@ -103,6 +103,12 @@ alongside implementing the request. Point out assumptions that look wrong.
   coldest surface with the night in it stays at most 80 % and the night at most
   90 % (`coordinator._mould_limit`); without the night's outdoor temperature
   there is no setback below comfort.
+  The setback cools the house with the single time constant until the model
+  check shows, on at least three checked nights that told the two apart, that
+  the two stages of cooling predicted the drop better and the degree hours at
+  least as well (`nights.model_check` → `two_stage.better`); with two stages only
+  the slow stage's degree hours are a saving. A model that predicts a more
+  profitable setback must never be used without measured nights.
 
 ## Code map
 

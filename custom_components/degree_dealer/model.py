@@ -354,6 +354,22 @@ class SetbackInputs:
     # h from the start of heating until the house starts to rise (None: not learnt, the margin
     # covers it and heat_up_rate is the whole recovery's)
     dead_time: float | None = None
+    # the two stages of cooling (fit_cooling_curve: K tonight and h, then h); with all three the
+    # house cools in two stages instead of with time_constant alone
+    fast_drop: float | None = None
+    fast_time_constant: float | None = None
+    slow_time_constant: float | None = None
+
+    @property
+    def two_stage(self) -> bool:
+        return (
+            self.fast_drop is not None
+            and self.fast_drop >= 0
+            and self.fast_time_constant is not None
+            and self.fast_time_constant > 0
+            and self.slow_time_constant is not None
+            and self.slow_time_constant > 0
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -364,6 +380,9 @@ class SetbackOption:
     saving_cost: float
     penalty_cost: float
     recovery_hours: float
+    # K*h the room temperature is below comfort (what the model check measures); the saving can
+    # rest on less of it (with two stages only the slow stage's)
+    kelvin_hours: float = 0.0
 
     @property
     def net(self) -> float:
@@ -444,7 +463,12 @@ def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
     """Let the house cool towards comfort - depth and heat it back up at the published time.
 
     Heating starts at recovery_offset (as if the house cooled the whole depth), so a house that
-    cools slowly is warm again early and saves less. With a learnt dead time the house holds its
+    cools slowly is warm again early and saves less. With the two stages of cooling the house
+    falls fast_drop within a few fast time constants and then cools with the slow time constant
+    (the shape fit_cooling_curve measures from the valve closing); otherwise with time_constant.
+    The fast stage is the air and the radiators at the thermostats, not the walls the heat leaves
+    through: with two stages only the slow stage's degree hours are a saving (conservative; the
+    ventilation's share of the fast stage is left out). With a learnt dead time the house holds its
     temperature for that long before it rises (the radiators warm up first). The saving is the lower heat loss while the
     house is cooler (UA * K-hours below comfort). The heat stored in the house is put back during
     recovery, which raises the return temperature. The tariff is settled on the year's return,
@@ -454,11 +478,20 @@ def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
     comfort = inputs.comfort
     floor = min(max(comfort - depth, inputs.min_room_temperature), comfort)
     decay = math.exp(-SIMULATION_STEP / inputs.time_constant)
+    two_stage = inputs.two_stage
+    # two stages: K above outdoor of the slow part (walls, furniture) and of the fast part (air,
+    # radiator), which together make the room temperature
+    fast0 = min(inputs.fast_drop or 0.0, max(comfort - inputs.outdoor, 0.0)) if two_stage else 0.0
+    slow0 = max(comfort - inputs.outdoor, 0.0) - fast0
+    slow_part, fast_part = slow0, fast0
+    if two_stage:
+        slow_decay = math.exp(-SIMULATION_STEP / inputs.slow_time_constant)  # type: ignore[operator]
+        fast_decay = math.exp(-SIMULATION_STEP / inputs.fast_time_constant)  # type: ignore[operator]
     steps = max(round(inputs.hours / SIMULATION_STEP), 0)
     start = recovery_offset(inputs.hours, depth, inputs.heat_up_rate, inputs.dead_time) or 0.0
     rising = start + (inputs.dead_time or 0.0)
     temp = lowest = comfort
-    kelvin_hours = 0.0
+    kelvin_hours = saving_hours = 0.0
     recovery_hours = 0.0
     for step in range(steps):
         if step * SIMULATION_STEP >= start - 1e-9:
@@ -466,16 +499,35 @@ def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
                 if step * SIMULATION_STEP >= rising - 1e-9:
                     temp = min(comfort, temp + inputs.heat_up_rate * SIMULATION_STEP)
                 recovery_hours += SIMULATION_STEP
+        elif two_stage:
+            if temp > floor:
+                slow_part *= slow_decay
+                fast_part *= fast_decay
+                temp = inputs.outdoor + slow_part + fast_part
+                if temp < floor:
+                    # the thermostats hold the night setpoint from here
+                    fast_part = floor - inputs.outdoor - slow_part
+                    temp = floor
         else:
             temp = max(floor, inputs.outdoor + (temp - inputs.outdoor) * decay) if temp > inputs.outdoor else temp
         lowest = min(lowest, temp)
         kelvin_hours += (comfort - temp) * SIMULATION_STEP
-    saving_kwh = inputs.ua * kelvin_hours / 1000
+        saving_hours += (min(comfort - temp, slow0 - slow_part) if two_stage else comfort - temp) * SIMULATION_STEP
+    saving_kwh = inputs.ua * saving_hours / 1000
     # stored heat (C = UA * tau) plus the normal heat loss while recovering
-    recovery_kwh = (
-        inputs.ua * inputs.time_constant * (comfort - lowest)
-        + inputs.ua * max(comfort - inputs.outdoor, 0.0) * recovery_hours
-    ) / 1000
+    stored = inputs.ua * inputs.time_constant * (comfort - lowest)
+    if two_stage:
+        # each stage's heat (UA * its time constant * how far it fell); the larger of the two models,
+        # so the return tariff is not taken too low with a shape that is still being checked
+        stored = max(
+            stored,
+            inputs.ua
+            * (
+                inputs.slow_time_constant * max(slow0 - slow_part, 0.0)  # type: ignore[operator]
+                + inputs.fast_time_constant * max(fast0 - fast_part, 0.0)  # type: ignore[operator]
+            ),
+        )
+    recovery_kwh = (stored + inputs.ua * max(comfort - inputs.outdoor, 0.0) * recovery_hours) / 1000
     penalty = return_tariff_cost(inputs, recovery_kwh)
     return SetbackOption(
         depth=depth,
@@ -484,6 +536,7 @@ def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
         saving_cost=round(saving_kwh * inputs.heat_price, 2),
         penalty_cost=round(penalty, 2),
         recovery_hours=round(recovery_hours, 2),
+        kelvin_hours=round(kelvin_hours, 2),
     )
 
 

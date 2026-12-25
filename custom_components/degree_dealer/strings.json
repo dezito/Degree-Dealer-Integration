@@ -94,6 +94,7 @@
           "recovery_return_rise": "Return rise while recovering",
           "min_saving": "Minimum saving",
           "min_room_temperature": "Lowest room temperature",
+          "surface_temperature_factor": "Temperature factor of the coldest surface",
           "max_setback": "Largest setback",
           "night_start": "Night starts",
           "night_end": "Night ends",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "How many K the return temperature rises while the house heats back up after a setback.",
           "min_saving": "A setback is only advised when it saves at least this per night.",
           "min_room_temperature": "The setback never lets the rooms go below this (mould and comfort).",
+          "surface_temperature_factor": "For the mould risk: where the coldest corner lies between the outdoor (0) and the room temperature (1). 0.7 is the building code minimum and suits most houses; lower it for cold corners and thermal bridges (an older house), a new well-insulated house can use 0.8.",
           "max_setback": "Largest setback in K below the comfort temperature.",
           "night_end": "The rooms must be back at comfort temperature at this time.",
           "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Return rise while recovering",
           "min_saving": "Minimum saving",
           "min_room_temperature": "Lowest room temperature",
+          "surface_temperature_factor": "Temperature factor of the coldest surface",
           "max_setback": "Largest setback",
           "night_start": "Night starts",
           "night_end": "Night ends",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "How many K the return temperature rises while the house heats back up after a setback.",
           "min_saving": "A setback is only advised when it saves at least this per night.",
           "min_room_temperature": "The setback never lets the rooms go below this (mould and comfort).",
+          "surface_temperature_factor": "For the mould risk: where the coldest corner lies between the outdoor (0) and the room temperature (1). 0.7 is the building code minimum and suits most houses; lower it for cold corners and thermal bridges (an older house), a new well-insulated house can use 0.8.",
           "max_setback": "Largest setback in K below the comfort temperature.",
           "night_end": "The rooms must be back at comfort temperature at this time.",
           "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Night setback"
+      },
+      "mould_risk": {
+        "name": "Mould risk"
       },
       "learning_days": {
         "name": "Days learnt"

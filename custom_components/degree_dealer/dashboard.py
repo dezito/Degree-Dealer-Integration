@@ -57,6 +57,7 @@ SENSOR_KEYS = (
     "time_constant",
     "heat_up_rate",
     "night_setback",
+    "mould_risk",
     "learning_days",
 )
 _TEXT = re.compile(r"\[\[(\w+)\]\]")
@@ -177,7 +178,8 @@ SETBACK = """\
 | [[explore]] | {% if state_attr(e, 'exploring') %}[[explore_on]]{% else %}[[explore_off]]{% endif %} |
 | [[test_nights]] | {% for depth, count in (state_attr(e, 'test_nights') or {}).items() %}{{ depth }} K: {{ count }}/{{ state_attr(e, 'test_nights_wanted') }}{% if not loop.last %}, {% endif %}{% endfor %} |
 | [[return_rise]] | {{ state_attr(e, 'return_rise') }} K ({% if state_attr(e, 'return_rise_learnt') %}[[learnt]]{% else %}[[configured]]{% endif %}) |
-{% set n = state_attr(e, 'last_night') %}{% if n %}| [[last_night]] | {{ n.date }}: {{ n.depth if n.depth is not none else '-' }} K, [[lowest_temperature]] {{ n.lowest if n.lowest is not none else '-' }} °C, {% if n.comfort_reached is none %}[[comfort_unknown]]{% elif n.comfort_reached %}[[comfort_ok]]{% else %}[[comfort_missed]]{% endif %}{% if n.return_rise is not none %}, [[return_rise]] {{ n.return_rise }} K{% endif %}{% if not n.valid %} ([[night_invalid]]){% endif %} |
+{% set low = state_attr(e, 'min_room_temperature') %}{% if low is not none %}| [[min_room]] | {{ low }} °C{% if state_attr(e, 'mould_no_outdoor') %} ([[mould_no_outdoor]]){% elif state_attr(e, 'mould_raised') %} ([[mould_min_set_by]] {{ state_attr(e, 'mould_room') }}: {{ state_attr(e, 'mould_min_temperature') }} °C){% endif %} |
+{% endif %}{% set n = state_attr(e, 'last_night') %}{% if n %}| [[last_night]] | {{ n.date }}: {{ n.depth if n.depth is not none else '-' }} K, [[lowest_temperature]] {{ n.lowest if n.lowest is not none else '-' }} °C, {% if n.comfort_reached is none %}[[comfort_unknown]]{% elif n.comfort_reached %}[[comfort_ok]]{% else %}[[comfort_missed]]{% endif %}{% if n.return_rise is not none %}, [[return_rise]] {{ n.return_rise }} K{% endif %}{% if not n.valid %} ([[night_invalid]]){% endif %} |
 {% endif %}{% set c = state_attr(e, 'model_check') or {} %}{% if c.drop or c.saving_kwh or c.recovery_hours or c.outdoor %}{% set s = c.drop %}{% if s %}| [[check_drop]] | [[predicted]] {{ s.predicted }} K, [[measured]] {{ s.measured }} K, ± {{ s.mean_abs_error }} K ({{ s.nights }} [[nights]]) |
 {% endif %}{% set s = c.saving_kwh %}{% if s %}| [[check_saving]] | [[predicted]] {{ s.predicted }} kWh, [[measured]] {{ s.measured }} kWh, ± {{ s.mean_abs_error }} kWh ({{ s.nights }} [[nights]]) |
 {% endif %}{% set s = c.recovery_hours %}{% if s %}| [[check_recovery]] | [[predicted]] {{ s.predicted }} h, [[measured]] {{ s.measured }} h, ± {{ s.mean_abs_error }} h ({{ s.nights }} [[nights]]{% if s.unfinished %}, {{ s.unfinished }} [[check_unfinished]]{% endif %}) |
@@ -226,6 +228,8 @@ ROOM = """\
 | [[room_window]] | {% if r.window_open %}[[open]]{% else %}[[closed]]{% endif %} |
 | [[room_occupied]] | {% if r.occupied is none %}-{% elif r.occupied %}[[yes]]{% else %}[[no]]{% endif %} |
 | [[room_humidity]] | {{ r.humidity if r.humidity is not none else '-' }} % |
+| [[room_surface_humidity]] | {% if r.surface_humidity_mean is not none %}{{ r.surface_humidity_mean }} % ({% if r.mould_risk == 'high' %}[[mould_level_high]]{% elif r.mould_risk == 'elevated' %}[[mould_level_elevated]]{% else %}[[mould_level_ok]]{% endif %}){% else %}-{% endif %} |
+| [[room_mould_min]] | {{ r.mould_min_temperature if r.mould_min_temperature is not none else '-' }} °C |
 | [[room_cold]] | {{ r.cold_minutes }} min |
 | [[room_time_constant]] | {{ r.time_constant if r.time_constant is not none else '-' }} h |
 | [[fast_drop]] | {{ r.fast_drop if r.fast_drop is not none else '-' }} K / {{ r.fast_time_constant if r.fast_time_constant is not none else '-' }} h |
@@ -233,6 +237,11 @@ ROOM = """\
 | [[room_heat_up_rate]] | {{ r.heat_up_rate if r.heat_up_rate is not none else '-' }} K/h |
 | [[room_supply]] | {% if r.exclude_from_supply %}[[ignored]]{% else %}[[used]]{% endif %} |
 {% else %}[[no_data]]{% endif %}"""
+
+
+MOULD = """\
+{% set e = '<<mould>>' %}{% set level = state_attr(e, 'level') %}
+{% if level == 'high' %}**[[mould_status_high]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_high]]{% elif level == 'elevated' %}**[[mould_status_elevated]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_elevated]]{% elif level == 'ok' %}[[mould_status_ok]]{% else %}[[mould_status_unknown]]{% endif %}"""
 
 
 def build_dashboard(
@@ -260,6 +269,7 @@ def build_dashboard(
         "tau": sensors.get("time_constant") or "",
         "heat_up": sensors.get("heat_up_rate") or "",
         "indoor": sensors.get("indoor_temperature") or "",
+        "mould": sensors.get("mould_risk") or "",
         "currency": currency,
     }
     status = [
@@ -301,9 +311,10 @@ def build_dashboard(
         "sections": [{"type": "grid", "cards": cards} for cards in (status, supply_return, setback, model)],
     }
 
-    room_sections = [
-        {"type": "grid", "cards": [_heading(texts["section_rooms"], "mdi:floor-plan"), _read_more(texts, "help_rooms")]}
-    ]
+    rooms_cards = [_heading(texts["section_rooms"], "mdi:floor-plan"), _read_more(texts, "help_rooms")]
+    if sensors.get("mould_risk"):
+        rooms_cards += [*_tiles([sensors["mould_risk"]]), _markdown(_fill(MOULD, texts, **values))]
+    room_sections = [{"type": "grid", "cards": rooms_cards}]
     for room in rooms:
         cards = [
             _heading(room["name"], "mdi:door"),

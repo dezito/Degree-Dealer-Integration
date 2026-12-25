@@ -94,6 +94,7 @@
           "recovery_return_rise": "Returstigning under genopvarmning",
           "min_saving": "Mindste besparelse",
           "min_room_temperature": "Laveste rumtemperatur",
+          "surface_temperature_factor": "Temperaturfaktor for den koldeste flade",
           "max_setback": "Største sænkning",
           "night_start": "Nat starter",
           "night_end": "Nat slutter",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "Hvor mange K returtemperaturen stiger, mens huset varmes op igen efter en sænkning.",
           "min_saving": "En sænkning anbefales kun, når den sparer mindst dette per nat.",
           "min_room_temperature": "Sænkningen lader aldrig rummene komme under dette (skimmel og komfort).",
+          "surface_temperature_factor": "Til skimmelrisikoen: hvor det koldeste hjørne ligger mellem udetemperaturen (0) og rumtemperaturen (1). 0,7 er bygningsreglernes minimum og passer til de fleste huse; sæt den lavere ved kolde hjørner og kuldebroer (et ældre hus), et nyt, velisoleret hus kan bruge 0,8.",
           "max_setback": "Største sænkning i K under komforttemperaturen.",
           "night_end": "Rummene skal være tilbage på komforttemperatur på dette tidspunkt.",
           "manual_heat_loss_coefficient": "0 for at lære den fra målerdata. Angiv den, hvis du ikke har målerdata eller kender værdien.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Returstigning under genopvarmning",
           "min_saving": "Mindste besparelse",
           "min_room_temperature": "Laveste rumtemperatur",
+          "surface_temperature_factor": "Temperaturfaktor for den koldeste flade",
           "max_setback": "Største sænkning",
           "night_start": "Nat starter",
           "night_end": "Nat slutter",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "Hvor mange K returtemperaturen stiger, mens huset varmes op igen efter en sænkning.",
           "min_saving": "En sænkning anbefales kun, når den sparer mindst dette per nat.",
           "min_room_temperature": "Sænkningen lader aldrig rummene komme under dette (skimmel og komfort).",
+          "surface_temperature_factor": "Til skimmelrisikoen: hvor det koldeste hjørne ligger mellem udetemperaturen (0) og rumtemperaturen (1). 0,7 er bygningsreglernes minimum og passer til de fleste huse; sæt den lavere ved kolde hjørner og kuldebroer (et ældre hus), et nyt, velisoleret hus kan bruge 0,8.",
           "max_setback": "Største sænkning i K under komforttemperaturen.",
           "night_end": "Rummene skal være tilbage på komforttemperatur på dette tidspunkt.",
           "manual_heat_loss_coefficient": "0 for at lære den fra målerdata. Angiv den, hvis du ikke har målerdata eller kender værdien.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Natsænkning"
+      },
+      "mould_risk": {
+        "name": "Skimmelrisiko"
       },
       "learning_days": {
         "name": "Dage lært"

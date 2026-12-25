@@ -178,8 +178,8 @@ depth must not move during the night:
   heating starts; a deeper one is skipped. Until the heat-up rate is learnt from the nights
   (below) the start time rests on the 1 K/h default, so the cap is 1 K for a test night and the model's pick alike. Otherwise the most profitable depth that is within the cap and
   still saves the minimum on its own (not the model's best cut down), else 0. The cap is the
-  largest setback and the lowest room temperature (for the mean comfort, in half degrees),
-  lowered below a depth that kept missing comfort.
+  largest setback and the lowest room temperature (for the mean comfort, in half degrees;
+  raised for mould, see Rooms), lowered below a depth that kept missing comfort.
 - `recovery_start` = night end − depth ÷ heat-up rate − 30 minutes, or, once the heating's
   dead time is learnt, night end − depth ÷ the rate after it − the dead time − 20 minutes
   (`model.recovery_lead`), on real time (a night with
@@ -367,8 +367,33 @@ windows/doors, motion/presence and humidity sensors.
   open from the next: a night stays invalid once marked (`nights.observe_night`), and the
   room's learning pause starts one sample late. After a restart the live states behave the
   same way.
-- Motion and humidity: shown per room; meant for room setbacks and mould
-  protection in later phases.
+- Motion: shown per room; meant for room setbacks in a later phase.
+- Mould (`mould.py`): the relative humidity at the room's coldest surface, the room's vapour
+  pressure over the saturation pressure (Magnus) at T_out + f_Rsi (T_in − T_out). f_Rsi is a
+  setting, 0.7 by default: DIN 4108-2's minimum for a corner, chosen so that 20 °C and 50 % at
+  −5 °C give 80 %. Each room learns (`RoomLearner.update_humidity`, through `learn()`, so the
+  history replay fills it too) an exponential mean over about a day of its vapour pressure,
+  temperature and the outdoor temperature (a sample with a window open is outdoor air and is
+  skipped; a gap counts as at most an hour; after a day without samples it starts again). The
+  risk is judged on the surface humidity of those means (IEA Annex 14, ISO 13788: 80 % as a
+  mean, so a shower hardly counts): `ok` below 70 %, `elevated`, `high` from 80 %; only once
+  the mean holds six hours and its last sample is at most two hours old.
+- The night setback keeps every room with a humidity sensor and a thermostat setpoint at or
+  above its lowest temperature for the coming night (`mould.night_min_temperature`): the day's
+  mean surface humidity with the night in it stays at most 80 % (the ISO 13788 / IEA Annex 14
+  mean criterion) and the night itself at most 90 %. The vapour pressure is the day's mean, else
+  one up to a day old, else the reading now with the window closed (a room that cools keeps its
+  water, so its humidity rises). Conservative: the night counts its whole window at the lowest
+  temperature, day and night are judged at the night's outdoor temperature (the forecast, else
+  `EVENING_MARGIN` 3 K below the colder of the evening's reading and the day's mean, as the
+  evening is warmer than the night), and buffering in walls and furniture is left out. A room
+  with every thermostat off is not set back and does not count; one whose thermostat does not
+  answer counts with its setpoint at comfort. The setback is the same for every room, so the room with the
+  least to spare sets it: in house terms comfort − (setpoint − limit); during the night the
+  setpoints are the night's, so the values the plan was fixed with are kept. That raises the lowest room temperature of the economics and the cap
+  (`coordinator._mould_limit`; the cap rounds down once). Without the night's outdoor
+  temperature a house with such rooms gets no setback below comfort. Without a humidity sensor
+  (or a reading) nothing changes.
 
 ## Phases
 

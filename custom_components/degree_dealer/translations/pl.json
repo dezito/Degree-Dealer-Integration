@@ -94,6 +94,7 @@
           "recovery_return_rise": "Wzrost powrotu podczas dogrzewania",
           "min_saving": "Minimalna oszczędność",
           "min_room_temperature": "Najniższa temperatura pomieszczenia",
+          "surface_temperature_factor": "Współczynnik temperaturowy najzimniejszej powierzchni",
           "max_setback": "Największe obniżenie",
           "night_start": "Początek nocy",
           "night_end": "Koniec nocy",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "O ile K rośnie temperatura powrotu, gdy dom nagrzewa się po obniżeniu.",
           "min_saving": "Obniżenie jest zalecane tylko, gdy oszczędza co najmniej tyle na noc.",
           "min_room_temperature": "Obniżenie nigdy nie pozwala pomieszczeniom spaść poniżej tej wartości (pleśń i komfort).",
+          "surface_temperature_factor": "Do ryzyka pleśni: gdzie najzimniejszy narożnik leży między temperaturą zewnętrzną (0) a temperaturą pomieszczenia (1). 0,7 to minimum przepisów budowlanych i pasuje do większości domów; obniż go przy zimnych narożnikach i mostkach termicznych (starszy dom), nowy, dobrze ocieplony dom może użyć 0,8.",
           "max_setback": "Największe obniżenie w K poniżej temperatury komfortowej.",
           "night_end": "O tej godzinie pomieszczenia muszą wrócić do temperatury komfortowej.",
           "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Wzrost powrotu podczas dogrzewania",
           "min_saving": "Minimalna oszczędność",
           "min_room_temperature": "Najniższa temperatura pomieszczenia",
+          "surface_temperature_factor": "Współczynnik temperaturowy najzimniejszej powierzchni",
           "max_setback": "Największe obniżenie",
           "night_start": "Początek nocy",
           "night_end": "Koniec nocy",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "O ile K rośnie temperatura powrotu, gdy dom nagrzewa się po obniżeniu.",
           "min_saving": "Obniżenie jest zalecane tylko, gdy oszczędza co najmniej tyle na noc.",
           "min_room_temperature": "Obniżenie nigdy nie pozwala pomieszczeniom spaść poniżej tej wartości (pleśń i komfort).",
+          "surface_temperature_factor": "Do ryzyka pleśni: gdzie najzimniejszy narożnik leży między temperaturą zewnętrzną (0) a temperaturą pomieszczenia (1). 0,7 to minimum przepisów budowlanych i pasuje do większości domów; obniż go przy zimnych narożnikach i mostkach termicznych (starszy dom), nowy, dobrze ocieplony dom może użyć 0,8.",
           "max_setback": "Największe obniżenie w K poniżej temperatury komfortowej.",
           "night_end": "O tej godzinie pomieszczenia muszą wrócić do temperatury komfortowej.",
           "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Nocne obniżenie"
+      },
+      "mould_risk": {
+        "name": "Ryzyko pleśni"
       },
       "learning_days": {
         "name": "Dni nauki"

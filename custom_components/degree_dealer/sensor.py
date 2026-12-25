@@ -12,9 +12,10 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
 from . import DegreeDealerConfigEntry
-from .const import CONF_CONTROL_MODE, CONTROL_RETURN, CONTROL_SUPPLY
+from .const import CONF_CONTROL_MODE, CONF_MIN_ROOM_TEMP, CONF_SURFACE_FACTOR, CONTROL_RETURN, CONTROL_SUPPLY
 from .coordinator import DegreeDealerCoordinator, DegreeDealerData
 from .entity import DegreeDealerEntity
+from .mould import MOULD_LIMIT, MOULD_WATCH
 from .nights import TEST_NIGHTS
 
 # the entities read the coordinator's data and change only the integration's own settings
@@ -129,6 +130,31 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
         "options": [{**asdict(option), "net": round(option.net, 2)} for option in data.setback_options],
         "missing": data.setback_missing,
         "heat_up_rate_learnt": data.heat_up_rate_learnt,
+        # the lowest room temperature the setback keeps: the configured one, raised for mould
+        "min_room_temperature": _round(data.min_room_temperature),
+        "mould_min_temperature": data.mould_min_temperature,
+        "mould_room": data.mould_min_room,
+        "mould_raised": data.mould_raised,
+        "mould_no_outdoor": data.mould_no_outdoor,
+    }
+
+
+def _mould(coordinator: DegreeDealerCoordinator) -> dict[str, Any]:
+    data = coordinator.data
+    options = coordinator.options
+    return {
+        # the room with the most humid coldest surface over the day, and its risk
+        "level": data.mould_risk,
+        "room": data.mould_room,
+        "limit": MOULD_LIMIT,
+        "watch": MOULD_WATCH,
+        "surface_factor": float(options[CONF_SURFACE_FACTOR]),
+        # the coming night: the lowest room temperature of the room with the least to spare (its
+        # own temperature, not comfort - setback), and that room
+        "night_min_temperature": data.mould_min_temperature,
+        "night_min_room": data.mould_min_room,
+        "min_room_temperature": _round(data.min_room_temperature),
+        "min_room_temperature_configured": float(options[CONF_MIN_ROOM_TEMP]),
     }
 
 
@@ -136,6 +162,8 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
 class DegreeDealerSensorDescription(SensorEntityDescription):
     value_fn: Callable[[DegreeDealerData], StateType]
     attrs_fn: Callable[[DegreeDealerData], dict[str, Any]] | None = None
+    # attributes that also need the options
+    coordinator_attrs_fn: Callable[[DegreeDealerCoordinator], dict[str, Any]] | None = None
     # only created for these control modes (None = always)
     control_modes: tuple[str, ...] | None = None
 
@@ -230,6 +258,15 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
         **KELVIN,
     ),
     DegreeDealerSensorDescription(
+        key="mould_risk",
+        device_class=SensorDeviceClass.HUMIDITY,
+        native_unit_of_measurement="%",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=lambda data: data.mould_surface,
+        coordinator_attrs_fn=_mould,
+    ),
+    DegreeDealerSensorDescription(
         key="learning_days",
         native_unit_of_measurement=UnitOfTime.DAYS,
         value_fn=lambda data: data.learning_days,
@@ -268,6 +305,8 @@ class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self.entity_description.coordinator_attrs_fn is not None:
+            return self.entity_description.coordinator_attrs_fn(self.coordinator)
         if self.entity_description.attrs_fn is None:
             return None
         return self.entity_description.attrs_fn(self.coordinator.data)

@@ -94,6 +94,7 @@
           "recovery_return_rise": "Returøkning under gjenoppvarming",
           "min_saving": "Minste besparelse",
           "min_room_temperature": "Laveste romtemperatur",
+          "surface_temperature_factor": "Temperaturfaktor for den kaldeste flaten",
           "max_setback": "Største senking",
           "night_start": "Natten starter",
           "night_end": "Natten slutter",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "Hvor mange K returtemperaturen øker mens huset varmes opp igjen etter en senking.",
           "min_saving": "En senking anbefales bare når den sparer minst dette per natt.",
           "min_room_temperature": "Senkingen lar aldri rommene gå under dette (mugg og komfort).",
+          "surface_temperature_factor": "For muggfaren: hvor det kaldeste hjørnet ligger mellom utetemperaturen (0) og romtemperaturen (1). 0,7 er byggereglenes minimum og passer de fleste hus; senk den ved kalde hjørner og kuldebroer (et eldre hus), et nytt, godt isolert hus kan bruke 0,8.",
           "max_setback": "Største senking i K under komforttemperaturen.",
           "night_end": "Rommene må være tilbake på komforttemperatur til dette tidspunktet.",
           "manual_heat_loss_coefficient": "0 for å lære den fra målerdataene. Sett den hvis du ikke har målerdata eller kjenner verdien.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Returøkning under gjenoppvarming",
           "min_saving": "Minste besparelse",
           "min_room_temperature": "Laveste romtemperatur",
+          "surface_temperature_factor": "Temperaturfaktor for den kaldeste flaten",
           "max_setback": "Største senking",
           "night_start": "Natten starter",
           "night_end": "Natten slutter",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "Hvor mange K returtemperaturen øker mens huset varmes opp igjen etter en senking.",
           "min_saving": "En senking anbefales bare når den sparer minst dette per natt.",
           "min_room_temperature": "Senkingen lar aldri rommene gå under dette (mugg og komfort).",
+          "surface_temperature_factor": "For muggfaren: hvor det kaldeste hjørnet ligger mellom utetemperaturen (0) og romtemperaturen (1). 0,7 er byggereglenes minimum og passer de fleste hus; senk den ved kalde hjørner og kuldebroer (et eldre hus), et nytt, godt isolert hus kan bruke 0,8.",
           "max_setback": "Største senking i K under komforttemperaturen.",
           "night_end": "Rommene må være tilbake på komforttemperatur til dette tidspunktet.",
           "manual_heat_loss_coefficient": "0 for å lære den fra målerdataene. Sett den hvis du ikke har målerdata eller kjenner verdien.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Nattsenking"
+      },
+      "mould_risk": {
+        "name": "Muggfare"
       },
       "learning_days": {
         "name": "Dager lært"

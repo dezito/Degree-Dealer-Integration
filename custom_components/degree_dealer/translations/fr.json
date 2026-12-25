@@ -94,6 +94,7 @@
           "recovery_return_rise": "Hausse du retour pendant la remontée en température",
           "min_saving": "Économie minimale",
           "min_room_temperature": "Température de pièce minimale",
+          "surface_temperature_factor": "Facteur de température de la surface la plus froide",
           "max_setback": "Abaissement maximal",
           "night_start": "La nuit commence",
           "night_end": "La nuit se termine",
@@ -106,6 +107,7 @@
           "recovery_return_rise": "De combien de K la température de retour monte pendant que la maison se réchauffe après un abaissement.",
           "min_saving": "Un abaissement n’est conseillé que s’il économise au moins ceci par nuit.",
           "min_room_temperature": "L’abaissement ne laisse jamais les pièces descendre en dessous de cette valeur (moisissure et confort).",
+          "surface_temperature_factor": "Pour le risque de moisissure: où l'angle le plus froid se situe entre la température extérieure (0) et celle de la pièce (1). 0,7 est le minimum des règles de construction et convient à la plupart des maisons; baissez-le pour des angles froids et des ponts thermiques (une maison ancienne), une maison neuve bien isolée peut utiliser 0,8.",
           "max_setback": "Abaissement maximal en K sous la température de confort.",
           "night_end": "Les pièces doivent être de nouveau à la température de confort à cette heure.",
           "manual_heat_loss_coefficient": "0 pour l’apprendre à partir des données du compteur. Indiquez-la si vous n’avez pas de données de compteur ou si vous connaissez la valeur.",
@@ -217,6 +219,7 @@
           "recovery_return_rise": "Hausse du retour pendant la remontée en température",
           "min_saving": "Économie minimale",
           "min_room_temperature": "Température de pièce minimale",
+          "surface_temperature_factor": "Facteur de température de la surface la plus froide",
           "max_setback": "Abaissement maximal",
           "night_start": "La nuit commence",
           "night_end": "La nuit se termine",
@@ -229,6 +232,7 @@
           "recovery_return_rise": "De combien de K la température de retour monte pendant que la maison se réchauffe après un abaissement.",
           "min_saving": "Un abaissement n’est conseillé que s’il économise au moins ceci par nuit.",
           "min_room_temperature": "L’abaissement ne laisse jamais les pièces descendre en dessous de cette valeur (moisissure et confort).",
+          "surface_temperature_factor": "Pour le risque de moisissure: où l'angle le plus froid se situe entre la température extérieure (0) et celle de la pièce (1). 0,7 est le minimum des règles de construction et convient à la plupart des maisons; baissez-le pour des angles froids et des ponts thermiques (une maison ancienne), une maison neuve bien isolée peut utiliser 0,8.",
           "max_setback": "Abaissement maximal en K sous la température de confort.",
           "night_end": "Les pièces doivent être de nouveau à la température de confort à cette heure.",
           "manual_heat_loss_coefficient": "0 pour l’apprendre à partir des données du compteur. Indiquez-la si vous n’avez pas de données de compteur ou si vous connaissez la valeur.",
@@ -297,6 +301,9 @@
       },
       "night_setback": {
         "name": "Abaissement nocturne"
+      },
+      "mould_risk": {
+        "name": "Risque de moisissure"
       },
       "learning_days": {
         "name": "Jours appris"

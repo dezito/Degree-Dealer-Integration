@@ -1,9 +1,11 @@
 """Config flow, options flow and finding the entities of an area."""
 from __future__ import annotations
 
+import pytest
+
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
 from custom_components.degree_dealer.const import (
     CONF_AREAS,
@@ -104,9 +106,12 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
     )
     assert result["step_id"] == "economy"
     economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
-    assert economy["setpoint_margin"] == 0.3
+    assert (economy["setpoint_margin"], economy["surface_temperature_factor"]) == (0.3, 0.7)
+    # the mould check's temperature factor stays within what a corner can be
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(result["flow_id"], {**economy, "surface_temperature_factor": 1.2})
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.9, "setpoint_margin": 0.5}
+        result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.9, "setpoint_margin": 0.5, "surface_temperature_factor": 0.6}
     )
     assert result["step_id"] == "dashboard"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"dashboard": False})
@@ -118,6 +123,7 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
     assert options["meter_lag_days"] == 1
     assert options["return_tariff_entity_id"] == "sensor.motivation_tariff"
     assert options["setpoint_margin"] == 0.5
+    assert options["surface_temperature_factor"] == 0.6
     assert [room[ROOM_AREA] for room in options[CONF_ROOMS]] == [areas["living"], areas["bath"]]
     assert options[CONF_ROOMS][0][ROOM_MOTION] == []
     assert options[CONF_ROOMS][1][ROOM_EXCLUDE] is True

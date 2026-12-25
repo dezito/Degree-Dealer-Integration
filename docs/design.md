@@ -217,11 +217,26 @@ went back up by at least 0.5 K (recovery start; the mean, or the median of the r
 the mean up at least 0.25 K, so a heat-up in steps counts once most rooms went up), when the room was back within the setpoint
 margin of its temperature at the start (but not above comfort), the mean outdoor temperature
 and the return rise (peak after the recovery start − mean before it). A record only starts
-within 30 minutes of the night start, while the house is still at its day temperature. An
-open window before the house is warm again (until 15 minutes after the night end; a window or
-door counts as open once it has been open for 3 minutes, see the rooms below), or more
-than 20 % of the expected samples (one per 5 minutes) missing, makes the night invalid: a
-restart or outage in the night leaves a gap.
+within 30 minutes of the night start, while the house is still at its day temperature. A
+window or door opened before the house is warm again (until 15 minutes after the night end;
+it counts as open once it has been open for 3 minutes, see the rooms below) leaves its room
+out for the rest of the night (`nights.house_sample`): the record keeps each room's
+temperature and setpoint at the start (a room without one starts at its first value), and
+the house is the mean at the start plus the mean change of the rooms that count. Whenever
+those change (a room left out, a room that starts reporting late) the values are rebased so
+they go on from where they were: a room that cooled more or was set back less does not move
+the house, start a false recovery or change the depth. A sensor that is gone keeps its room at
+its last reading instead (warmer while cooling, colder while heating, so the gap gains neither
+saving nor comfort) and the room goes on from its new reading when it is back; a rebase there
+would carry what the room did during the gap into the rest of the night. While a contact is on
+but not yet open for 3 minutes the room keeps its last reading, so a thermostat's own window
+mode does not either.
+`rooms_left_out` counts them. Any open window still cuts the return peak and the heat-up rate,
+as the valves open for it, and such nights are left out of the model check (draught from the
+open room can cool the others a little more). A room left out after heating started (it would
+hide a cold room from the comfort verdict), more than half of the rooms left out, or more than
+20 % of the expected samples (one per 5 minutes) missing, makes the night invalid: a restart
+or outage in the night leaves a gap.
 
 - Comfort is judged only when the recovery started at the plan's `recovery_start` (20
   minutes slack either way: the automation may run every 10 minutes) and that start rested

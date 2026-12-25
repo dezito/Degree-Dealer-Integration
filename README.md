@@ -169,9 +169,11 @@ temperature there is no setback for such a house. Set *Temperature factor of the
 with cold corners or thermal bridges, higher (0.8) for a new, well insulated one.
 
 While a window or door in a room is open, the room pauses learning and does not decide the
-advice; an open window or door before the house is warm again also makes the night's record
-unusable. A window or door counts as open only once it has been open for 3 minutes, so a door
-opened briefly as someone passes does not void a night.
+advice; an open window or door before the house is warm again leaves that room out of the
+night's record for the rest of the night (the night is judged on the other rooms, without a
+return rise or heat-up rate, and not in the model check); one opened after heating started,
+or more than half of the rooms left out, makes the night unusable. A window or door counts as open only once it has been open for 3 minutes, so a door
+opened briefly as someone passes does not leave its room out.
 
 ## Support
 

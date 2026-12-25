@@ -185,19 +185,22 @@ def observe_night(
     window_open: bool,
     margin: float,
     setpoint_median: float | None = None,
+    invalidating: bool | None = None,
 ) -> None:
     """One sample (house means) during the night or the watch after it.
 
     setpoint_median: the median of the room setpoints. A gradual heat-up raises the rooms one
     step at a time, not all at once, so the recovery has started when most rooms went up
-    (the median) even while the mean is still less than a step up.
+    (the median) even while the mean is still less than a step up. window_open: a window or
+    door open anywhere (the valves open for it: the return peak is cut); invalidating: whether
+    it makes the night invalid (house_sample: only when too many rooms had one), else the same.
     """
     end = datetime.fromisoformat(night["end"])
     in_night = now < end
     recovering = night["recovery_start"] is not None
     if window_open:
         # until the comfort verdict: a window opened after it must not hide a cold morning
-        if night["comfort_at"] is None and now <= end + COMFORT_GRACE:
+        if (window_open if invalidating is None else invalidating) and night["comfort_at"] is None and now <= end + COMFORT_GRACE:
             night["invalid"] = "window"
         # the valves open for the window, not for the recovery; before the house is warm again
         # the peak is not complete yet
@@ -361,6 +364,110 @@ def _heat_up_split(
     return round(dead, 2), round(rate, 3), bound
 
 
+# a room's temperature, setpoint, window or door open (for OPENING_MIN_OPEN) and a contact on at all
+RoomSample = tuple[float | None, float | None, bool, bool]
+
+
+def start_rooms(night: dict[str, Any], rooms: dict[str, RoomSample]) -> None:
+    """Each room's temperature and setpoint as the night starts, so a room can be left out later."""
+    night["room_start"] = {area: [sample[0], sample[1]] for area, sample in rooms.items()}
+    setpoints = [sample[1] for sample in rooms.values() if sample[1] is not None]
+    night["setpoint_start"] = sum(setpoints) / len(setpoints) if setpoints else None
+    night["opened"] = []
+    night["room_last"] = {area: [sample[0], sample[1]] for area, sample in rooms.items()}
+    night["members"] = [None, None]
+    night["offsets"] = [0.0, 0.0, 0.0]
+
+
+def _mean_change(values: dict[str, list[float | None]], start: dict[str, list[float | None]], areas: list[str], index: int) -> float | None:
+    changes = [value - begin for area in areas if (value := values[area][index]) is not None and (begin := start[area][index]) is not None]
+    return sum(changes) / len(changes) if changes else None
+
+
+def house_sample(
+    night: dict[str, Any], now: datetime, rooms: dict[str, RoomSample]
+) -> tuple[float | None, float | None, float | None, bool, bool]:
+    """The house's indoor temperature, setpoint and median setpoint for observe_night, without
+    the rooms that had a window or door open, and whether one is open and whether that makes the
+    night invalid.
+
+    A room whose window or door opens before the comfort verdict is left out for the rest of the
+    night (it was cooled by outdoor air, its thermostat may have shut). The house is the mean at
+    the start plus the mean change of the rooms that count; whenever those change (a room left
+    out, a room without a value at the start that starts reporting) the values are rebased so they
+    go on from where they were. A sensor that is gone keeps its room at its last reading (warmer
+    while cooling, colder while heating, so no saving or comfort is gained from it) and the room
+    goes on from its new reading when it is back. A contact that is on but not yet open long
+    enough (OPENING_MIN_OPEN) also keeps the room at its last reading, so a thermostat's own window
+    mode does not move the house. The night is invalid once more than half of the rooms are left
+    out, or when one is left out after heating started (it would hide a cold room from the
+    comfort verdict). A record started by an earlier version (no room_start) has plain means and
+    any window makes it invalid.
+    """
+    samples = {area: (*sample, sample[2])[:4] for area, sample in rooms.items()}
+    any_open = any(sample[2] for sample in samples.values())
+    start: dict[str, list[float | None]] | None = night.get("room_start")
+    if not start:
+        temperatures = [sample[0] for sample in samples.values() if sample[0] is not None]
+        setpoints = [sample[1] for sample in samples.values() if sample[1] is not None]
+        return (
+            sum(temperatures) / len(temperatures) if temperatures else None,
+            sum(setpoints) / len(setpoints) if setpoints else None,
+            median(setpoints) if setpoints else None,
+            any_open,
+            any_open,
+        )
+    last: dict[str, list[float | None]] = night.setdefault("room_last", {})
+    offsets: list[float] = night.setdefault("offsets", [0.0, 0.0, 0.0])
+    members: list[list[str] | None] = night.setdefault("members", [None, None])
+    opened = set(night.get("opened") or [])
+    newly: set[str] = set()
+    if night["comfort_at"] is None and now <= datetime.fromisoformat(night["end"]) + COMFORT_GRACE:
+        newly = {area for area, sample in samples.items() if sample[2] and area in start and area not in opened}
+        night["opened"] = sorted(opened | newly)
+    # what each room reads now: a contact on or a sensor gone keeps its last reading
+    now_values: dict[str, list[float | None]] = {}
+    for area in start:
+        sample = samples.get(area)
+        previous = last.get(area, [None, None])
+        if sample is None or sample[3]:
+            now_values[area] = list(previous)
+            continue
+        last[area] = [value if value is not None else old for value, old in zip((sample[0], sample[1]), previous, strict=True)]
+        now_values[area] = list(last[area])
+        for index, value in enumerate(now_values[area]):
+            if start[area][index] is None and value is not None:
+                start[area][index] = value  # no value when the night started: from its first one
+    if night.get("setpoint_start") is None:
+        begins = [values[1] for values in start.values() if values[1] is not None]
+        night["setpoint_start"] = sum(begins) / len(begins) if begins else None
+    kept = [area for area in start if area not in night["opened"]]
+    results: list[float | None] = []
+    for index, base in ((0, night["indoor_start"]), (1, night.get("setpoint_start"))):
+        current = sorted(area for area in kept if now_values[area][index] is not None and start[area][index] is not None)
+        before = members[index]
+        if before is not None and before != current and before and current:
+            # the rooms that count changed: go on from the value the previous rooms give now
+            known = {area: now_values[area] for area in before}
+            old = _mean_change(known, start, before, index)
+            new = _mean_change(now_values, start, current, index)
+            if old is not None and new is not None:
+                offsets[index] += old - new
+            if index == 1:
+                old_setpoints = [value[1] for value in known.values() if value[1] is not None]
+                new_setpoints = [now_values[area][1] for area in current]
+                if old_setpoints and new_setpoints:
+                    offsets[2] += median(old_setpoints) - median(new_setpoints)
+        if current:
+            members[index] = current
+        change = _mean_change(now_values, start, current, index)
+        results.append(base + change + offsets[index] if change is not None and base is not None else None)
+    setpoints = [now_values[area][1] for area in (members[1] or []) if area in kept and now_values[area][1] is not None]
+    middle = median(setpoints) + offsets[2] if setpoints else None
+    invalid = 2 * len(night["opened"]) > len(start) or bool(newly and night["recovery_start"] is not None)
+    return results[0], results[1], middle, any_open, invalid
+
+
 def finish_night(night: dict[str, Any]) -> dict[str, Any]:
     """What the night did: depth, lowest temperature, recovery, comfort and return rise."""
     start = datetime.fromisoformat(night["start"])
@@ -424,6 +531,8 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         "outdoor": round(night["outdoor_sum"] / night["outdoor_count"], 1) if night["outdoor_count"] else None,
         "valid": reason is None,
         "reason": reason,
+        # rooms left out after a window or door opened in them (house_sample)
+        "rooms_left_out": len(night.get("opened") or []),
         # the model check (model_check): what the plan predicted and what the night measured
         "predicted": night.get("predicted"),
         "outdoor_planned": night.get("outdoor_planned"),
@@ -454,7 +563,7 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
     """How well the model predicted the last nights (CHECK_NIGHTS of each kind), in shadow mode (it only
     chooses the model of cooling, two_stage_in_use).
 
-    Only valid nights whose setpoints went as deep as the plan said and whose heating started at
+    Only valid nights without a room left out for a window, whose setpoints went as deep as the plan said and whose heating started at
     the plan's time count: another depth or start (the owner's own automation, a change by hand)
     is not what was predicted, a later start cools the house longer. The saving is the degree
     hours measured times the heat loss coefficient the plan used: the meter cannot show a saving
@@ -483,6 +592,8 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
             last = night.get("date")
         if not (
             night.get("valid")
+            # a room left out for a window: its draught may have cooled the others
+            and not night.get("rooms_left_out")
             and isinstance(measured, dict)
             and isinstance(predicted, dict)
             and _number(predicted.get("depth"))

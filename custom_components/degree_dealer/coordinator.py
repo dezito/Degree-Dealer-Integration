@@ -214,6 +214,8 @@ class RoomReading:
     setpoint: float | None = None
     demand: float | None = None
     window_open: bool = False
+    # a window or door contact on now, also one not yet open for OPENING_MIN_OPEN
+    opening_on: bool = False
     last_motion: datetime | None = None
     humidity: float | None = None
     # every thermostat that answers is off: the room is not heated, so not set back
@@ -649,6 +651,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             reading.demand = max(known) if known else None
 
         reading.window_open = any(_opening_open(get(entity_id), now) for entity_id in room.get(ROOM_OPENINGS, []))
+        reading.opening_on = any(
+            (state := get(entity_id)) is not None and state.state == STATE_ON for entity_id in room.get(ROOM_OPENINGS, [])
+        )
         motion_states = [state for entity_id in room.get(ROOM_MOTION, []) if (state := get(entity_id))]
         if any(state.state == STATE_ON for state in motion_states):
             reading.last_motion = now
@@ -721,6 +726,10 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             any(reading.window_open for _, reading in snapshot.rooms),
             margin,
             median(setpoints) if setpoints else None,
+            {
+                room[ROOM_AREA]: (reading.temperature, reading.setpoint, reading.window_open, reading.opening_on)
+                for room, reading in snapshot.rooms
+            },
         )
         learner.add_sample(
             now,

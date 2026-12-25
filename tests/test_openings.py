@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from homeassistant.core import HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
-from custom_components.degree_dealer.const import OPENING_MIN_OPEN
+from custom_components.degree_dealer.const import CONF_ROOMS, OPENING_MIN_OPEN, ROOM_AREA
 
 from .conftest import set_climate, set_plant
 
@@ -104,3 +104,21 @@ async def test_a_brief_opening_does_not_void_the_night(hass: HomeAssistant, entr
         recorded = {WINDOW: State(WINDOW, "on", last_changed=opened, last_updated=opened)}
         coordinator.learn(learner, now, coordinator.snapshot(recorded.get, now))
     assert seen == [False, True]
+
+
+async def test_the_night_record_knows_each_room(hass: HomeAssistant, entry) -> None:
+    """learn() gives the night each room, so a window leaves only its own room out of the night."""
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "night_start": "21:00:00", "night_end": "07:00:00"})
+    await _setup(hass, entry)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    learner = coordinator.learner
+    learner.comfort = 22.0
+    start = datetime(2026, 1, 10, 21, 5, tzinfo=dt_util.get_default_time_zone())
+    opened = start - timedelta(minutes=10)
+    states = {WINDOW: State(WINDOW, "on", last_changed=opened, last_updated=opened)}
+    coordinator.learn(learner, start, coordinator.snapshot(lambda entity_id: states.get(entity_id) or hass.states.get(entity_id), start))
+    night = learner.night
+    assert night is not None and set(night["room_start"]) == {room[ROOM_AREA] for room in entry.options[CONF_ROOMS]}
+    assert len(night["opened"]) == 1 and night["invalid"] is None

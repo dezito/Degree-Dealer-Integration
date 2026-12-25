@@ -69,6 +69,12 @@ MIN_DAY_SAMPLES = 200  # a day needs this many samples: 276 to 300 at one per 5 
 # warmer days are left out of the heat loss fit: sun and people heat the house, so the
 # energy no longer follows the indoor-outdoor difference
 HEATING_LIMIT = 12.0  # °C daily mean outdoor temperature
+# the day's sun (for the heat loss fit with the sun): its sum, the clear-sky sun of the samples
+# that had a value and of the whole day, and the share of the day's clear-sky sun that may lack
+# a value (filled in from the rest of the day)
+SUN_KEYS = ("sun", "_clear_have", "_clear_day")
+SUN_MISSING_MAX = 0.1
+SAMPLES_PER_DAY = 288  # 5 minute samples in 24 hours
 
 
 def _time(value: str | None) -> datetime | None:
@@ -376,6 +382,9 @@ class HouseLearner:
     day: str | None = None
     sums: dict[str, float] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=dict)
+    # where today's sun comes from ("cloud" or "sensor:<entity>"): a day of one source is never
+    # fitted with another's
+    sun_source: str | None = None
     comfort: float | None = None
     # result of learning from the recorder history (None = not done yet)
     history: dict[str, Any] | None = None
@@ -408,8 +417,16 @@ class HouseLearner:
         if len(self.meter_days) > MAX_DAYS:
             self.meter_days = dict(sorted(self.meter_days.items())[-MAX_DAYS:])
 
-    def add_sample(self, now: datetime, values: dict[str, float | None], meter_kwh: float | None) -> None:
-        """Add one sample to today's means; the first sample of a new day closes the previous one."""
+    def add_sample(
+        self, now: datetime, values: dict[str, float | None], meter_kwh: float | None, sun_source: str | None = None
+    ) -> None:
+        """Add one sample to today's means; the first sample of a new day closes the previous one.
+
+        values may hold the sun (W/m² or W), _clear_have (the clear-sky W/m² now, for a sample with
+        a value of the sun) and _clear_day (the clear-sky W/m² summed over the day's samples): they
+        decide whether the day has its sun (_day_sun). A sample with the sun from another source
+        starts the day's sun again.
+        """
         today = now.date().isoformat()
         if self.day != today:
             if self.day is not None:
@@ -417,6 +434,12 @@ class HouseLearner:
             self.day = today
             self.sums = {}
             self.counts = {}
+            self.sun_source = sun_source
+        if sun_source is not None and sun_source != self.sun_source:
+            for key in SUN_KEYS:
+                self.sums.pop(key, None)
+                self.counts.pop(key, None)
+            self.sun_source = sun_source
         for key, value in values.items():
             if value is not None:
                 self.sums[key] = self.sums.get(key, 0.0) + value
@@ -426,9 +449,11 @@ class HouseLearner:
         # the first reading of the new day is the reading at the end of the closed day
         record: dict[str, Any] = {"date": self.day, "meter_kwh": meter_kwh, "samples": self.counts.get("indoor", 0)}
         for key, total in self.sums.items():
-            if key == "sun" and self.counts[key] < MIN_DAY_SAMPLES:
-                continue  # the sun of part of a day says nothing of the day (the nights alone would be 0)
+            if key.startswith("_") or key == "sun":
+                continue
             record[key] = round(total / self.counts[key], 3)
+        if (sun := self._day_sun()) is not None and self.sun_source is not None:
+            record["sun"], record["sun_source"] = round(sun, 3), self.sun_source
         self.days = [day for day in self.days if day["date"] != self.day] + [record]
         self.days = self.days[-MAX_DAYS:]
 
@@ -519,6 +544,21 @@ class HouseLearner:
         """(indoor - outdoor, kWh) per full day (heat_loss_days without the dates)."""
         return [(difference, energy) for _, difference, energy in self.heat_loss_days(lag_days)]
 
+    def _day_sun(self) -> float | None:
+        """The day's sun as a mean over 24 hours (so W/m² × 24 h is the day's sunshine, also on a day
+        of a clock change), or None when the samples with a value miss more than SUN_MISSING_MAX of
+        the day's clear-sky sun: the nights alone would read as a dull day, and a gap is weighed by
+        how much sun it could have had (an inverter waking up after sunrise misses little)."""
+        if self.counts.get("sun", 0) < MIN_DAY_SAMPLES or not self.counts.get("_clear_day"):
+            return None
+        expected = self.sums["_clear_day"] / self.counts["_clear_day"]
+        if expected <= 0:
+            return 0.0  # the sun never rose
+        have = self.sums.get("_clear_have", 0.0)
+        if have < (1 - SUN_MISSING_MAX) * expected:
+            return None
+        return self.sums["sun"] * expected / have / SAMPLES_PER_DAY
+
     def heat_loss_days(self, lag_days: int = 0) -> list[tuple[date, float, float]]:
         """(day, indoor - outdoor, kWh) per full day, oldest first.
 
@@ -527,12 +567,14 @@ class HouseLearner:
         """
         return [(day, record["indoor"] - record["outdoor"], energy) for day, record, energy in self._heat_loss_records(lag_days)]
 
-    def heat_loss_sun_days(self, lag_days: int = 0) -> list[tuple[date, float, float, float]]:
-        """(day, indoor - outdoor, sunshine in kWh/m², kWh) of the heat_loss_days with the sun all day."""
+    def heat_loss_sun_days(self, lag_days: int = 0, source: str = "cloud") -> list[tuple[date, float, float, float]]:
+        """(day, indoor - outdoor, sunshine in kWh/m² or kWh of solar power, kWh) of the
+        heat_loss_days with the sun of this source all day."""
         return [
             (day, record["indoor"] - record["outdoor"], record["sun"] * 24 / 1000, energy)
             for day, record, energy in self._heat_loss_records(lag_days)
-            if isinstance(record.get("sun"), int | float) and record["sun"] >= 0
+            # a day without its source was judged by an earlier rule: not used
+            if isinstance(record.get("sun"), int | float) and record["sun"] >= 0 and record.get("sun_source") == source
         ]
 
     def _heat_loss_records(self, lag_days: int) -> list[tuple[date, dict[str, Any], float]]:
@@ -586,6 +628,7 @@ class HouseLearner:
             "history": self.history,
             "meter_days": self.meter_days,
             "meter_per_day": self.meter_per_day,
+            "sun_source": self.sun_source,
             "last_tariff": self.last_tariff,
             "exploring": self.exploring,
             "night_plan": self.night_plan,
@@ -604,6 +647,7 @@ class HouseLearner:
             day=data.get("day"),
             sums=dict(data.get("sums", {})),
             counts=dict(data.get("counts", {})),
+            sun_source=data["sun_source"] if isinstance(data.get("sun_source"), str) else None,
             comfort=data.get("comfort"),
             # a status that is no dictionary is damaged: not done yet, so the replay runs again
             history=data["history"] if isinstance(data.get("history"), dict) else None,

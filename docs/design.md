@@ -137,21 +137,42 @@ not matter; close to it, set the setback depth by hand.
   are left out and the line is fitted again.
 - The sun in the heat loss fit (`model.fit_heat_loss_sun`, `solar.py`): sunny days are often
   the cold, clear ones (in spring the mild ones), so the sun's heat through the windows bends
-  a line of energy against degree days. Each 5 minute sample has the sunshine of a clear sky
-  at the sun's elevation (Haurwitz, from Home Assistant's latitude and longitude) less what
-  the weather entity's `cloud_coverage` takes away (Kasten and Czeplak); a day keeps its mean
-  only with a cloud cover in at least 200 samples (a cloud cover only at night would read as
-  a dull day). The fit is energy = a × K + base - area × kWh/m² of sunshine, with the same
-  outlier pass; area is the window facing the sun as a whole in m². It needs 14 such days at
-  least 2 K and 0.2 kWh/m² apart, and is refused for a negative area (a sun that costs heat)
-  or one above 40 m². A higher UA makes a setback pay more, so the fit with the sun is in
+  a line of energy against degree days. Each 5 minute sample has the sunshine of the sensor
+  chosen with the plant (`sun_entity_id`: solar power in W/kW, best the panels' DC input
+  without a battery, or irradiance in W/m²), else that of a clear sky at the sun's elevation
+  (Haurwitz, from Home Assistant's latitude and longitude) less what the weather entity's
+  `cloud_coverage` takes away (Kasten and Czeplak). With the sun down it is 0 whatever the
+  source says (an inverter that sleeps goes unavailable). A day keeps its sun only with at
+  least 200 samples of it whose clear-sky sun (`solar.clear_sky_sum` over the local day's
+  5 minute samples, 23 or 25 hours on a clock change) holds at least 90 % of the day's: in
+  December the nights alone are 204 samples of 0, and Home Assistant down over the daylight
+  leaves samples absent rather than without a value, so a count of samples would let a day
+  without the sun pass as a dull one. A gap is weighed by the sun it could have had (an
+  inverter that wakes after sunrise misses little) and filled in from the rest of the day:
+  the day's sun is the sum of its samples × the day's clear-sky sum ÷ that of the samples
+  with a value, over 288 (a mean over 24 hours, so × 24 h is the day's sunshine also on a day
+  of a clock change). Each day records its source (`cloud` or `sensor:<entity>`); a sample of
+  another source starts the day's sun again, the fit only uses days of the source chosen now,
+  and a day without a source (stored by the first version, judged by an earlier rule) is not
+  used. The fit is energy = a × K + base - area × sunshine per day, with the same
+  outlier pass; area is the window facing the sun as a whole in m² (with solar power: kWh of
+  heat per kWh the panels produce). It needs 14 such days at least 2 K and 0.2 kWh/m² (kWh)
+  apart, with a correlation of K and sunshine of at most 0.9 (days whose sun only follows the
+  cold cannot split the two), and is refused for a negative area (a sun that costs heat) or
+  one above 40. A curtailed inverter (export limit, full battery) reads too little sun; the
+  check below finds that out. A higher UA makes a setback pay more, so the fit with the sun is in
   shadow mode until `model.energy_check` shows it predicted the meter better: on the last 30
   days with the sun, each from the days before it, against the fit without the sun on the
   same days, at least 20 days with a median absolute error 5 % smaller (strictly: two exact
   fits are not "better") and a mean absolute error not larger, and the newest of them at
   most 7 days before the newest day of the check (a weather entity that lost its cloud cover
-  falls back). Then the UA is the one with the sun (`ua_source` `learnt_sun`). Days from the
-  long-term statistics have no sun, so the fit with the sun starts with the recorded states.
+  falls back). Then the UA is the one with the sun (`ua_source` `learnt_sun`). The check is
+  worked out before the calculation of each update, and only a check of the very days of the
+  fit proves it (`_energy_check_days` equals the days now): a check of another learner (before
+  *Learn from history*) or of the days before a day closed in this update proves nothing.
+  Days from the long-term statistics have no sun: *Learn from history* gives such a day the sun
+  the live learner measured on it, so the fit with the sun is not lost; a day replayed from
+  the recorded states judges its own sun.
   It is only a correction: the horizontal sunshine stands for the sun on the windows, whose
   share changes with the season.
 - Cooling rate (time constant) is learnt from night-time room cooling, only while the

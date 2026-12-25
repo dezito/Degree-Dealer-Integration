@@ -1,15 +1,16 @@
-"""Pure maths: the sun on the house, from where the sun is and how cloudy the weather says it is.
+"""Pure maths: the sun on the house, from a solar power or irradiance sensor or from where the
+sun is and how cloudy the weather says it is.
 
-There is no sun sensor in most homes, so the sunshine is worked out: the global horizontal
-irradiance of a clear sky at the sun's elevation (Haurwitz), less what the cloud cover of the
-weather entity takes away (Kasten and Czeplak). It is only a measure of how sunny a day was: the
-heat loss fit learns how much of it reaches the rooms through the windows.
+Without a sensor the sunshine is worked out: the global horizontal irradiance of a clear sky at
+the sun's elevation (Haurwitz), less what the cloud cover of the weather entity takes away
+(Kasten and Czeplak). Either is only a measure of how sunny a day was: the heat loss fit learns
+how much of it reaches the rooms through the windows.
 """
 
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 
 def sun_elevation(moment: datetime, latitude: float, longitude: float) -> float:
@@ -51,11 +52,49 @@ def clear_sky_irradiance(elevation: float) -> float:
 
 
 def irradiance(moment: datetime, latitude: float, longitude: float, cloud_coverage: float | None) -> float | None:
-    """W/m² of sun now, from the cloud cover in % (the weather entity's cloud_coverage).
-
-    None without a cloud cover, also at night: a day must have it all day to say how sunny it was.
-    """
+    """W/m² of sun now, from the cloud cover in % (the weather entity's cloud_coverage); None without one."""
     if cloud_coverage is None or not math.isfinite(cloud_coverage):
         return None
     cloud = min(max(cloud_coverage, 0.0), 100.0) / 100
     return clear_sky_irradiance(sun_elevation(moment, latitude, longitude)) * (1 - 0.75 * cloud**3.4)
+
+
+SAMPLE = timedelta(minutes=5)
+
+
+def clear_sky_sum(start: datetime, end: datetime, latitude: float, longitude: float) -> float:
+    """The clear-sky W/m² summed over the 5 minute samples from start to end (a local day: give
+    its start and the next day's, so a day of a clock change has its 23 or 25 hours).
+
+    A day's samples with a value must hold most of it: a gap at noon misses far more sun than one
+    at sunrise, when an inverter that slept wakes up.
+    """
+    total = 0.0
+    moment = start.astimezone(UTC)
+    stop = end.astimezone(UTC)
+    while moment < stop:
+        total += clear_sky_irradiance(sun_elevation(moment, latitude, longitude))
+        moment += SAMPLE
+    return total
+
+
+# what a sensor's unit is worth in W (solar power) or W/m² (irradiance)
+POWER_UNITS = {"W": 1.0, "kW": 1000.0, "MW": 1_000_000.0}
+IRRADIANCE_UNITS = {"W/m²": 1.0, "W/m2": 1.0, "kW/m²": 1000.0, "kW/m2": 1000.0}
+
+
+def sensor_sunshine(value: float | None, unit: str | None) -> tuple[float | None, str | None]:
+    """(W or W/m², "power" or "irradiance") from a solar power or irradiance sensor.
+
+    None for a missing value or a unit that is neither; a negative value (an inverter that counts
+    its own use) is no sun.
+    """
+    if unit in POWER_UNITS:
+        kind, factor = "power", POWER_UNITS[unit]
+    elif unit in IRRADIANCE_UNITS:
+        kind, factor = "irradiance", IRRADIANCE_UNITS[unit]
+    else:
+        return None, None
+    if value is None or not math.isfinite(value):
+        return None, kind
+    return max(value, 0.0) * factor, kind

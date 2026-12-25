@@ -28,6 +28,7 @@ from .const import (
     CONF_RETURN,
     CONF_ROOMS,
     CONF_SUPPLY,
+    CONF_SUN,
     CONF_WEATHER,
     ROOM_ENTITY_KEYS,
     ROOM_TEMPERATURES,
@@ -130,7 +131,7 @@ async def async_energy_days(hass: HomeAssistant, statistic_id: str, start: datet
 
 
 def _entity_ids(options: dict[str, Any]) -> list[str]:
-    ids = [options.get(key) for key in (CONF_SUPPLY, CONF_RETURN, CONF_OUTDOOR, CONF_WEATHER, CONF_HEAT_ENERGY)]
+    ids = [options.get(key) for key in (CONF_SUPPLY, CONF_RETURN, CONF_OUTDOOR, CONF_WEATHER, CONF_SUN, CONF_HEAT_ENERGY)]
     for room in options.get(CONF_ROOMS, []):
         for key in ROOM_ENTITY_KEYS:
             ids.extend(room.get(key) or [])

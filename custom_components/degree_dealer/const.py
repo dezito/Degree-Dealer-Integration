@@ -26,6 +26,8 @@ CONF_SUPPLY = "supply_temperature_entity_id"
 CONF_RETURN = "return_temperature_entity_id"
 CONF_OUTDOOR = "outdoor_temperature_entity_id"
 CONF_WEATHER = "weather_entity_id"
+# the sun for the heat loss fit: solar power (W) or irradiance (W/m²); else the weather's cloud cover
+CONF_SUN = "sun_entity_id"
 CONF_SUPPLY_REFERENCE = "supply_reference_entity_id"
 CONF_SUPPLY_MIN = "supply_min_temperature"
 CONF_SUPPLY_MAX = "supply_max_temperature"
@@ -91,6 +93,7 @@ PLANT_KEYS = (
     CONF_RETURN,
     CONF_OUTDOOR,
     CONF_WEATHER,
+    CONF_SUN,
     CONF_CONTROL_MODE,
     CONF_SUPPLY_REFERENCE,
     CONF_SUPPLY_MIN,

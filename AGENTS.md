@@ -132,7 +132,7 @@ custom_components/degree_dealer/
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
 ├── model.py         Pure maths: heat loss fit, supply advice, setback economics
 ├── mould.py         Pure maths: humidity at the coldest surface, mould risk, lowest temperature without mould
-├── solar.py         Pure maths: the sun's elevation and the sunshine from the cloud cover
+├── solar.py         Pure maths: the sun's elevation, the sunshine from the cloud cover or a solar power or irradiance sensor
 ├── nights.py        Night records and the night plan: test depths, cap, recovery start,
 │                    house heat-up rate
 ├── sensor.py        The published sensors

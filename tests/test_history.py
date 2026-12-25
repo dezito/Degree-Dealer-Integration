@@ -1,7 +1,7 @@
 """Learning from the recorder: statistics, recorded states and the replay."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import math
 
 import pytest
@@ -14,15 +14,18 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
+from custom_components.degree_dealer.const import CONF_OUTDOOR, CONF_SUN, CONF_WEATHER
 from custom_components.degree_dealer.history import (
     FULL_DAY,
     HistoryReader,
     async_learn_from_history,
+    carry_over,
     daily_records_from_statistics,
     drop_statistics_readings,
     energy_days_from_statistics,
 )
 from custom_components.degree_dealer.learning import HouseLearner
+from custom_components.degree_dealer.solar import sun_elevation
 
 from .conftest import set_climate, set_plant
 
@@ -238,3 +241,92 @@ async def test_the_replay_keeps_the_last_tariff_read(hass: HomeAssistant, entry,
     learner = await async_learn_from_history(hass, coordinator)
     assert learner.history["status"] == "done"
     assert learner.last_tariff == tariff
+
+
+@pytest.mark.parametrize("source", ["cloud", "sensor"])
+async def test_the_replay_learns_nothing_from_a_weather_entity_or_sun_sensor_that_stopped(
+    hass: HomeAssistant, entry, freezer, source: str
+) -> None:
+    """A weather entity or solar sensor that stopped, replayed from the real recorder.
+
+    The recorder gives each day's first state the day's midnight as its time; the replay keeps the
+    real time of a state that did not change (history.carry_over), so a weather entity that stopped
+    gives no temperature after the next midnight, as live (coordinator.snapshot), and the day and
+    night with part of it are no means (learning.OUTDOOR_SHARE_MIN, nights.MAX_MISSING_SHARE).
+    The sun of a stopped source is lost by the rule of solar.stuck as live."""
+    day = [dt_util.start_of_local_day(date(2026, 1, 10)) + timedelta(days=offset) for offset in range(4)]
+    stopped = day[1] + timedelta(hours=10)
+    options = {**entry.options, CONF_WEATHER: "weather.home"}
+    if source == "cloud":
+        options[CONF_OUTDOOR] = None  # the outdoor temperature from the weather entity
+    else:
+        options[CONF_SUN] = "sensor.pv_power"
+    hass.config_entries.async_update_entry(entry, options=options)
+    latitude, longitude = hass.config.latitude, hass.config.longitude
+    now = day[0] - timedelta(hours=2)
+    freezer.move_to(now)
+    set_plant(hass, outdoor=3.5)
+    set_climate(hass, "climate.living_trv", 21.0, 21.0, "idle")
+    set_climate(hass, "climate.bath_trv", 21.0, 21.0, "idle")
+    step = 0
+    while now <= stopped:  # updated every 30 minutes until it stops (each write differs, or it is no update)
+        freezer.move_to(now)
+        hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "cloud_coverage": (40, 60)[step % 2]})
+        sunny = sun_elevation(now, latitude, longitude) > 0
+        hass.states.async_set("sensor.pv_power", (("0", "0.0"), ("800", "810"))[sunny][step % 2], {"unit_of_measurement": "W"})
+        await hass.async_block_till_done()
+        now += timedelta(minutes=30)
+        step += 1
+    await async_wait_recording_done(hass)
+
+    freezer.move_to(day[3] + timedelta(hours=12))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    learner = entry.runtime_data.learner
+    assert learner.history["status"] == "done"
+    records = {record["date"]: record for record in learner.days}
+    dates = [start.date().isoformat() for start in day[:3]]
+    before, last_update, after = (records[found] for found in dates)
+    assert all(record["samples"] == 288 for record in (before, last_update, after))
+    # the sun only while its source still moved
+    assert (before["sun_source"], before["sun"] > 0) == ("cloud" if source == "cloud" else "sensor:sensor.pv_power", True)
+    assert "sun" not in last_update and "sun" not in after
+    if source == "cloud":
+        # the whole day; three hours past the last update (13 h); none (not the three hours past
+        # midnight the recorder's start state alone would give)
+        assert [record["outdoor_samples"] for record in (before, last_update, after)] == [288, 13 * 12, 0]
+        learner.add_meter_days(dict.fromkeys(dates, 50.0))
+        assert [found for found, _, _ in learner.heat_loss_days()] == [day[0].date()]
+        # the night before the stop has its outdoor temperature; the two after it have none
+        nights = {night["date"]: night["outdoor"] for night in learner.nights}
+        assert [nights[found] for found in dates] == [3.5, None, None]
+
+
+def test_a_start_state_that_did_not_change_keeps_its_real_times() -> None:
+    """The recorder gives a period's start state the period's start as its time (carry_over)."""
+    midnight = datetime(2026, 1, 11, 8, 0, tzinfo=dt_util.UTC)
+    evening = midnight - timedelta(hours=3)
+    weather = State("weather.home", "cloudy", {"temperature": 3.5}, last_changed=evening - timedelta(hours=5), last_updated=evening)
+    window = _state("binary_sensor.living_window", "on", evening)
+    previous = {weather.entity_id: weather, window.entity_id: window}
+    later = _state("binary_sensor.living_window", "off", midnight + timedelta(hours=2))
+    states = {
+        # unchanged: the start state is the state of the evening, with its times
+        weather.entity_id: [State(weather.entity_id, "cloudy", {"temperature": 3.5}, last_changed=midnight, last_updated=midnight)],
+        window.entity_id: [_state(window.entity_id, "on", midnight), later],
+        # no chunk before it: as recorded
+        "sensor.new": [_state("sensor.new", "1", midnight)],
+    }
+    carried = carry_over(states, previous, midnight)
+    # a State compares without its times: the very states are checked
+    assert len(carried[weather.entity_id]) == 1 and carried[weather.entity_id][0] is weather
+    assert [state is expected for state, expected in zip(carried[window.entity_id], (window, later), strict=True)] == [True, True]
+    assert carried["sensor.new"][0] is states["sensor.new"][0]
+
+    # changed, also only in an attribute, or a first state that is no start state: as recorded
+    for first in (
+        State(weather.entity_id, "rainy", {"temperature": 3.5}, last_changed=midnight, last_updated=midnight),
+        State(weather.entity_id, "cloudy", {"temperature": 2.0}, last_changed=midnight, last_updated=midnight),
+        State(weather.entity_id, "cloudy", {"temperature": 3.5}, last_changed=midnight, last_updated=midnight + timedelta(minutes=1)),
+    ):
+        assert carry_over({weather.entity_id: [first]}, previous, midnight)[weather.entity_id][0] is first

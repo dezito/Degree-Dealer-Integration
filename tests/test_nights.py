@@ -15,7 +15,7 @@ from custom_components.degree_dealer.nights import (
     depth_cap,
     depth_counts,
     finish_night,
-    learnt_heat_up_rate,
+    learnt_heat_up,
     learnt_return_rise,
     merge_nights,
     new_night,
@@ -446,6 +446,12 @@ def test_a_night_stored_by_an_earlier_version_is_still_observed():
 
 def _rated(rate, valid=True, days_ago=1):
     return {"depth": 1.0, "valid": valid, "heat_up_rate": rate, "end": (END - timedelta(days=days_ago)).isoformat()}
+
+
+def learnt_heat_up_rate(nights, now):
+    """The learnt rate of nights without a dead time (the whole recoveries' rate)."""
+    heat_up = learnt_heat_up(nights, now)
+    return heat_up.rate if heat_up is not None else None
 
 
 def test_learnt_heat_up_rate_from_the_last_nights():

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.degree_dealer.learning import HouseLearner, RoomLearner
+from custom_components.degree_dealer.nights import learnt_heat_up
 
 TZ = ZoneInfo("Europe/Copenhagen")
 STEP = timedelta(minutes=5)
@@ -321,8 +322,8 @@ def test_house_heat_up_rate_comes_from_the_nights_not_the_rooms() -> None:
     house = HouseLearner()
     house.room("living").heat_up_rate = 2.0
     now = datetime(2026, 1, 10, 12, tzinfo=UTC)
-    assert house.heat_up_rate(now) is None
+    assert learnt_heat_up(house.nights, now) is None
     house.nights = [
         {"valid": True, "heat_up_rate": rate, "end": (now - timedelta(days=1)).isoformat()} for rate in (0.8, 0.9, 1.0)
     ]
-    assert house.heat_up_rate(now) == pytest.approx(0.85)
+    assert learnt_heat_up(house.nights, now).rate == pytest.approx(0.85)

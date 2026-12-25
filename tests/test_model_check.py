@@ -193,8 +193,11 @@ def test_night_prediction() -> None:
     predicted = night_prediction(option, 22.0, 131.04, 1.0, 0.3, True)
     # warm again within the margin: 1.6 K - 0.3 K at 1 K/h
     assert predicted == {
-        "depth": 2.0, "drop": 1.6, "saving_kwh": 1.234, "recovery_hours": 1.3, "ua": 131.0, "heat_up_rate": 1.0, "rate_learnt": True
+        "depth": 2.0, "drop": 1.6, "saving_kwh": 1.234, "recovery_hours": 1.3, "ua": 131.0, "heat_up_rate": 1.0, "rate_learnt": True,
+        "dead_time": None,
     }
+    # after a learnt dead time
+    assert night_prediction(option, 22.0, 131.0, 1.0, 0.3, True, 0.4)["recovery_hours"] == 1.7
     assert night_prediction(option, 22.0, 131.0, 0.0, 0.3, False)["recovery_hours"] is None
 
 

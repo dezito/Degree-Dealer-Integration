@@ -8,7 +8,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, DEFAULT_HEAT_UP_RATE
 from custom_components.degree_dealer.learning import HouseLearner
-from custom_components.degree_dealer.nights import new_night
+from custom_components.degree_dealer.nights import HeatUp, new_night
 
 from .conftest import set_climate, set_plant
 
@@ -129,7 +129,9 @@ async def test_advice_is_the_best_depth_within_the_cap(hass: HomeAssistant, entr
 
 async def test_a_test_depth_that_cannot_be_recovered_is_skipped(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
     # 10 h night at 0.3 K/h: only 2 K leaves two hours to cool (3 K needs 10 h of heating)
-    monkeypatch.setattr(HouseLearner, "heat_up_rate", lambda self, now: 0.3)
+    monkeypatch.setattr(
+        "custom_components.degree_dealer.coordinator.learnt_heat_up", lambda nights, now: HeatUp(0.3, None, None, 3)
+    )
     hass.config_entries.async_update_entry(entry, options={**entry.options, "manual_heat_loss_coefficient": 200.0})
     await _setup(hass, entry, freezer, _at(10, 18))
     await _switch(hass, True)
@@ -140,6 +142,7 @@ async def test_a_test_depth_that_cannot_be_recovered_is_skipped(hass: HomeAssist
         {"start": _at(day, 21).isoformat(), "depth": depth, "valid": True} for day in (1, 2, 3, 4, 5, 6) for depth in (1.0, 2.0)
     ][:6]
     await _refresh(hass, entry, freezer, _at(10, 20, 30))
+    assert (coordinator.data.heat_up_rate, coordinator.data.heat_up_rate_learnt) == (0.3, True)
     plan = coordinator.learner.night_plan
     # 1 K and 2 K have their three nights; 3 K is skipped, so the model picks
     assert plan is not None and plan["mode"] == "advice"

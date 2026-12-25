@@ -5,12 +5,13 @@ them. The owner's own automation applies the depth; Degree Dealer never writes a
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 import math
 from statistics import quantiles
 from typing import Any
 
-from .model import RECOVERY_MARGIN_HOURS, SetbackOption, recovery_offset
+from .model import SetbackOption, recovery_lead, recovery_offset
 
 # the depths tried while trying setbacks is switched on, and the valid nights wanted of each
 TEST_DEPTHS = (1.0, 2.0, 3.0)
@@ -69,6 +70,21 @@ RECOVERY_RATE_RANGE = (0.05, 3.0)  # K/h
 # only rates from nights this recent count: last season's house, presetting or automation is
 # not this one's, and a rate too slow to allow a setback ages out (back to the 1 K cap)
 RECOVERY_RATE_MAX_AGE = timedelta(days=30)
+# the heating's dead time: from the start of heating until the house mean rose this much, less the
+# time the rise after it says that took (the radiators and pipes warm up first). A night whose
+# rise after it is too short for a rate gives none; longer than the maximum is not a dead time
+DEAD_TIME_RISE = 0.2  # K
+DEAD_TIME_MAX = 3.0  # h
+# the heat-up rate (after the dead time) follows the outdoor temperature once this many recent
+# nights (of at most the last OUTDOOR_FIT_MAX_NIGHTS within RECOVERY_RATE_MAX_AGE: an older night
+# is another season's plant) span at least OUTDOOR_FIT_SPREAD; the slope is kept within
+# OUTDOOR_SLOPE_RANGE (K/h per K), and it makes the rate at most OUTDOOR_FASTER_MAX faster than
+# learnt (a few nights' fit is noisy, and a faster rate starts the heating later)
+OUTDOOR_FIT_NIGHTS = 6
+OUTDOOR_FIT_MAX_NIGHTS = 20
+OUTDOOR_FIT_SPREAD = 3.0  # K
+OUTDOOR_SLOPE_RANGE = (-0.1, 0.1)
+OUTDOOR_FASTER_MAX = 0.25  # share of the learnt rate
 # the median room setpoint going up starts the recovery only when the mean went up this much
 # too (in a larger house, one room changed by hand is not a recovery)
 RECOVERY_MEAN_STEP = 0.25  # K
@@ -120,6 +136,8 @@ def new_night(
         "lowest": None,
         "recovery_start": None,
         "indoor_recovery": None,
+        "dead_at": None,
+        "indoor_dead": None,
         "comfort_at": None,
         "indoor_comfort": None,
         "indoor_last": None,
@@ -209,6 +227,9 @@ def observe_night(
             night["indoor_recovery"] = indoor
         night["indoor_last"] = indoor
         night["last_at"] = now.isoformat()
+        # the end of the dead time: the first sample DEAD_TIME_RISE above where heating started
+        if night.get("dead_at") is None and indoor >= night["indoor_recovery"] + DEAD_TIME_RISE:
+            night["dead_at"], night["indoor_dead"] = now.isoformat(), indoor
     if return_temperature is None:
         if in_night or recovering:
             night["return_missing"] += 1
@@ -287,6 +308,41 @@ def _recovery_rate(night: dict[str, Any], recovery: datetime | None, comfort_at:
     return round(max(rate, low), 3), bound
 
 
+def _heat_up_split(
+    night: dict[str, Any], recovery: datetime | None, comfort_at: datetime | None
+) -> tuple[float | None, float | None, bool]:
+    """(dead time in h, heat-up rate after it in K/h, bound) of this night's recovery.
+
+    The rate is the rise from the end of the dead time (DEAD_TIME_RISE above where heating
+    started) until warm again; the dead time is the time until then less what that rate needs
+    for the first DEAD_TIME_RISE. One that was not warm again counts as a bound, as the whole
+    recovery's rate does. A window during the recovery leaves the night out.
+    """
+    dead_at, dead_temp, start_temp = _time(night.get("dead_at")), night.get("indoor_dead"), night.get("indoor_recovery")
+    if recovery is None or dead_at is None or dead_temp is None or start_temp is None or night.get("return_cut"):
+        return None, None, False
+    if comfort_at is not None:
+        temp, at, bound = night.get("indoor_comfort"), comfort_at, False
+    else:
+        temp, at, bound = night.get("indoor_last"), _time(night.get("last_at")), True
+    if temp is None or at is None:
+        return None, None, False
+    hours = _hours_between(dead_at, at)
+    rise = temp - dead_temp
+    if rise < RECOVERY_RATE_MIN_RISE or (bound and hours < RECOVERY_RATE_MIN_BOUND_HOURS):
+        return None, None, False
+    low, high = RECOVERY_RATE_RANGE
+    rate = rise / max(hours, RECOVERY_RATE_MIN_HOURS)
+    if rate > high:
+        return None, None, False
+    rate = max(rate, low)
+    waited = _hours_between(recovery, dead_at)
+    dead = min(max(waited - (dead_temp - start_temp) / rate, 0.0), waited)
+    if dead > DEAD_TIME_MAX:
+        return None, None, False
+    return round(dead, 2), round(rate, 3), bound
+
+
 def finish_night(night: dict[str, Any]) -> dict[str, Any]:
     """What the night did: depth, lowest temperature, recovery, comfort and return rise."""
     start = datetime.fromisoformat(night["start"])
@@ -327,6 +383,7 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         reason = "missing"
     lowest = night["lowest"]
     rate, rate_bound = _recovery_rate(night, recovery, comfort_at) if reason is None else (None, False)
+    dead, after, after_bound = _heat_up_split(night, recovery, comfort_at) if reason is None else (None, None, False)
     return {
         "date": night["start"][:10],
         "start": night["start"],
@@ -342,6 +399,10 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         "return_rise": return_rise,
         "heat_up_rate": rate,
         "heat_up_rate_bound": rate_bound,
+        # the same recovery split into the heating's dead time and the rate after it
+        "dead_time": dead,
+        "heat_up_rate_after": after,
+        "heat_up_rate_after_bound": after_bound,
         "outdoor": round(night["outdoor_sum"] / night["outdoor_count"], 1) if night["outdoor_count"] else None,
         "valid": reason is None,
         "reason": reason,
@@ -379,8 +440,8 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
     is not what was predicted, a later start cools the house longer. The saving is the degree
     hours measured times the heat loss coefficient the plan used: the meter cannot show a saving
     this small (the days vary more), the heat loss coefficient is checked on its own
-    (model.energy_check). The heat-up time predicted is the rise the house really needed at the
-    plan's heat-up rate (how deep it cooled is the drop's check), only for a learnt rate (a
+    (model.energy_check). The heat-up time predicted is the plan's dead time plus the rise the
+    house really needed at the plan's heat-up rate (how deep it cooled is the drop's check), only for a learnt rate (a
     guessed one says nothing about the model); one that was not warm again counts with the time
     and rise so far and is counted as unfinished. The outdoor temperature is checked for nights
     planned with the forecast, also nights with a window open (it does not change the weather).
@@ -417,6 +478,7 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
         if _number(predicted.get("saving_kwh")) and _number(predicted.get("ua")) and _number(measured.get("kelvin_hours")):
             pairs["saving_kwh"].append((predicted["saving_kwh"], predicted["ua"] * measured["kelvin_hours"] / 1000))
         rate, rise = predicted.get("heat_up_rate"), measured.get("recovery_rise")
+        dead = predicted.get("dead_time") if _number(predicted.get("dead_time")) else 0.0
         if (
             predicted.get("rate_learnt") is True
             and _number(rate)
@@ -425,7 +487,7 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
             and _number(measured.get("recovery_hours"))
         ):
             # a house that did not rise at all (still cold when the watch ended) counts too: the worst case
-            pairs["recovery_hours"].append((max(rise, 0.0) / rate, measured["recovery_hours"]))
+            pairs["recovery_hours"].append((dead + max(rise, 0.0) / rate, measured["recovery_hours"]))
             unfinished.append(bool(measured.get("recovery_bound")))
     check: dict[str, Any] = {key: _summary(values[-CHECK_NIGHTS:]) for key, values in pairs.items()}
     if check["recovery_hours"] is not None:
@@ -435,23 +497,30 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def night_prediction(
-    option: SetbackOption, comfort: float, ua: float, heat_up_rate: float, margin: float, rate_learnt: bool
+    option: SetbackOption,
+    comfort: float,
+    ua: float,
+    heat_up_rate: float,
+    margin: float,
+    rate_learnt: bool,
+    dead_time: float | None = None,
 ) -> dict[str, Any]:
     """What the model says a night at the option's depth does, in the terms the night records.
 
     drop: below comfort at the lowest; saving_kwh: the lower heat loss; recovery_hours: from the
-    start of heating until within the margin of comfort (when a night counts as warm again), at
-    heat_up_rate (rate_learnt: learnt from the nights, not the default).
+    start of heating until within the margin of comfort (when a night counts as warm again): the
+    dead time, then heat_up_rate (rate_learnt: learnt from the nights, not the default).
     """
     drop = max(comfort - option.lowest_temperature, 0.0)
     return {
         "depth": option.depth,
         "drop": round(drop, 2),
         "saving_kwh": option.saving_kwh,
-        "recovery_hours": round(max(drop - margin, 0.0) / heat_up_rate, 2) if heat_up_rate > 0 else None,
+        "recovery_hours": round((dead_time or 0.0) + max(drop - margin, 0.0) / heat_up_rate, 2) if heat_up_rate > 0 else None,
         "ua": round(ua, 1),
         "heat_up_rate": heat_up_rate,
         "rate_learnt": rate_learnt,
+        "dead_time": dead_time,
     }
 
 
@@ -492,21 +561,132 @@ def _usable_rate(night: dict[str, Any]) -> bool:
     return low <= rate <= high and not (night.get("heat_up_rate_bound") and rate <= low)
 
 
-def learnt_heat_up_rate(nights: list[dict[str, Any]], now: datetime) -> float | None:
-    """How fast the house heats up again after a night (lower quartile of the last nights).
+def _usable_split(night: dict[str, Any]) -> bool:
+    """A dead time and a rate after it within today's rules."""
+    rate, dead = night.get("heat_up_rate_after"), night.get("dead_time")
+    if not (_number(rate) and _number(dead)):
+        return False
+    low, high = RECOVERY_RATE_RANGE
+    return low <= rate <= high and not (night.get("heat_up_rate_after_bound") and rate <= low) and 0.0 <= dead <= DEAD_TIME_MAX
+
+
+def _explained(night: dict[str, Any], dead: float, rate: float) -> bool:
+    """Whether a night without a split was warm again within dead + its rise / rate (so far, if not warm)."""
+    measured = night.get("measured")
+    if not isinstance(measured, dict) or not (_number(measured.get("recovery_rise")) and _number(measured.get("recovery_hours"))):
+        return False
+    return dead + max(measured["recovery_rise"], 0.0) / rate >= measured["recovery_hours"]
+
+
+@dataclass(frozen=True, slots=True)
+class HeatUp:
+    """How the house heats up again after a night, learnt from the last nights."""
+
+    rate: float  # K/h: after the dead time when there is one, else the whole recovery's
+    dead_time: float | None  # h, None until enough nights had one
+    outdoor: float | None  # mean outdoor temperature of the nights it came from
+    nights: int
+
+
+def learnt_heat_up(nights: list[dict[str, Any]], now: datetime) -> HeatUp | None:
+    """How fast the house heats up again after a night, from the last nights' recoveries.
 
     Only the last nights count, and only recent ones: a gradual heat-up or a new valve
     presetting makes the older ones too fast. None until enough nights had a recovery: the
-    setback stays capped then.
+    setback stays capped then. Once at least RECOVERY_RATE_MIN_NIGHTS of them had a dead time,
+    the rate is the lower quartile of the rates after it and the dead time the upper quartile
+    (both the slow end, so heating starts early rather than late), as long as each of the
+    others measured by this version (a long dead time, too short a rise after it) was warm again
+    within the time those give: leaving out a slow one would make the house look faster. Until
+    then the lower quartile of the whole recoveries' rates with the fixed margin. Not the rooms' own heat-up rates: they are
+    only learnt from a setpoint far above the room, which a gradual heat-up never gives, and are
+    faster than a recovery with the owner's automation, valve presetting and thermostats in it.
     """
-    rates = [
-        night["heat_up_rate"]
-        for night in nights
-        if night.get("valid") and _usable_rate(night) and _recent(night, now)
-    ][-RECOVERY_RATE_NIGHTS:]
-    if len(rates) < RECOVERY_RATE_MIN_NIGHTS:
+    rated = [night for night in nights if night.get("valid") and _usable_rate(night) and _recent(night, now)][
+        -RECOVERY_RATE_NIGHTS:
+    ]
+    if len(rated) < RECOVERY_RATE_MIN_NIGHTS:
         return None
-    return round(quantiles(rates, n=4, method="inclusive")[0], 3)
+    split = [night for night in rated if _usable_split(night)]
+    # an earlier version's night has no split measured (no "heat_up_rate_after" stored)
+    unsplit = [night for night in rated if "heat_up_rate_after" in night and not _usable_split(night)]
+    dead_time: float | None = None
+    used, rates = rated, [night["heat_up_rate"] for night in rated]
+    if len(split) >= RECOVERY_RATE_MIN_NIGHTS:
+        rate_after = quantiles([night["heat_up_rate_after"] for night in split], n=4, method="inclusive")[0]
+        dead = quantiles([night["dead_time"] for night in split], n=4, method="inclusive")[2]
+        if all(_explained(night, dead, rate_after) for night in unsplit):
+            used, rates, dead_time = split, [night["heat_up_rate_after"] for night in split], round(dead, 2)
+    outdoors = [night["outdoor"] for night in used if _number(night.get("outdoor"))]
+    return HeatUp(
+        rate=round(quantiles(rates, n=4, method="inclusive")[0], 3),
+        dead_time=dead_time,
+        outdoor=round(sum(outdoors) / len(outdoors), 1) if outdoors else None,
+        nights=len(used),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class HeatUpTonight:
+    rate: float  # K/h at tonight's outdoor temperature
+    slope: float | None  # K/h per K outdoor temperature
+    source: str | None  # "nights" (fitted), "time_constant" (only slower when colder) or None
+
+
+def heat_up_rate_at(
+    heat_up: HeatUp,
+    nights: list[dict[str, Any]],
+    now: datetime,
+    outdoor: float | None,
+    time_constant: float | None,
+    faster: bool = True,
+) -> HeatUpTonight:
+    """The learnt heat-up rate at tonight's outdoor temperature.
+
+    A colder night loses more heat while the house heats up; a plant whose supply follows the
+    outdoor temperature can make up for it, or more. With enough recent nights over a spread of
+    outdoor temperatures the change per K is fitted to their rates after the dead time (only once
+    it is learnt: a whole recovery's rate has the dead time in it, more so for a shallow night,
+    and the test depths change with the season). It makes the rate faster only within the
+    outdoor temperatures measured and by at most OUTDOOR_FASTER_MAX, and only when faster is
+    allowed (tonight's outdoor temperature is a forecast, not the evening's), slower also beyond
+    them. Without the fit the time constant gives it (dT/dt changes by 1/tau per K outdoor at the
+    same heating power), only for a night colder than the learnt one: a missing fit must not make
+    heating start later.
+    """
+    if outdoor is None or heat_up.outdoor is None:
+        return HeatUpTonight(heat_up.rate, None, None)
+    points = [
+        (float(night["outdoor"]), float(night["heat_up_rate_after"]))
+        for night in nights
+        if heat_up.dead_time is not None
+        and night.get("valid")
+        and _usable_rate(night)
+        and _usable_split(night)
+        and _number(night.get("outdoor"))
+        and _recent(night, now)
+    ][-OUTDOOR_FIT_MAX_NIGHTS:]
+    slope_low, slope_high = OUTDOOR_SLOPE_RANGE
+
+    def at(temperature: float, slope: float) -> float:
+        return heat_up.rate + slope * (temperature - heat_up.outdoor)
+
+    temperatures = [temperature for temperature, _ in points]
+    if len(points) >= OUTDOOR_FIT_NIGHTS and max(temperatures) - min(temperatures) >= OUTDOOR_FIT_SPREAD:
+        mean_t = sum(temperatures) / len(points)
+        mean_r = sum(rate for _, rate in points) / len(points)
+        slope = sum((t - mean_t) * (r - mean_r) for t, r in points) / sum((t - mean_t) ** 2 for t in temperatures)
+        slope = min(max(slope, slope_low), slope_high)
+        within = min(max(outdoor, min(temperatures)), max(temperatures))
+        rate, source = min(at(outdoor, slope), at(within, slope)), "nights"
+        rate = min(rate, heat_up.rate * (1 + OUTDOOR_FASTER_MAX) if faster else heat_up.rate)
+    elif time_constant is not None and time_constant > 0:
+        slope = min(1 / time_constant, slope_high)
+        rate, source = at(min(outdoor, heat_up.outdoor), slope), "time_constant"
+    else:
+        return HeatUpTonight(heat_up.rate, None, None)
+    low, high = RECOVERY_RATE_RANGE
+    return HeatUpTonight(round(min(max(rate, low), high), 3), round(slope, 4), source)
 
 
 def learnt_return_rise(nights: list[dict[str, Any]], configured: float) -> float | None:
@@ -556,9 +736,11 @@ def _hours(window_start: datetime, window_end: datetime) -> float:
     return (window_end.astimezone(UTC) - window_start.astimezone(UTC)).total_seconds() / 3600
 
 
-def recoverable_depth(window_start: datetime, window_end: datetime, heat_up_rate: float) -> float:
+def recoverable_depth(
+    window_start: datetime, window_end: datetime, heat_up_rate: float, dead_time: float | None = None
+) -> float:
     """The deepest test that still leaves the house time to cool before heating starts."""
-    hours = _hours(window_start, window_end) - RECOVERY_MARGIN_HOURS - TEST_MIN_COOLING_HOURS
+    hours = _hours(window_start, window_end) - recovery_lead(dead_time) - TEST_MIN_COOLING_HOURS
     return _half_degrees(hours * heat_up_rate) if heat_up_rate > 0 else 0.0
 
 
@@ -613,7 +795,9 @@ def merge_nights(kept: list[dict[str, Any]], replayed: list[dict[str, Any]]) -> 
     return trim_nights(sorted(nights, key=_start))
 
 
-def recovery_start(window_start: datetime, window_end: datetime, depth: float, heat_up_rate: float) -> datetime | None:
+def recovery_start(
+    window_start: datetime, window_end: datetime, depth: float, heat_up_rate: float, dead_time: float | None = None
+) -> datetime | None:
     """When to go back to the day setpoint: early enough for a room that cooled the whole depth.
 
     The same rule as the setback economics (model.recovery_offset), on real time (a night with a
@@ -621,7 +805,7 @@ def recovery_start(window_start: datetime, window_end: datetime, depth: float, h
     recovered within the night.
     """
     start = window_start.astimezone(UTC)
-    offset = recovery_offset(_hours(window_start, window_end), depth, heat_up_rate)
+    offset = recovery_offset(_hours(window_start, window_end), depth, heat_up_rate, dead_time)
     if not offset:
         return None
     return (start + timedelta(hours=offset)).astimezone(window_start.tzinfo)

@@ -20,8 +20,13 @@ DEMAND_HIGH = 90.0
 STARVED_MINUTES = 30.0
 
 SIMULATION_STEP = 0.1  # h
-# heating starts as early as a room that cooled the whole setback needs, plus this margin
+# heating starts as early as a room that cooled the whole setback needs, plus this margin (the
+# heating's dead time and some slack, while the dead time is not learnt)
 RECOVERY_MARGIN_HOURS = 0.5
+# with a learnt dead time: the dead time plus this slack (it is measured from when heating really
+# started; the owner's automation may run every 10 minutes, and the nights vary): 20 minutes, the
+# start a judged night may be late by (nights.JUDGE_SLACK)
+RECOVERY_SLACK_HOURS = 1 / 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -346,6 +351,9 @@ class SetbackInputs:
     # were above the limit
     tariff: ReturnTariff | None = None
     year_kwh: float | None = None
+    # h from the start of heating until the house starts to rise (None: not learnt, the margin
+    # covers it and heat_up_rate is the whole recovery's)
+    dead_time: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -413,23 +421,31 @@ def return_tariff_cost(inputs: SetbackInputs, recovery_kwh: float) -> float:
     return min(cost, max(tariff.penalty_rate, tariff.bonus_rate) * kelvin_kwh)
 
 
-def recovery_offset(hours: float, depth: float, heat_up_rate: float) -> float | None:
+def recovery_lead(dead_time: float | None) -> float:
+    """Hours heating starts earlier than depth / heat-up rate: the learnt dead time plus some
+    slack, or the fixed margin while the dead time is not learnt."""
+    return RECOVERY_MARGIN_HOURS if dead_time is None else dead_time + RECOVERY_SLACK_HOURS
+
+
+def recovery_offset(hours: float, depth: float, heat_up_rate: float, dead_time: float | None = None) -> float | None:
     """Hours after the night start to go back to the day setpoint (None: no setback).
 
     Early enough for a room that cooled the whole depth, whatever the cooling time constant: it
     is the time Degree Dealer publishes, so the economics are worked out with it too. 0 means
-    the setback cannot be recovered within the night.
+    the setback cannot be recovered within the night. dead_time: the heating's learnt dead time
+    (heat_up_rate is then the rate after it).
     """
     if depth <= 0 or heat_up_rate <= 0:
         return None
-    return max(hours - depth / heat_up_rate - RECOVERY_MARGIN_HOURS, 0.0)
+    return max(hours - depth / heat_up_rate - recovery_lead(dead_time), 0.0)
 
 
 def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
     """Let the house cool towards comfort - depth and heat it back up at the published time.
 
     Heating starts at recovery_offset (as if the house cooled the whole depth), so a house that
-    cools slowly is warm again early and saves less. The saving is the lower heat loss while the
+    cools slowly is warm again early and saves less. With a learnt dead time the house holds its
+    temperature for that long before it rises (the radiators warm up first). The saving is the lower heat loss while the
     house is cooler (UA * K-hours below comfort). The heat stored in the house is put back during
     recovery, which raises the return temperature. The tariff is settled on the year's return,
     so only the part of the rise that ends above the penalty temperature (or below a bonus
@@ -439,14 +455,16 @@ def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
     floor = min(max(comfort - depth, inputs.min_room_temperature), comfort)
     decay = math.exp(-SIMULATION_STEP / inputs.time_constant)
     steps = max(round(inputs.hours / SIMULATION_STEP), 0)
-    start = recovery_offset(inputs.hours, depth, inputs.heat_up_rate) or 0.0
+    start = recovery_offset(inputs.hours, depth, inputs.heat_up_rate, inputs.dead_time) or 0.0
+    rising = start + (inputs.dead_time or 0.0)
     temp = lowest = comfort
     kelvin_hours = 0.0
     recovery_hours = 0.0
     for step in range(steps):
         if step * SIMULATION_STEP >= start - 1e-9:
             if temp < comfort:
-                temp = min(comfort, temp + inputs.heat_up_rate * SIMULATION_STEP)
+                if step * SIMULATION_STEP >= rising - 1e-9:
+                    temp = min(comfort, temp + inputs.heat_up_rate * SIMULATION_STEP)
                 recovery_hours += SIMULATION_STEP
         else:
             temp = max(floor, inputs.outdoor + (temp - inputs.outdoor) * decay) if temp > inputs.outdoor else temp
@@ -479,7 +497,7 @@ def plan_setback(
     depth = step
     while depth <= max_setback + 1e-9:
         # a depth that cannot be recovered within the night is no option
-        if recovery_offset(inputs.hours, depth, inputs.heat_up_rate):
+        if recovery_offset(inputs.hours, depth, inputs.heat_up_rate, inputs.dead_time):
             options.append(simulate_setback(inputs, round(depth, 2)))
         depth += step
     worth_it = [option for option in options if option.net >= min_saving]

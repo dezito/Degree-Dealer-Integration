@@ -452,7 +452,11 @@ async def test_manual_heat_loss_gives_a_setback_plan(hass: HomeAssistant, entry,
     # daytime: during the night no plan is fixed any more and the sensor is unknown
     freezer.move_to(dt_util.now().replace(hour=12, minute=0, second=0, microsecond=0))
     # a learnt heat-up rate: with a guessed one the setback is held to 1 K
-    monkeypatch.setattr(HouseLearner, "heat_up_rate", lambda self, now: 1.0)
+    from custom_components.degree_dealer.nights import HeatUp
+
+    monkeypatch.setattr(
+        "custom_components.degree_dealer.coordinator.learnt_heat_up", lambda nights, now: HeatUp(1.0, None, None, 3)
+    )
     coordinator_options = {**entry.options, "manual_heat_loss_coefficient": 200.0}
     hass.config_entries.async_update_entry(entry, options=coordinator_options)
     set_plant(hass, outdoor=0)

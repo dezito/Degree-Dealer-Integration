@@ -180,13 +180,16 @@ depth must not move during the night:
   still saves the minimum on its own (not the model's best cut down), else 0. The cap is the
   largest setback and the lowest room temperature (for the mean comfort, in half degrees),
   lowered below a depth that kept missing comfort.
-- `recovery_start` = night end − depth ÷ heat-up rate − 30 minutes, on real time (a night with
+- `recovery_start` = night end − depth ÷ heat-up rate − 30 minutes, or, once the heating's
+  dead time is learnt, night end − depth ÷ the rate after it − the dead time − 20 minutes
+  (`model.recovery_lead`), on real time (a night with
   a clock change is an hour shorter or longer): early enough for a room that cooled all the
   way to the night setpoint, whatever the cooling time constant. A setback that cannot be
   recovered within the night becomes 0 (and is no option in the economics). The setback economics use the same start
   (`model.recovery_offset`): the simulated house cools until then and heats at the heat-up
-  rate until it is at comfort, so a slowly cooling house saves less than a just-in-time
-  recovery would suggest. The automation goes back to the day setpoint then.
+  rate until it is at comfort (after holding for the dead time, when one is learnt), so a
+  slowly cooling house saves less than a just-in-time recovery would suggest. The automation
+  goes back to the day setpoint then.
 
 Every night is recorded (live and in the history replay, through `learn()`), from the
 night's start to three hours after its end: the setback the thermostats really had (comfort
@@ -237,6 +240,36 @@ restart or outage in the night leaves a gap.
   The rooms' own heat-up rates (from each room's cold episodes) are shown but not used by
   the plan. The median trigger of the recovery start also needs the mean up 0.25 K, so in a
   larger house one room changed by hand is not a recovery.
+- Dead time (`nights.learnt_heat_up`): each recovery is also split at the first sample 0.2 K
+  above the house at the start of heating. The rate after it runs from there until warm again
+  (same rules as the whole recovery's rate, a bound when not warm again), and the dead time
+  is the time until that sample less what the rate after it needs for the rise so far
+  (0-3 h). A whole-recovery rate holds the dead time in proportion to its depth, so a deeper
+  setback than the nights it was learnt from starts too early and a shallower one too late;
+  split, the start is right for any depth. Once three of the nights the rate comes from have
+  one, and each of the others measured by this version (a long dead time, too short a rise
+  after it) was warm again within the dead time plus its rise at the rate after it learnt
+  (leaving out a slow one would make the house look faster; a shallow one is fine), the plan
+  uses the lower quartile of their rates after it and the upper quartile of their
+  dead times, plus 20 minutes (the judge slack: the dead time is measured from when heating
+  really started, and the owner's automation may run every 10 minutes) instead of the 30
+  minute margin; until then the whole-recovery rate and the margin, as before.
+- Heat-up rate at the night's outdoor temperature (`nights.heat_up_rate_at`): at the same
+  heating power the rise changes by 1/tau per K outdoor (C dT/dt = P - UA (T - T_out), tau =
+  C/UA), but a supply that follows the outdoor temperature raises P on a cold night, so the
+  sign is the plant's. Once the dead time is learnt, with six nights within 30 days (of the
+  last 20; an older night is another season's plant) over at least 3 K outdoor, the slope is
+  fitted to their rates after the dead time (vs. the night's mean outdoor, kept within ±0.1
+  K/h per K) and tonight's rate is the learnt rate plus slope × (tonight's outdoor - the mean
+  outdoor of the learnt nights). Not the whole recoveries' rates: the dead time weighs more in
+  a shallow night, and the test depths change with the season, so depth would show up as a
+  slope. It is made faster only within the outdoor temperatures measured, by at most a
+  quarter of the learnt rate (a few nights' fit is noisy), and only when tonight's outdoor
+  temperature is the forecast (the evening's current temperature is warmer than the night);
+  slower also beyond them. Without such nights the slope is 1/tau (at most 0.1 K/h per K)
+  and only a night colder than the learnt ones is made slower: a missing fit must not start
+  heating later. The rate stays within 0.05-3 K/h. The plan stores the rate and dead time it
+  used.
 - Comfort temperature: learnt from the mean day setpoint only once it has been unchanged
   (within 0.05 K) for three hours, so the steps of a gradual heat-up do not pull it down.
 - The last 120 nights with a setback are kept, and the last 14 without one, so nights
@@ -259,8 +292,8 @@ restart or outage in the night leaves a gap.
   `nights.model_check` compares the last ten of each, only for valid nights whose setpoints
   went as deep as predicted (within 0.25 K) and whose heating started at the plan's time
   (within the judge slack): another depth or a later start (the owner's automation) cools the
-  house differently from what was predicted. The heat-up time predicted is the rise the
-  house really needed at the plan's heat-up rate (so a sensor offset does not shift it; how
+  house differently from what was predicted. The heat-up time predicted is the plan's dead
+  time plus the rise the house really needed at the plan's heat-up rate (so a sensor offset does not shift it; how
   deep it cooled is the drop's check), only for a learnt rate; the rate is the lower quartile
   of the last nights, so the heat-up is usually a little faster than predicted. The outdoor
   temperature is checked only for plans worked out with the forecast (also nights with a

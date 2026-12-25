@@ -66,6 +66,23 @@ HEAT_UP_RATE_RANGE = (0.05, 10.0)  # K/h
 DEFAULT_SETPOINT_MARGIN = 0.3  # K
 MAX_DAYS = 1100  # about three years: the history goes as far back as the recorder has data
 MIN_DAY_SAMPLES = 200  # a day needs this many samples: 276 to 300 at one per 5 minutes (23 to 25 hours of a clock change)
+# an open window seen from the room temperature (RoomLearner.detect_drop), for rooms without a
+# contact or with a window that has none: the room fell this much within DROP_WINDOW, to at
+# least as much below its setpoint and below its level of the DROP_WINDOW before, while it was
+# at least DROP_MIN_DIFFERENCE warmer than outdoors. Below the setpoint because a setback's start
+# can fall as fast (the radiator and the air at the thermostat, the fast stage): it stays above
+# the lowered setpoint. Below the level before because a room falls back as fast from a short
+# peak (a shower, the sun), also while it heats up below its setpoint. A sensor's noise is
+# about 0.3 K
+DROP_K = 1.0
+DROP_WINDOW = timedelta(minutes=15)
+DROP_MIN_DIFFERENCE = 5.0  # K indoor - outdoor
+# a thermostat that sees the window itself goes off or to a frost setpoint: the setpoint before
+# it counts (one of DROP_WINDOW)
+DROP_SETPOINT_MIN = 10.0  # °C
+# the room counts as open for this long after the last such fall
+DROP_HOLD = timedelta(minutes=30)
+
 # warmer days are left out of the heat loss fit: sun and people heat the house, so the
 # energy no longer follows the indoor-outdoor difference
 HEATING_LIMIT = 12.0  # °C daily mean outdoor temperature
@@ -115,6 +132,71 @@ class RoomLearner:
     humidity_outdoor: float | None = None
     humidity_hours: float = 0.0
     humidity_at: str | None = None
+    # an open window seen from a fall of the room temperature: the readings of the last
+    # DROP_WINDOW ([ISO time, °C]), the sensors they came from, and until when the room is open
+    drop_samples: list[list[Any]] = field(default_factory=list)
+    drop_sources: list[str] | None = None
+    drop_until: str | None = None
+
+    def detect_drop(
+        self,
+        now: datetime,
+        temperature: float | None,
+        sources: list[str],
+        outdoor: float | None,
+        setpoint: float | None,
+    ) -> bool:
+        """Whether a window is open by the room temperature: it fell DROP_K within DROP_WINDOW, to
+        DROP_K below its setpoint and below its lowest reading of the DROP_WINDOW before, while the
+        room was DROP_MIN_DIFFERENCE warmer than outdoors (then open for DROP_HOLD after the last
+        such fall).
+
+        The fall counts from the highest reading of DROP_WINDOW, but from no higher than the
+        setpoint or the level before. A setpoint missing or below DROP_SETPOINT_MIN (the
+        thermostat's own window mode) is the last one of DROP_WINDOW. Other sensors than before
+        (one gone or back) move the mean without the room changing: the readings start again.
+        Without the outdoor temperature, a setpoint or the readings of the DROP_WINDOW before,
+        nothing is detected.
+        """
+        if temperature is None:
+            return self.drop_open(now)
+        if sorted(sources) != self.drop_sources:
+            self.drop_sources, self.drop_samples = sorted(sources), []
+        if setpoint is not None and setpoint < DROP_SETPOINT_MIN:
+            setpoint = None
+        stored = setpoint  # the thermostat's own, so another is kept for DROP_WINDOW only
+        try:
+            samples = [
+                (datetime.fromisoformat(at), float(value), None if wanted is None else float(wanted))
+                for at, value, wanted in self.drop_samples
+            ]
+            samples = [sample for sample in samples if now - 2 * DROP_WINDOW <= sample[0] < now]
+        except (TypeError, ValueError):
+            samples = []  # stored by another version
+        recent = [sample for sample in samples if sample[0] >= now - DROP_WINDOW]
+        before = [value for at, value, _ in samples if at < now - DROP_WINDOW]
+        if setpoint is None:
+            setpoint = next((wanted for _, _, wanted in reversed(recent) if wanted is not None), None)
+        if (
+            recent
+            and before
+            and outdoor is not None
+            and setpoint is not None
+            and temperature - outdoor >= DROP_MIN_DIFFERENCE
+            and min(max(value for _, value, _ in recent), setpoint, min(before)) - temperature >= DROP_K
+        ):
+            self.drop_until = (now + DROP_HOLD).isoformat()
+        self.drop_samples = [[at.isoformat(), value, wanted] for at, value, wanted in samples] + [
+            [now.isoformat(), temperature, stored]
+        ]
+        return self.drop_open(now)
+
+    def drop_open(self, now: datetime) -> bool:
+        """A window is open by the room temperature (detect_drop)."""
+        try:
+            return self.drop_until is not None and now < datetime.fromisoformat(self.drop_until)
+        except (TypeError, ValueError):
+            return False
 
     def update(
         self,
@@ -365,6 +447,9 @@ class RoomLearner:
             "humidity_outdoor": self.humidity_outdoor,
             "humidity_hours": self.humidity_hours,
             "humidity_at": self.humidity_at,
+            "drop_samples": self.drop_samples,
+            "drop_sources": self.drop_sources,
+            "drop_until": self.drop_until,
         }
 
     @classmethod

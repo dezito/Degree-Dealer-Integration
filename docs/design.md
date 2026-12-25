@@ -443,6 +443,30 @@ windows/doors, motion/presence and humidity sensors.
   open from the next: a night stays invalid once marked (`nights.observe_night`), and the
   room's learning pause starts one sample late. After a restart the live states behave the
   same way.
+- Open window from a temperature drop (`RoomLearner.detect_drop`, through `learn()`): the
+  room's temperature falling `DROP_K` (1 K) or more within `DROP_WINDOW` (15 min), counted
+  from the highest reading of those 15 minutes but from no higher than the room's setpoint
+  and its lowest reading of the 15 minutes before them, while the room is at least
+  `DROP_MIN_DIFFERENCE` (5 K) above the outdoor temperature counts as an open window until
+  `DROP_HOLD` (30 min) after the last such fall, also for a room with a contact. The setpoint
+  cap keeps out the start of a setback, whose fast stage (radiator and the air at the
+  thermostat, `fast_drop` up to 5 K with a time constant from 0.25 h) can fall as fast: it
+  stays above the lowered setpoint. Only a fast stage of more than the setback depth plus
+  about 1.6 K could still pass. The cap by the level before keeps out a fall back from a short
+  peak (a shower, the sun), also while the room heats up below its raised setpoint or always
+  runs below it. A setpoint missing or below `DROP_SETPOINT_MIN` (10 °C: the thermostat's own
+  window mode, off or frost) is the last one of the 15 minutes; only the thermostat's own is
+  stored, so another lasts no longer than that. A window opened during a setback is seen
+  only once the room is 1 K below the lowered setpoint. A sensor's noise is about 0.3 K. Readings before the fall stay in the 15 minutes,
+  so a fall followed by a level stretch is seen again for up to 15 minutes: the room counts as
+  open for 30 to 45 minutes after it stops falling, then closed even if the window is still
+  open (the room levels out). Without the outdoor temperature, a setpoint or 15 minutes of
+  readings before the fall nothing is detected; a change in the room's set of temperature sensors clears the readings, so a
+  sensor going unavailable does not move the mean as a fall. It is handled as a contact: the
+  room pauses learning and humidity, is left out of the advice and the night (frozen at its
+  last reading), and its mould figure is the one with a window open. The few minutes of the
+  fall before detection are in the night's record, but such a night leaves the room out and
+  is not in the model check. Kept in the stored learning, so a restart keeps a room open.
 - Motion: shown per room; meant for room setbacks in a later phase.
 - Mould (`mould.py`): the relative humidity at the room's coldest surface, the room's vapour
   pressure over the saturation pressure (Magnus) at T_out + f_Rsi (T_in − T_out). f_Rsi is a

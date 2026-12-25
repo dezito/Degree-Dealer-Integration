@@ -240,6 +240,8 @@ class RoomReading:
     window_open: bool = False
     # a window or door contact on now, also one not yet open for OPENING_MIN_OPEN
     opening_on: bool = False
+    # the sensors the temperature came from (RoomLearner.detect_drop)
+    temperature_sources: list[str] = field(default_factory=list)
     last_motion: datetime | None = None
     humidity: float | None = None
     # every thermostat that answers is off: the room is not heated, so not set back
@@ -291,6 +293,8 @@ class RoomStatus:
     time_constant: float | None
     heat_up_rate: float | None
     window_open: bool = False
+    # open by a fall of the room temperature, not by a contact (RoomLearner.detect_drop)
+    window_drop: bool = False
     occupied: bool | None = None
     last_motion: datetime | None = None
     humidity: float | None = None
@@ -314,6 +318,7 @@ class RoomStatus:
             "cold_minutes": round(self.cold_minutes),
             "exclude_from_supply": self.exclude,
             "window_open": self.window_open,
+            "window_drop": self.window_drop,
             "occupied": self.occupied,
             "last_motion": self.last_motion.isoformat() if self.last_motion else None,
             "humidity": _round(self.humidity),
@@ -692,12 +697,15 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         heating = [state for state in climates if state.state != "off"]
         reading.heating_off = bool(climates) and not heating
 
-        temperatures = [value for entity_id in room.get(ROOM_TEMPERATURES, []) if (value := _number(get, entity_id)) is not None]
-        if not temperatures:
-            temperatures = [
-                value for state in climates if (value := _number(get, state.entity_id, "current_temperature")) is not None
+        sensors = [(entity_id, value) for entity_id in room.get(ROOM_TEMPERATURES, []) if (value := _number(get, entity_id)) is not None]
+        if not sensors:
+            sensors = [
+                (state.entity_id, value)
+                for state in climates
+                if (value := _number(get, state.entity_id, "current_temperature")) is not None
             ]
-        reading.temperature = _mean(temperatures)
+        reading.temperature = _mean([value for _, value in sensors])
+        reading.temperature_sources = [entity_id for entity_id, _ in sensors]
         reading.setpoint = _mean(
             [value for state in heating if (value := _number(get, state.entity_id, "temperature")) is not None]
         )
@@ -797,7 +805,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             learner.add_meter_days(snapshot.meter_days)
             learner.meter_per_day = options.get(CONF_HEAT_ENERGY)
         setpoints: list[float] = []
+        # a window open by a contact, or by a fall of the room temperature (also a window without a
+        # contact): the room is handled the same way
+        opened: dict[str, bool] = {}
+        dropped: dict[str, bool] = {}
         for room, reading in snapshot.rooms:
+            room_learner = learner.room(room[ROOM_AREA])
+            dropped[room[ROOM_AREA]] = room_learner.detect_drop(
+                now, reading.temperature, reading.temperature_sources, snapshot.outdoor, reading.setpoint
+            )
+            opened[room[ROOM_AREA]] = reading.window_open or dropped[room[ROOM_AREA]]
+        for room, reading in snapshot.rooms:
+            window_open = opened[room[ROOM_AREA]]
             learner.room(room[ROOM_AREA]).update(
                 now,
                 reading.temperature,
@@ -805,11 +824,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 reading.demand,
                 snapshot.outdoor,
                 night,
-                paused=reading.window_open,
+                paused=window_open,
                 margin=margin,
             )
             learner.room(room[ROOM_AREA]).update_humidity(
-                now, reading.temperature, reading.humidity, snapshot.outdoor, paused=reading.window_open
+                now, reading.temperature, reading.humidity, snapshot.outdoor, paused=window_open
             )
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
@@ -826,11 +845,17 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             setpoint,
             snapshot.return_temperature,
             snapshot.outdoor,
-            any(reading.window_open for _, reading in snapshot.rooms),
+            any(opened.values()),
             margin,
             median(setpoints) if setpoints else None,
             {
-                room[ROOM_AREA]: (reading.temperature, reading.setpoint, reading.window_open, reading.opening_on)
+                # a room open by a fall keeps its reading from before (as a contact that is on)
+                room[ROOM_AREA]: (
+                    reading.temperature,
+                    reading.setpoint,
+                    opened[room[ROOM_AREA]],
+                    reading.opening_on or dropped[room[ROOM_AREA]],
+                )
                 for room, reading in snapshot.rooms
             },
         )
@@ -906,11 +931,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         for room, reading in snapshot.rooms:
             area_id = room[ROOM_AREA]
             room_learner = learner.room(area_id)
+            # open by a fall of the room temperature: worked out by learn (RoomLearner.detect_drop)
+            dropped = room_learner.drop_open(now) and not reading.window_open
+            window_open = reading.window_open or dropped
             mould = room_mould(
                 reading.temperature,
                 reading.humidity,
                 snapshot.outdoor,
-                reading.window_open,
+                window_open,
                 room_learner.humidity_mean(now),
                 factor,
                 room_learner.humidity_mean(now, HUMIDITY_MEAN_HOURS),
@@ -929,10 +957,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     demand=room_learner.demand,
                     cold_minutes=room_learner.cold_minutes(now),
                     # an open window makes the valve open fully: it must not raise the supply
-                    exclude=bool(room.get(ROOM_EXCLUDE)) or reading.window_open,
+                    exclude=bool(room.get(ROOM_EXCLUDE)) or window_open,
                     time_constant=room_learner.time_constant,
                     heat_up_rate=room_learner.heat_up_rate,
-                    window_open=reading.window_open,
+                    window_open=window_open,
+                    window_drop=dropped,
                     occupied=occupied if room.get(ROOM_MOTION) else None,
                     last_motion=reading.last_motion,
                     humidity=reading.humidity,

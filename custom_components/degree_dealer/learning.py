@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from statistics import median
+from statistics import median, quantiles
 from typing import Any
 
 from .model import cooling_time_constant, fit_cooling_curve
@@ -82,6 +82,23 @@ DROP_MIN_DIFFERENCE = 5.0  # K indoor - outdoor
 DROP_SETPOINT_MIN = 10.0  # °C
 # the room counts as open for this long after the last such fall
 DROP_HOLD = timedelta(minutes=30)
+# how much warmer than its setpoint a room is kept (its thermostat follows another room's sensor
+# or has a temperature correction, a neighbour or the kitchen heats it): the fall of an open window
+# counts from the setpoint plus this, else a room above its setpoint must fall that much more. One
+# sample an hour, outside the night, without an open window and once the setpoint has stood for
+# COMFORT_STEADY (a setback, a heat-up or an aired room is not how warm the room is kept); the
+# lower quartile of the last OFFSET_DAYS (hours of sun, cooking or a room still cooling down to a
+# lowered setpoint do not raise it) once there are OFFSET_MIN_SAMPLES, between 0 (a room below its
+# setpoint is capped by the setpoint) and OFFSET_MAX. It counts only once the setpoint has stood
+# for OFFSET_STEADY, and not while the thermostat has none of its own (missing, or its window mode:
+# the setpoint before may have changed meanwhile): the start of a setback counts from the lowered
+# setpoint alone, and from then
+# on its fast stage (MAX_FAST_DROP at most, a time constant from 0.25 h) falls less than DROP_K
+# below the level of the DROP_WINDOW before (about 0.8 K at most)
+OFFSET_DAYS = timedelta(days=7)
+OFFSET_MIN_SAMPLES = 24
+OFFSET_MAX = 3.0  # K
+OFFSET_STEADY = 3 * DROP_WINDOW
 
 # warmer days are left out of the heat loss fit: sun and people heat the house, so the
 # energy no longer follows the indoor-outdoor difference
@@ -137,6 +154,14 @@ class RoomLearner:
     drop_samples: list[list[Any]] = field(default_factory=list)
     drop_sources: list[str] | None = None
     drop_until: str | None = None
+    # the thermostat's last setpoint (not its window mode) and since when it has stood
+    drop_setpoint: float | None = None
+    drop_setpoint_since: str | None = None
+    # how much warmer than its setpoint the room is kept (track_offset): [ISO hour, K] of the last
+    # OFFSET_DAYS, the setpoint they are measured from and when it last changed
+    offset_samples: list[list[Any]] = field(default_factory=list)
+    offset_setpoint: float | None = None
+    offset_changed: str | None = None
 
     def detect_drop(
         self,
@@ -152,7 +177,8 @@ class RoomLearner:
         such fall).
 
         The fall counts from the highest reading of DROP_WINDOW, but from no higher than the
-        setpoint or the level before. A setpoint missing or below DROP_SETPOINT_MIN (the
+        setpoint (plus how much warmer the room is kept, setpoint_offset, once the thermostat's own
+        setpoint has stood for OFFSET_STEADY) or the level before. A setpoint missing or below DROP_SETPOINT_MIN (the
         thermostat's own window mode) is the last one of DROP_WINDOW. Other sensors than before
         (one gone or back) move the mean without the room changing: the readings start again.
         Without the outdoor temperature, a setpoint or the readings of the DROP_WINDOW before,
@@ -165,6 +191,14 @@ class RoomLearner:
         if setpoint is not None and setpoint < DROP_SETPOINT_MIN:
             setpoint = None
         stored = setpoint  # the thermostat's own, so another is kept for DROP_WINDOW only
+        if stored is not None:
+            try:
+                same = abs(stored - float(self.drop_setpoint)) <= SETPOINT_CHANGE  # type: ignore[arg-type]
+                same = same and datetime.fromisoformat(self.drop_setpoint_since) <= now  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                same = False  # none yet, or stored by another version
+            if not same:
+                self.drop_setpoint, self.drop_setpoint_since = stored, now.isoformat()
         try:
             samples = [
                 (datetime.fromisoformat(at), float(value), None if wanted is None else float(wanted))
@@ -183,13 +217,76 @@ class RoomLearner:
             and outdoor is not None
             and setpoint is not None
             and temperature - outdoor >= DROP_MIN_DIFFERENCE
-            and min(max(value for _, value, _ in recent), setpoint, min(before)) - temperature >= DROP_K
+            and (top := min(max(value for _, value, _ in recent), min(before))) - temperature >= DROP_K
         ):
-            self.drop_until = (now + DROP_HOLD).isoformat()
+            cap = setpoint
+            try:
+                steady = now - datetime.fromisoformat(self.drop_setpoint_since) >= OFFSET_STEADY  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                steady = False
+            if steady and stored is not None:  # not with the setpoint before: it may have changed meanwhile
+                cap += self.setpoint_offset(now) or 0.0
+            if min(top, cap) - temperature >= DROP_K:
+                self.drop_until = (now + DROP_HOLD).isoformat()
         self.drop_samples = [[at.isoformat(), value, wanted] for at, value, wanted in samples] + [
             [now.isoformat(), temperature, stored]
         ]
         return self.drop_open(now)
+
+    def track_offset(
+        self,
+        now: datetime,
+        temperature: float | None,
+        setpoint: float | None,
+        night: bool,
+        paused: bool = False,
+    ) -> None:
+        """One sample an hour of how much warmer than its setpoint the room is (setpoint_offset).
+
+        Not at night and only once the setpoint has stood for COMFORT_STEADY. An open window, or a
+        setpoint missing or below DROP_SETPOINT_MIN (off, the thermostat's window mode), starts the
+        wait again.
+        """
+        if paused or setpoint is None or setpoint < DROP_SETPOINT_MIN:
+            self.offset_setpoint = self.offset_changed = None
+            return
+        try:
+            changed = abs(setpoint - float(self.offset_setpoint)) > SETPOINT_CHANGE  # type: ignore[arg-type]
+            steady = now - datetime.fromisoformat(self.offset_changed) >= COMFORT_STEADY  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            changed = True  # none yet, or stored by another version
+        if changed:
+            self.offset_setpoint, self.offset_changed = setpoint, now.isoformat()
+            return
+        if night or temperature is None or not steady:
+            return
+        hour = now.replace(minute=0, second=0, microsecond=0)
+        try:
+            if self.offset_samples[-1][0] == hour.isoformat():
+                return  # this hour's sample is taken
+        except (IndexError, KeyError, TypeError):
+            pass
+        try:
+            samples = [(datetime.fromisoformat(at), float(value)) for at, value in self.offset_samples]
+            samples = [sample for sample in samples if now - OFFSET_DAYS <= sample[0] <= now]
+        except (TypeError, ValueError):
+            samples = []  # stored by another version
+        if not samples or samples[-1][0] < hour:
+            samples.append((hour, round(temperature - setpoint, 2)))
+            self.offset_samples = [[at.isoformat(), value] for at, value in samples]
+
+    def setpoint_offset(self, now: datetime) -> float | None:
+        """How much warmer than its setpoint the room is kept: the lower quartile of the samples of the
+        last OFFSET_DAYS (track_offset), between 0 and OFFSET_MAX; None with fewer than OFFSET_MIN_SAMPLES."""
+        try:
+            values = [
+                float(value) for at, value in self.offset_samples if now - OFFSET_DAYS <= datetime.fromisoformat(at) <= now
+            ]
+        except (TypeError, ValueError):
+            return None
+        if len(values) < OFFSET_MIN_SAMPLES:
+            return None
+        return min(max(quantiles(values, n=4, method="inclusive")[0], 0.0), OFFSET_MAX)
 
     def drop_open(self, now: datetime) -> bool:
         """A window is open by the room temperature (detect_drop)."""
@@ -450,6 +547,11 @@ class RoomLearner:
             "drop_samples": self.drop_samples,
             "drop_sources": self.drop_sources,
             "drop_until": self.drop_until,
+            "drop_setpoint": self.drop_setpoint,
+            "drop_setpoint_since": self.drop_setpoint_since,
+            "offset_samples": self.offset_samples,
+            "offset_setpoint": self.offset_setpoint,
+            "offset_changed": self.offset_changed,
         }
 
     @classmethod

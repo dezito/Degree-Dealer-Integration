@@ -295,6 +295,8 @@ class RoomStatus:
     window_open: bool = False
     # open by a fall of the room temperature, not by a contact (RoomLearner.detect_drop)
     window_drop: bool = False
+    # how much warmer than its setpoint the room is kept (RoomLearner.setpoint_offset)
+    setpoint_offset: float | None = None
     occupied: bool | None = None
     last_motion: datetime | None = None
     humidity: float | None = None
@@ -319,6 +321,7 @@ class RoomStatus:
             "exclude_from_supply": self.exclude,
             "window_open": self.window_open,
             "window_drop": self.window_drop,
+            "setpoint_offset": _round(self.setpoint_offset, 2),
             "occupied": self.occupied,
             "last_motion": self.last_motion.isoformat() if self.last_motion else None,
             "humidity": _round(self.humidity),
@@ -832,6 +835,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             learner.room(room[ROOM_AREA]).update_humidity(
                 now, reading.temperature, reading.humidity, snapshot.outdoor, paused=window_open
             )
+            learner.room(room[ROOM_AREA]).track_offset(now, reading.temperature, reading.setpoint, night, paused=window_open)
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
         setpoint = _mean(setpoints)
@@ -964,6 +968,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     heat_up_rate=room_learner.heat_up_rate,
                     window_open=window_open,
                     window_drop=dropped,
+                    setpoint_offset=room_learner.setpoint_offset(now),
                     occupied=occupied if room.get(ROOM_MOTION) else None,
                     last_motion=reading.last_motion,
                     humidity=reading.humidity,

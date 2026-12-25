@@ -183,12 +183,18 @@ opened briefly as someone passes does not leave its room out. Also without a win
 is seen with a window open when its temperature falls 1 K or more within 15 minutes, to at
 least 1 K below its setpoint and below where it was 15 to 30 minutes before, while it is at
 least 5 °C warmer than outside; it then counts as open for 30 minutes after the last such fall
-(the dashboard shows *Open (temperature drop)*). The start of a setback stays above the lowered
-setpoint, and a room falling back from a short peak (a shower, the sun) ends where it was, so
+(the dashboard shows *Open (temperature drop)*). A room kept warmer than its setpoint (a
+thermostat that follows another room's sensor or has a temperature correction, a room heated by
+its neighbours or the kitchen) counts from its setpoint plus that: the lower quartile over the
+last 7 days of how much warmer it was (a quarter of the hours were cooler, so hours of sun or
+cooking do not raise it), measured once an hour outside the night, without an open window and
+once the setpoint had stood for 3 hours, between 0 and 3 K and used from 24 measurements (the
+room's table shows it as *Kept above setpoint*). It counts only once the setpoint has stood for
+45 minutes, and not while the thermostat has none (missing, or its own window mode), so the start of a setback stays above the lowered setpoint, and a room falling back from a short peak (a shower, the sun) ends where it was, so
 neither counts. When the thermostat sees the window itself and goes off or to a frost
 setpoint, the setpoint before counts. Without the outdoor temperature or the setpoint nothing
 is detected. A window opened during a setback is seen only once the room is 1 K below the
-lowered setpoint, and a window left open long counts as closed again once the room stops
+lowered setpoint (plus how much warmer it is kept, once that setpoint has stood 45 minutes), and a window left open long counts as closed again once the room stops
 falling.
 
 ## Support

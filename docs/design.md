@@ -450,7 +450,7 @@ windows/doors, motion/presence and humidity sensors.
 - Open window from a temperature drop (`RoomLearner.detect_drop`, through `learn()`): the
   room's temperature falling `DROP_K` (1 K) or more within `DROP_WINDOW` (15 min), counted
   from the highest reading of those 15 minutes but from no higher than the room's setpoint
-  and its lowest reading of the 15 minutes before them, while the room is at least
+  (plus `setpoint_offset`, below) and its lowest reading of the 15 minutes before them, while the room is at least
   `DROP_MIN_DIFFERENCE` (5 K) above the outdoor temperature counts as an open window until
   `DROP_HOLD` (30 min) after the last such fall, also for a room with a contact. The setpoint
   cap keeps out the start of a setback, whose fast stage (radiator and the air at the
@@ -460,8 +460,30 @@ windows/doors, motion/presence and humidity sensors.
   peak (a shower, the sun), also while the room heats up below its raised setpoint or always
   runs below it. A setpoint missing or below `DROP_SETPOINT_MIN` (10 °C: the thermostat's own
   window mode, off or frost) is the last one of the 15 minutes; only the thermostat's own is
-  stored, so another lasts no longer than that. A window opened during a setback is seen
-  only once the room is 1 K below the lowered setpoint. A sensor's noise is about 0.3 K. Readings before the fall stay in the 15 minutes,
+  stored, so another lasts no longer than that. `setpoint_offset` is how much warmer than its
+  setpoint the room is kept (a thermostat following another room's sensor or with a
+  temperature correction, a room heated by its neighbours or the kitchen): `track_offset`
+  (through `learn()`) stores one sample of temperature minus setpoint an hour, outside the
+  night, without an open window (contact or drop) and once the setpoint has stood for
+  `COMFORT_STEADY` (3 h; a setpoint missing or below `DROP_SETPOINT_MIN` restarts the wait), for
+  `OFFSET_DAYS` (7); their lower quartile, between 0 and `OFFSET_MAX` (3 K), counts once there
+  are `OFFSET_MIN_SAMPLES` (24). The lower quartile, not the median: hours of sun, cooking or a
+  room still cooling to a setpoint lowered in the day sit above how warm it is kept, and an
+  offset too high lets a fall back to that level count. Without it the cap is the setpoint
+  alone, and it counts only once the thermostat's setpoint (`drop_setpoint`, not its window
+  mode) has stood for `OFFSET_STEADY` (45 min, `drop_setpoint_since`), and not while the
+  setpoint is the one before (missing or window mode: it may have changed meanwhile, so a
+  window that sends the thermostat to frost before it is seen counts from the setpoint alone): at the start of a
+  setback the lowered setpoint alone caps it, as before; 45 minutes in, the fast stage (time
+  constant from 0.25 h, at most 5 K) falls at most about 0.8 K below the level of the 15
+  minutes before. 30 minutes were too short: a fast stage of 4 K still falls 1 K from 15 to 30
+  minutes, so the offset let such a setback count (a grid of 6160 setbacks of 0.5 to 4 K, fast
+  stages up to 5 K, time constants 0.25 to 3 h and offsets up to 3 K finds none at 45
+  minutes). A fall back from a peak of more than 30 minutes to 1 K below how warm the
+  room is kept counts as a window. On a recorded week the rooms were kept 0.2 to 2.6 K above
+  their setpoints (median; lower quartile up to 1.9 K), and a window had to fall up to 3.4 K
+  before. A window opened during a setback is seen only once the room is 1 K below the lowered
+  setpoint (plus the offset, once the setpoint has stood for 45 minutes). A sensor's noise is about 0.3 K. Readings before the fall stay in the 15 minutes,
   so a fall followed by a level stretch is seen again for up to 15 minutes: the room counts as
   open for 30 to 45 minutes after it stops falling, then closed even if the window is still
   open (the room levels out). Without the outdoor temperature, a setpoint or 15 minutes of

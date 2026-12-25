@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
 
 from custom_components.degree_dealer import dashboard as dd
-from custom_components.degree_dealer.learning import DROP_HOLD, RoomLearner
+from custom_components.degree_dealer.learning import COMFORT_STEADY, DROP_HOLD, OFFSET_MIN_SAMPLES, RoomLearner
 
 from .conftest import set_climate, set_plant
 from .test_night_plan import _at
@@ -136,13 +136,144 @@ def test_what_was_seen_survives_a_restart() -> None:
     assert restored.drop_open(START + 5 * STEP) is True
 
 
-async def _setup(hass: HomeAssistant, entry, freezer):  # type: ignore[no-untyped-def]
+DAY = datetime(2026, 1, 10, 8, 0, tzinfo=TZ)
+
+
+def _track(room: RoomLearner, start: datetime, hours: float, temperature: float, setpoint: float | None, **kwargs) -> datetime:  # type: ignore[no-untyped-def]
+    """Every 5 minutes for this many hours; the time after the last."""
+    now = start
+    for _ in range(round(hours * 12)):
+        room.track_offset(now, temperature, setpoint, kwargs.get("night", False), paused=kwargs.get("paused", False))
+        now += STEP
+    return now
+
+
+def test_how_much_warmer_than_its_setpoint_a_room_is_kept_is_learnt() -> None:
+    room = RoomLearner()
+    # the first COMFORT_STEADY after the setpoint is seen is not counted, then one sample an hour
+    now = _track(room, DAY, 3, 23.4, 21.0)
+    assert room.offset_samples == []
+    now = _track(room, now, OFFSET_MIN_SAMPLES - 1, 23.4, 21.0)
+    assert len(room.offset_samples) == OFFSET_MIN_SAMPLES - 1
+    assert room.setpoint_offset(now) is None
+    now = _track(room, now, 1, 23.4, 21.0)
+    assert room.setpoint_offset(now) == 2.4
+    # the night is not counted, and the setpoint changing (the setback) starts the wait again
+    count = len(room.offset_samples)
+    now = _track(room, now, 2, 19.0, 18.0, night=True)
+    now = _track(room, now, 2, 22.0, 21.0)
+    assert len(room.offset_samples) == count
+    # nor an open window, nor the thermostat off or at its frost setpoint: the wait starts again
+    for kwargs in ({"paused": True}, {"setpoint": 7.0}, {"setpoint": None}):
+        now = _track(room, now, 4, 23.4, 21.0)
+        count = len(room.offset_samples)
+        now = _track(room, now, 1, 18.0, kwargs.get("setpoint", 21.0), paused=kwargs.get("paused", False))
+        now = _track(room, now, COMFORT_STEADY.total_seconds() / 3600 - 0.25, 23.4, 21.0)
+        assert len(room.offset_samples) == count
+    # the lower quartile of the last 7 days (hours of sun or cooking do not raise it), between 0 and 3 K
+    assert room.setpoint_offset(now + timedelta(days=8)) is None
+    warm = [[(DAY + timedelta(hours=hour)).isoformat(), 1.0 if hour % 4 else 3.0] for hour in range(28)]
+    assert RoomLearner(offset_samples=warm).setpoint_offset(DAY + timedelta(hours=28)) == 1.0
+    assert RoomLearner(offset_samples=[[DAY.isoformat(), 4.5]] * 30).setpoint_offset(DAY) == 3.0
+    assert RoomLearner(offset_samples=[[DAY.isoformat(), -0.8]] * 30).setpoint_offset(DAY) == 0.0
+    # it survives a restart
+    restored = RoomLearner.from_dict(room.to_dict())
+    assert restored.setpoint_offset(now) == room.setpoint_offset(now) == 2.4
+    # stored by another version
+    broken = RoomLearner(offset_samples=[["yesterday", 1.0]], offset_setpoint=21.0, offset_changed="soon")
+    assert broken.setpoint_offset(DAY) is None
+    broken.track_offset(DAY, 23.0, 21.0, False)
+    assert (broken.offset_setpoint, broken.offset_changed) == (21.0, DAY.isoformat())
+    steady = "2026-01-10T04:00:00+01:00"
+    for stored, samples in (
+        ({"offset_setpoint": "warm", "offset_changed": DAY.isoformat()}, []),  # the wait starts again
+        ({"offset_setpoint": 21.0, "offset_changed": "2026-01-10T04:00:00"}, []),  # no time zone
+        # samples without a time zone or a value are dropped once a new one is stored
+        ({"offset_setpoint": 21.0, "offset_changed": steady, "offset_samples": [["2026-01-10T03:00:00", 1.0]]}, [[DAY.isoformat(), 2.0]]),
+        ({"offset_setpoint": 21.0, "offset_changed": steady, "offset_samples": [["2026-01-10T07:00:00+01:00"]]}, [[DAY.isoformat(), 2.0]]),
+    ):
+        other = RoomLearner(**stored)  # type: ignore[arg-type]
+        other.track_offset(DAY, 23.0, 21.0, False)
+        assert other.setpoint_offset(DAY) is None
+        assert other.offset_samples == samples
+
+
+def _kept_above(offset: float, setpoint: float = 21.0) -> RoomLearner:
+    """Learnt this much above its setpoint, which has stood for an hour."""
+    return RoomLearner(
+        offset_samples=[[(START - timedelta(hours=hour)).isoformat(), offset] for hour in range(1, 25)],
+        drop_setpoint=setpoint,
+        drop_setpoint_since=(START - timedelta(hours=1)).isoformat(),
+    )
+
+
+def test_a_room_kept_above_its_setpoint_counts_from_there() -> None:
+    # a kitchen kept 2.4 K above its setpoint of 21 °C: a window cools it 1.2 K
+    falling = [23.4] * 4 + [22.8, 22.2, 22.0]
+    assert not any(_run(RoomLearner(), falling))
+    assert any(_run(_kept_above(2.4), falling))
+    # the thermostat going to frost once the window is seen does not close it; frost before it
+    # is seen leaves the setpoint before alone (it may have changed meanwhile)
+    for frost_from, expected in ((6, True), (5, False)):
+        room = _kept_above(2.4)
+        seen = [
+            room.detect_drop(START + index * STEP, temperature, SENSORS, 0.0, 21.0 if index < frost_from else 5.0)
+            for index, temperature in enumerate(falling)
+        ]
+        assert seen[-1] is expected
+    # a fall back from a peak of an hour (cooking) to where the room is kept is no window, one to
+    # 1 K below it is
+    peak = [23.4] * 4 + [24.4] * 12
+    assert not any(_run(_kept_above(2.4), peak + [23.9, 23.4, 23.4]))
+    assert any(_run(_kept_above(2.4), peak + [23.4, 22.6, 22.4]))
+
+
+def _setback(room: RoomLearner, kept: float, depth: float, fast: float) -> list[bool]:
+    """The setpoint lowered from 21 °C by depth at the fifth reading, the room kept this much above
+    it before, cooling in two stages (the fast one with a time constant of a quarter of an hour)."""
+    hours = [index / 12 for index in range(36)]
+    cooling = [21.0 + kept] * 4 + [21.0 + kept - fast * (1 - math.exp(-hour / 0.25)) - 0.3 * hour for hour in hours]
+    return [
+        room.detect_drop(START + index * STEP, temperature, SENSORS, 0.0, 21.0 if index < 4 else 21.0 - depth)
+        for index, temperature in enumerate(cooling)
+    ]
+
+
+def test_the_start_of_a_setback_counts_from_the_lowered_setpoint_alone() -> None:
+    # learnt 2 K above its setpoint, but only 0.5 K above it tonight: with the offset the fast
+    # stage of a setback of 1 K would count as a window; the setpoint changed in the readings kept
+    assert not any(_setback(_kept_above(2.0), kept=0.5, depth=1.0, fast=2.0))
+    assert not any(_setback(_kept_above(2.4), kept=2.4, depth=3.0, fast=2.0))
+    # the largest offset, counting again 45 minutes in, with a fast stage of the depth plus 1.5 K
+    # (a larger one passes even the setpoint alone, docs/design.md)
+    assert not any(_setback(_kept_above(3.0), kept=0.0, depth=1.0, fast=2.5))
+    # a fast stage of 4 K still falls 1 K from 15 to 30 minutes: 30 minutes would be too early
+    assert not any(_setback(_kept_above(1.0), kept=1.0, depth=2.5, fast=4.0))
+    # and a setpoint missing for a while that comes back lowered is a change too
+    room = _kept_above(1.0)
+    hours = [index / 12 for index in range(36)]
+    cooling = [22.0] * 4 + [22.0 - 4.0 * (1 - math.exp(-hour / 0.25)) - 0.3 * hour for hour in hours]
+    setpoints = [21.0] * 3 + [None] * 3 + [18.5] * 34
+    assert not any(
+        room.detect_drop(START + index * STEP, temperature, SENSORS, 0.0, setpoints[index])
+        for index, temperature in enumerate(cooling)
+    )
+    # it survives a restart
+    restored = RoomLearner.from_dict(room.to_dict())
+    assert (restored.drop_setpoint, restored.drop_setpoint_since) == (18.5, (START + 6 * STEP).isoformat())
+    # a time stored by another version (no time zone) starts the wait again at once
+    broken = RoomLearner(drop_setpoint=21.0, drop_setpoint_since="2026-01-10T20:00:00")
+    broken.detect_drop(START, 21.0, SENSORS, 0.0, 21.0)
+    assert broken.drop_setpoint_since == START.isoformat()
+
+
+async def _setup(hass: HomeAssistant, entry, freezer, setpoint: float = 21.0):  # type: ignore[no-untyped-def]
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, "control_mode": "supply", "night_start": "21:00:00", "night_end": "07:00:00"}
     )
     freezer.move_to(_at(10, 20, 45))
     set_plant(hass, outdoor=0.0)
-    set_climate(hass, "climate.living_trv", 21.0, 21.0, "heating")
+    set_climate(hass, "climate.living_trv", 21.0, setpoint, "heating")
     set_climate(hass, "climate.bath_trv", 22.0, 24.0, "heating")
     hass.states.async_set("sensor.living_heating_power", "100", {"unit_of_measurement": "%"})
     hass.states.async_set("sensor.living_temperature", "21.0", {"unit_of_measurement": "°C", "device_class": "temperature"})
@@ -180,7 +311,11 @@ async def test_a_room_without_a_contact_is_handled_as_with_an_open_window(hass: 
     assert hass.states.get(ADVICE).state == "unknown"
     # the dashboard says why the room counts as open
     room_text = dd._fill(dd.ROOM, dd.load_texts("en"), indoor=INDOOR, area=living)
-    assert "Open (temperature drop)" in Template(room_text, hass).async_render(parse_result=False)
+    rendered = Template(room_text, hass).async_render(parse_result=False)
+    assert "Open (temperature drop)" in rendered
+    # not learnt yet how much warmer the room is kept, and the open window starts its wait again
+    assert room["setpoint_offset"] is None and "| Kept above setpoint | - |" in rendered
+    assert coordinator.learner.room(living).offset_setpoint is None
     # and the night leaves the room out, as with a contact
     assert coordinator.learner.night is not None and coordinator.learner.night["opened"] == [living]
 
@@ -190,6 +325,8 @@ async def test_a_room_without_a_contact_is_handled_as_with_an_open_window(hass: 
     await hass.async_block_till_done()
     room = hass.states.get(INDOOR).attributes["rooms"][0]
     assert (room["window_open"], room["window_drop"]) == (False, False)
+    # learn() notes the setpoint again (also at night: the wait counts from its last change)
+    assert coordinator.learner.room(living).offset_setpoint == 21.0
 
 
 async def test_an_open_contact_is_shown_as_a_contact(hass: HomeAssistant, entry, freezer) -> None:
@@ -204,3 +341,37 @@ async def test_an_open_contact_is_shown_as_a_contact(hass: HomeAssistant, entry,
     await hass.async_block_till_done()
     room = hass.states.get(INDOOR).attributes["rooms"][0]
     assert (room["window_open"], room["window_drop"]) == (True, True)
+
+
+async def test_how_much_warmer_a_room_is_kept_is_shown(hass: HomeAssistant, entry, freezer) -> None:
+    coordinator = await _setup(hass, entry, freezer)
+    living = coordinator.options["rooms"][0]["area_id"]
+    now = _at(10, 21, 5)
+    coordinator.learner.rooms[living] = RoomLearner(
+        offset_samples=[[(now - timedelta(hours=hour)).isoformat(), 1.25] for hour in range(1, 25)]
+    )
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get(INDOOR).attributes["rooms"][0]["setpoint_offset"] == 1.25
+    room_text = dd._fill(dd.ROOM, dd.load_texts("da"), indoor=INDOOR, area=living)
+    assert "| Holdes over setpunkt | +1.25 K |" in Template(room_text, hass).async_render(parse_result=False)
+
+
+async def test_a_learnt_offset_lets_a_warm_room_see_its_window(hass: HomeAssistant, entry, freezer) -> None:
+    # the living room is kept 1 K above its setpoint of 20 °C: the fall to 19.9 °C is 1.1 K below
+    # where it is kept, but only 0.1 K below the setpoint
+    coordinator = await _setup(hass, entry, freezer, setpoint=20.0)
+    living = coordinator.options["rooms"][0]["area_id"]
+    now = _at(10, 21, 5)
+    coordinator.learner.room(living).offset_samples = [[(now - timedelta(hours=hour)).isoformat(), 1.0] for hour in range(1, 25)]
+    # learn() noted the setpoint at the first update (20:45): the offset counts 45 minutes later
+    assert coordinator.learner.room(living).drop_setpoint_since == _at(10, 20, 45).isoformat()
+    coordinator.learner.room(living).drop_setpoint_since = (now - timedelta(hours=1)).isoformat()
+    room = await _fall(hass, coordinator, freezer)
+    assert (room["window_drop"], room["setpoint_offset"]) == (True, 1.0)
+
+
+async def test_a_warm_room_without_a_learnt_offset_counts_from_its_setpoint(hass: HomeAssistant, entry, freezer) -> None:
+    coordinator = await _setup(hass, entry, freezer, setpoint=20.0)
+    room = await _fall(hass, coordinator, freezer)
+    assert (room["window_drop"], room["setpoint_offset"]) == (False, None)

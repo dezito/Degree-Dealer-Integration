@@ -228,6 +228,7 @@ ROOM = """\
 |---|---|
 | [[room_temperature]] | {{ r.temperature if r.temperature is not none else '-' }} °C |
 | [[room_setpoint]] | {{ r.setpoint if r.setpoint is not none else '-' }} °C |
+| [[room_setpoint_offset]] | {% if r.setpoint_offset is not none %}+{{ r.setpoint_offset }} K{% else %}-{% endif %} |
 | [[room_demand]] | {{ r.demand if r.demand is not none else '-' }} % |
 | [[room_window]] | {% if r.window_open %}{% if r.window_drop %}[[open_drop]]{% else %}[[open]]{% endif %}{% else %}[[closed]]{% endif %} |
 | [[room_occupied]] | {% if r.occupied is none %}-{% elif r.occupied %}[[yes]]{% else %}[[no]]{% endif %} |

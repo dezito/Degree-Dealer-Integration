@@ -278,6 +278,39 @@ async def test_a_thermostat_away_counts_one_turned_off_does_not(
         assert (data.mould_min_temperature, data.mould_raised, data.min_room_temperature) == (None, False, 16.0)
 
 
+@pytest.mark.parametrize(
+    ("comfort", "setpoint", "limit", "cap"),
+    [
+        # a room at 21 °C may go 2.996 K down: 2.5 K, though the comfort rounds to 21 °C
+        (20.996, 21.0, 18.004, 2.5),
+        # a thermostat that does not answer counts as at comfort: 2.9999 K to spare is 2.5 K
+        (20.9999, None, 18.0, 2.5),
+        (21.0, None, 18.0, 3.0),
+        (21.0, 21.0, 18.0, 3.0),
+    ],
+)
+async def test_the_mould_limit_is_not_passed_by_a_rounding(
+    hass: HomeAssistant, entry, areas, freezer, monkeypatch, comfort: float, setpoint: float | None, limit: float, cap: float
+) -> None:
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "manual_heat_loss_coefficient": 200.0})
+    await _setup(hass, entry, freezer, _at(10, 18))
+    coordinator = entry.runtime_data
+    _learnt(coordinator)
+    monkeypatch.setattr("custom_components.degree_dealer.coordinator.night_min_temperature", lambda *args: limit)
+    coordinator.learner.comfort = comfort
+    _humid(coordinator, areas, _at(10, 20, 25))
+    # the bathroom (no humidity sensor) at the comfort, so the comfort learnt stays where it is
+    set_climate(hass, "climate.bath_trv", 21.0, comfort)
+    if setpoint is None:
+        hass.states.async_set("climate.living_trv", "unavailable", {})
+    else:
+        set_climate(hass, "climate.living_trv", 21.0, setpoint)
+    await _refresh(hass, entry, freezer, _at(10, 20, 30))
+    data = coordinator.data
+    assert data.comfort == pytest.approx(comfort, abs=1e-9)
+    assert (data.mould_raised, data.depth_cap) == (True, cap)
+
+
 @pytest.mark.parametrize("mean", [True, False])
 async def test_without_the_night_outdoor_temperature_there_is_no_setback(
     hass: HomeAssistant, entry, areas, freezer, mean: bool

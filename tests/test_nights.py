@@ -6,10 +6,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.degree_dealer.model import recent_window
+from custom_components.degree_dealer.model import recent_window, recovery_lead
 from custom_components.degree_dealer.nights import (
     NIGHTS_MAX,
     NIGHTS_WITHOUT_SETBACK_MAX,
+    TEST_MIN_COOLING_HOURS,
     choose_test_depth,
     comfort_cap,
     depth_cap,
@@ -260,6 +261,19 @@ def test_depth_cap_in_half_degrees():
     assert depth_cap(22.0, 23.0, 4.0) == 0.0
     # a smoothed comfort just under 21 °C still allows 3 K above 18 °C
     assert depth_cap(20.9999, 18.0, 4.0) == 3.0
+    # but the lowest room temperature is never passed, not even by a rounding (a mould limit)
+    assert depth_cap(21.0, 18.004, 4.0) == 2.5
+    assert depth_cap(21.0001, 18.004, 4.0) == 2.5
+    # a float a little under a half degree is that half degree
+    assert 18.4 - 15.4 < 3.0 and depth_cap(18.4, 15.4, 4.0) == 3.0
+
+
+def test_the_recoverable_depth_is_never_rounded_up():
+    # 2.996 K of heating time: 2.5 K, not 3
+    end = START + timedelta(hours=10)
+    rate = 2.996 / (10 - recovery_lead(None) - TEST_MIN_COOLING_HOURS)
+    assert recoverable_depth(START, end, rate) == 2.5
+    assert recoverable_depth(START, end, 3.0 / (10 - recovery_lead(None) - TEST_MIN_COOLING_HOURS)) == 3.0
 
 
 def test_recovery_start_is_conservative_and_inside_the_window():

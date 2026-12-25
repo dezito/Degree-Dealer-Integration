@@ -238,7 +238,12 @@ depth must not move during the night:
   (below) the start time rests on the 1 K/h default, so the cap is 1 K for a test night and the model's pick alike. Otherwise the most profitable depth that is within the cap and
   still saves the minimum on its own (not the model's best cut down), else 0. The cap is the
   largest setback and the lowest room temperature (for the mean comfort, in half degrees;
-  raised for mould, see Rooms), lowered below a depth that kept missing comfort.
+  raised for mould, see Rooms), lowered below a depth that kept missing comfort. The half
+  degrees are rounded down (`nights._half_degrees`), so a limit is never passed by a
+  rounding: only the smoothed comfort is rounded to 0.01 K first (20.9999 °C still allows
+  3 K above 18 °C), not the lowest room temperature (a mould limit of 18.004 °C allows 2.5 K
+  below 21 °C) nor the depth the night has time to heat up from. A room's mould limit is put
+  in house terms from that same rounded comfort, so the rounding gives no room more to spare.
 - `recovery_start` = night end − depth ÷ heat-up rate − 30 minutes, or, once the heating's
   dead time is learnt, night end − depth ÷ the rate after it − the dead time − 20 minutes
   (`model.recovery_lead`), on real time (a night with

@@ -1173,7 +1173,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             limit = night_min_temperature(room.vapour, room.day_temperature, outdoor, hours, factor)
             room.status.mould_min_temperature = round(limit, 1)
             setpoint = room.setpoint if room.setpoint is not None else data.comfort
-            house = limit if data.comfort is None or setpoint is None else data.comfort - (setpoint - limit)
+            # from the comfort depth_cap rounds to 0.01 K: the rounding must not give a room more to spare
+            house = limit if data.comfort is None or setpoint is None else round(data.comfort, 2) - (setpoint - limit)
             limits.append((house, limit, room.status.name, room.status.area_id))
         plan = self.learner.night_plan
         if now >= window_start and plan is not None and plan.get("start") == window_start.isoformat() and "mould" in plan:

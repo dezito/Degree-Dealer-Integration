@@ -179,7 +179,17 @@ advice; an open window or door before the house is warm again leaves that room o
 night's record for the rest of the night (the night is judged on the other rooms, without a
 return rise or heat-up rate, and not in the model check); one opened after heating started,
 or more than half of the rooms left out, makes the night unusable. A window or door counts as open only once it has been open for 3 minutes, so a door
-opened briefly as someone passes does not leave its room out.
+opened briefly as someone passes does not leave its room out. Also without a window sensor, a room
+is seen with a window open when its temperature falls 1 K or more within 15 minutes, to at
+least 1 K below its setpoint and below where it was 15 to 30 minutes before, while it is at
+least 5 °C warmer than outside; it then counts as open for 30 minutes after the last such fall
+(the dashboard shows *Open (temperature drop)*). The start of a setback stays above the lowered
+setpoint, and a room falling back from a short peak (a shower, the sun) ends where it was, so
+neither counts. When the thermostat sees the window itself and goes off or to a frost
+setpoint, the setpoint before counts. Without the outdoor temperature or the setpoint nothing
+is detected. A window opened during a setback is seen only once the room is 1 K below the
+lowered setpoint, and a window left open long counts as closed again once the room stops
+falling.
 
 ## Support
 

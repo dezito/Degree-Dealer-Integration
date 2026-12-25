@@ -229,7 +229,7 @@ ROOM = """\
 | [[room_temperature]] | {{ r.temperature if r.temperature is not none else '-' }} °C |
 | [[room_setpoint]] | {{ r.setpoint if r.setpoint is not none else '-' }} °C |
 | [[room_demand]] | {{ r.demand if r.demand is not none else '-' }} % |
-| [[room_window]] | {% if r.window_open %}[[open]]{% else %}[[closed]]{% endif %} |
+| [[room_window]] | {% if r.window_open %}{% if r.window_drop %}[[open_drop]]{% else %}[[open]]{% endif %}{% else %}[[closed]]{% endif %} |
 | [[room_occupied]] | {% if r.occupied is none %}-{% elif r.occupied %}[[yes]]{% else %}[[no]]{% endif %} |
 | [[room_humidity]] | {{ r.humidity if r.humidity is not none else '-' }} % |
 | [[room_surface_humidity]] | {% if r.surface_humidity_mean is not none %}{{ r.surface_humidity_mean }} % ({% if r.mould_risk == 'high' %}[[mould_level_high]]{% elif r.mould_risk == 'elevated' %}[[mould_level_elevated]]{% else %}[[mould_level_ok]]{% endif %}){% else %}-{% endif %} |

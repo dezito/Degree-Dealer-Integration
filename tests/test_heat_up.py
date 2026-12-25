@@ -197,21 +197,28 @@ def test_learnt_heat_up_uses_the_dead_time_once_three_nights_had_one() -> None:
     assert learnt_heat_up(nights, NOW).dead_time is None
 
 
+def _limited(tonight, first: str = "rate") -> tuple:  # type: ignore[no-untyped-def]
+    """The rate (or slope) and what held tonight's rate back."""
+    return getattr(tonight, first), tonight.limit
+
+
 def test_the_rate_follows_a_colder_night_by_the_time_constant() -> None:
     heat_up = HeatUp(rate=1.0, dead_time=None, outdoor=5.0, nights=3)
     nights = [_rated(day, outdoor=5.0) for day in (1, 2, 3)]
     colder = heat_up_rate_at(heat_up, nights, NOW, -5.0, 50.0)
     # 10 K colder at 1/50 K/h per K
-    assert (colder.rate, colder.slope, colder.source) == (0.8, 0.02, "time_constant")
+    assert (colder.rate, colder.slope, colder.source, colder.limit) == (0.8, 0.02, "time_constant", None)
     # a warmer night is not made faster without nights that show it
     assert heat_up_rate_at(heat_up, nights, NOW, 15.0, 50.0).rate == 1.0
     # no outdoor temperature, none for the learnt nights, or no time constant: as learnt
     assert heat_up_rate_at(heat_up, nights, NOW, None, 50.0).rate == 1.0
     assert heat_up_rate_at(HeatUp(1.0, None, None, 3), nights, NOW, -5.0, 50.0).rate == 1.0
     assert heat_up_rate_at(heat_up, nights, NOW, -5.0, None).source is None
+    # a short time constant's slope at its limit matters only for a colder night
+    assert _limited(heat_up_rate_at(heat_up, nights, NOW, 15.0, 5.0)) == (1.0, None)
     # never below the slowest plausible rate, and a short time constant gives at most 0.1 K/h per K
-    assert heat_up_rate_at(heat_up, nights, NOW, -60.0, 5.0).rate == 0.05
-    assert heat_up_rate_at(heat_up, nights, NOW, -1.0, 5.0).rate == 0.4
+    assert _limited(heat_up_rate_at(heat_up, nights, NOW, -60.0, 5.0)) == (0.05, "range")
+    assert _limited(heat_up_rate_at(heat_up, nights, NOW, -1.0, 5.0)) == (0.4, "slope")
 
 
 OUTDOORS = (-4, -2, 0, 2, 4, 6)
@@ -228,12 +235,13 @@ def test_the_rate_follows_the_outdoor_temperature_the_nights_show() -> None:
     nights = _after(lambda outdoor: 0.6 + 0.02 * outdoor)
     heat_up = HeatUp(rate=0.6, dead_time=0.3, outdoor=0.0, nights=5)
     tonight = heat_up_rate_at(heat_up, nights, NOW, 4.0, 50.0)
-    assert (tonight.rate, tonight.slope, tonight.source) == (0.68, 0.02, "nights")
-    # faster only within the outdoor temperatures measured, slower beyond them too
-    assert heat_up_rate_at(heat_up, nights, NOW, 16.0, 50.0).rate == 0.72
-    assert heat_up_rate_at(heat_up, nights, NOW, -10.0, 50.0).rate == 0.4
+    assert (tonight.rate, tonight.slope, tonight.source, tonight.limit) == (0.68, 0.02, "nights", None)
+    # faster only within the outdoor temperatures measured, slower beyond them too (the dashboard
+    # says what held the rate back from the slope)
+    assert _limited(heat_up_rate_at(heat_up, nights, NOW, 16.0, 50.0)) == (0.72, "measured")
+    assert _limited(heat_up_rate_at(heat_up, nights, NOW, -10.0, 50.0)) == (0.4, None)
     # the evening's temperature (no forecast) makes it slower only
-    assert heat_up_rate_at(heat_up, nights, NOW, 4.0, 50.0, faster=False).rate == 0.6
+    assert _limited(heat_up_rate_at(heat_up, nights, NOW, 4.0, 50.0, faster=False)) == (0.6, "forecast")
     assert heat_up_rate_at(heat_up, nights, NOW, -10.0, 50.0, faster=False).rate == 0.4
     # a plant whose supply more than makes up for the cold: colder is faster, warmer slower
     falling = _after(lambda outdoor: 0.6 - 0.02 * outdoor)
@@ -248,8 +256,17 @@ def test_the_rate_follows_the_outdoor_temperature_the_nights_show() -> None:
     # a steep slope is noise: at most 0.1 K/h per K, and at most a quarter faster than learnt
     steep = _after(lambda outdoor: 1.0 + 0.3 * max(outdoor, 0))
     steady = HeatUp(1.0, 0.3, 0.0, 5)
-    assert heat_up_rate_at(steady, steep, NOW, 1.0, 50.0).slope == 0.1
-    assert heat_up_rate_at(steady, steep, NOW, 6.0, 50.0).rate == 1.25
+    assert _limited(heat_up_rate_at(steady, steep, NOW, 1.0, 50.0), "slope") == (0.1, "slope")
+    # the quarter cap after the slope's limit: the last limit that applied
+    assert _limited(heat_up_rate_at(steady, steep, NOW, 6.0, 50.0)) == (1.25, "faster")
+    # at the learnt nights' outdoor temperature the slope's limit makes no difference
+    assert _limited(heat_up_rate_at(steady, steep, NOW, 0.0, 50.0)) == (1.0, None)
+    # a falling plant's slope at its limit too
+    falling_steep = _after(lambda outdoor: 1.6 - 0.2 * outdoor)
+    assert _limited(heat_up_rate_at(steady, falling_steep, NOW, -2.0, 50.0), "slope") == (-0.1, "slope")
+    # a fast house: tonight's rate at the highest plausible rate
+    fast = _after(lambda outdoor: 2.6 + 0.05 * outdoor)
+    assert _limited(heat_up_rate_at(HeatUp(2.9, 0.3, 0.0, 5), fast, NOW, 6.0, 50.0)) == (3.0, "range")
 
 
 def test_the_fit_uses_the_rates_after_the_dead_time_when_one_is_learnt() -> None:
@@ -359,3 +376,12 @@ async def test_the_dashboard_without_a_learnt_heat_up(hass: HomeAssistant) -> No
     rendered = Template(model, hass).async_render(parse_result=False)
     for expected in ("| Dead time of the heating | - h |", "| Heat-up rate learnt | - |", "| Heat-up rate per K outdoor | - |"):
         assert expected in rendered, rendered
+    # a learnt slope that tonight's rate did not follow all the way
+    texts = load_texts("en")
+    for limit in ("slope", "measured", "faster", "forecast", "range"):
+        key = f"limit_{limit}"
+        hass.states.async_set("sensor.test_heat_up", "0.6", {"slope": 0.02, "slope_source": "nights", "limit": limit})
+        rendered = Template(model, hass).async_render(parse_result=False)
+        assert f"| Heat-up rate per K outdoor | 0.02 K/h/K (from the nights; {texts[key]}) |" in rendered, rendered
+    hass.states.async_set("sensor.test_heat_up", "0.6", {"slope": 0.02, "slope_source": "nights", "limit": None})
+    assert "| Heat-up rate per K outdoor | 0.02 K/h/K (from the nights) |" in Template(model, hass).async_render(parse_result=False)

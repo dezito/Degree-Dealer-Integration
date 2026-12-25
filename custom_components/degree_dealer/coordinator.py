@@ -90,7 +90,16 @@ from .const import (
 )
 from .learning import HouseLearner
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, room_mould
-from .solar import clear_sky_irradiance, clear_sky_sum, irradiance, sensor_sunshine, sun_elevation
+from .solar import (
+    SENSOR_STUCK,
+    WEATHER_STALE,
+    clear_sky_irradiance,
+    clear_sky_sum,
+    irradiance,
+    sensor_sunshine,
+    stuck,
+    sun_elevation,
+)
 from .meters import (
     TARIFF_MAX_DATA_AGE,
     TO_KWH,
@@ -762,7 +771,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
     def _sun(self, get: StateGetter, now: datetime) -> dict[str, Any]:
         """The sun now for the heat loss fit (solar.py): a solar power or irradiance sensor, else the
-        weather's cloud cover. With the sun down it is 0, also while an inverter that sleeps has no value."""
+        weather's cloud cover. With the sun down it is 0, also while an inverter that sleeps has no value.
+
+        By day a sensor whose value has stood still for SENSOR_STUCK, or a weather entity not updated
+        for WEATHER_STALE, is no sun known (solar.stuck): a value that hangs is not the day's sun.
+        """
         latitude, longitude = self.hass.config.latitude, self.hass.config.longitude
         elevation = sun_elevation(now, latitude, longitude)
         daylight = elevation > 0
@@ -770,8 +783,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             state = get(entity_id)
             unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) if state else None
             value, _ = sensor_sunshine(_number(get, entity_id), unit)
+            if value is not None and state is not None and stuck(state.last_changed, now, SENSOR_STUCK, latitude, longitude):
+                value = None
         else:
-            value = irradiance(now, latitude, longitude, _number(get, self.options.get(CONF_WEATHER), "cloud_coverage"))
+            weather_id = self.options.get(CONF_WEATHER)
+            value = irradiance(now, latitude, longitude, _number(get, weather_id, "cloud_coverage"))
+            weather = get(weather_id) if weather_id else None
+            if value is not None and weather is not None and stuck(weather.last_updated, now, WEATHER_STALE, latitude, longitude):
+                value = None
         return {
             "sun": value if daylight else 0.0,
             "sun_source": _sun_source(self.options),

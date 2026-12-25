@@ -76,7 +76,9 @@ replaces what was learnt, so it never runs by itself over more than that. The bu
 Only days below 12 °C outside are used for the heat loss coefficient (on warmer days sun and
 people heat the house). Each day's sunshine comes from the optional solar power or irradiance
 sensor of the plant (best the panels' DC input, without a battery), else it is worked out from
-the sun's elevation and the weather entity's cloud cover; a second fit takes the sun's heat
+the sun's elevation and the weather entity's cloud cover. By day a sensor value that has not
+changed for an hour, or a weather entity not updated for three hours, has stopped and counts as
+no sun known (a real solar sensor changes within minutes); a second fit takes the sun's heat
 through the windows out. Its coefficient is used once it predicts the meter's days better than
 the fit without the sun (see the heat loss sensor below), which takes about five weeks of
 heating days; *Learn from history* keeps the sun already measured. The button **Learn from history** forgets what was learnt and starts

@@ -142,7 +142,19 @@ not matter; close to it, set the setback depth by hand.
   without a battery, or irradiance in W/m²), else that of a clear sky at the sun's elevation
   (Haurwitz, from Home Assistant's latitude and longitude) less what the weather entity's
   `cloud_coverage` takes away (Kasten and Czeplak). With the sun down it is 0 whatever the
-  source says (an inverter that sleeps goes unavailable). A day keeps its sun only with at
+  source says (an inverter that sleeps goes unavailable). By day a value that hangs is no sun
+  known (`solar.stuck`): a sensor whose state has not changed (`last_changed`) for
+  `SENSOR_STUCK` (1 h), or a weather entity not updated at all (`last_updated`) for
+  `WEATHER_STALE` (3 h; the cloud cover alone may stay at 100 % all day), with the sun up at
+  the start of that time, so 0 W kept through the night only counts an hour after sunrise. A
+  real inverter changes within minutes: a week of December samples every 30 s never stood still
+  for more than 10 minutes in daylight, at 0 to 11 W included. An inverter clipped at exactly
+  the same value for an hour, or one that reads 0 W all day and never wakes, loses those
+  samples, and the whole day's sun when they hold more than a tenth of its clear-sky sun (a
+  December noon hour alone is about a fifth): that only takes days away from the fit. The
+  replay's first state of each day is stamped at the day's start, so a value carried from the
+  night counts as stuck there no sooner than live: an hour (weather: three hours) after
+  sunrise. A day keeps its sun only with at
   least 200 samples of it whose clear-sky sun (`solar.clear_sky_sum` over the local day's
   5 minute samples, 23 or 25 hours on a clock change) holds at least 90 % of the day's: in
   December the nights alone are 204 samples of 0, and Home Assistant down over the daylight

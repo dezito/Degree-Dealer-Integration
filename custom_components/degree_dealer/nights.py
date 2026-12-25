@@ -528,7 +528,11 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         "dead_time": dead,
         "heat_up_rate_after": after,
         "heat_up_rate_after_bound": after_bound,
-        "outdoor": round(night["outdoor_sum"] / night["outdoor_count"], 1) if night["outdoor_count"] else None,
+        # the night's outdoor temperature only from most of the night (its length, as for the
+        # missing samples): an outdoor value lost halfway (a weather entity that stopped) is not the night's
+        "outdoor": round(night["outdoor_sum"] / night["outdoor_count"], 1)
+        if night["outdoor_count"] and night["outdoor_count"] >= (1 - MAX_MISSING_SHARE) * expected
+        else None,
         "valid": reason is None,
         "reason": reason,
         # rooms left out after a window or door opened in them (house_sample)

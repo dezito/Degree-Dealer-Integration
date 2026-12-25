@@ -66,7 +66,7 @@ SAMPLE = timedelta(minutes=5)
 # minutes, with each cloud and as the sun moves
 SENSOR_STUCK = timedelta(hours=1)
 # the cloud cover may stay at 100 % all day, but the weather around it changes: a weather entity
-# not updated for three hours of daylight has stopped
+# not updated for three hours has stopped (Met.no updates hourly, a quiet night skips one or two)
 WEATHER_STALE = timedelta(hours=3)
 
 

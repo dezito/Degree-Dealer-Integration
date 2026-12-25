@@ -1,7 +1,7 @@
 """Learning the house: daily records, cooling time constant and heat-up rate."""
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import math
 from zoneinfo import ZoneInfo
 
@@ -157,6 +157,26 @@ def test_daily_records_give_heat_loss_samples_with_meter_lag() -> None:
     assert samples[0] == (19.0, 51.0)
     # with one day lag the 51 kWh that arrived on day 1 belong to day 0 (outdoor 1 °C)
     assert house.heat_loss_samples(1)[0] == (20.0, 51.0)
+
+
+def test_a_day_whose_outdoor_temperature_stopped_is_no_heat_loss_day() -> None:
+    house = HouseLearner()
+    start = datetime(2026, 11, 1, 0, 0, tzinfo=TZ)
+    # the outdoor temperature lost from this sample of the day on (a weather entity that stopped):
+    # at 14:00, at 17:30 (210, more than MIN_DAY_SAMPLES but not 80 % of 288), at 19:15 (231) and never
+    lost = [168, 210, 231, 288]
+    for day, until in enumerate(lost):
+        for step in range(288):
+            outdoor = None if step >= until else 1.0 + day
+            house.add_sample(start + timedelta(days=day) + step * STEP, {"indoor": 21.0, "outdoor": outdoor}, None)
+    house.add_sample(start + timedelta(days=4), {"indoor": 21.0, "outdoor": 5.0}, None)
+    house.add_meter_days({f"2026-11-0{day}": 60.0 for day in range(1, 5)})
+    assert [day["outdoor_samples"] for day in house.days] == lost
+    assert [day for day, *_ in house.heat_loss_days()] == [date(2026, 11, 3), date(2026, 11, 4)]
+    # the statistics' days and days stored by an earlier version have no count: still used
+    for day in house.days:
+        del day["outdoor_samples"]
+    assert len(house.heat_loss_days()) == 4
 
 
 def test_dated_meter_days_beat_the_meter_lag() -> None:

@@ -68,7 +68,8 @@ The outdoor temperature in the simulation is the outdoor value now plus the fore
 from now to the (rest of the) night (`model.night_outdoor`): the weather entity's hourly
 forecast averaged over the night (`model.forecast_mean`, each hour weighted by the real time
 it covers) minus its value for the hour now. The house model is learnt against the outdoor
-value (sensor or the weather entity's current temperature); a wall sensor often reads a few
+value (sensor or the weather entity's current temperature, only while the entity has been
+updated within `solar.WEATHER_STALE`, see below); a wall sensor often reads a few
 K off the forecast's level, and that offset must not make the night look colder (a bigger
 saving) than the model supports, so only the forecast's change is used. The forecast is read
 with `weather.get_forecasts` at most every 30 minutes (30 s timeout; any error of the provider
@@ -80,6 +81,21 @@ one that covers less than three quarters of the (rest of the) night, the current
 temperature is used, as before. A colder night saves more, so a forecast that is missing or
 partial must not stand in for the whole night. The night sensor shows which one it used
 (`outdoor_source`), and the fixed plan stores it (`outdoor`, `outdoor_source`).
+
+A weather entity that stopped keeps its last temperature, so without an outdoor sensor its
+temperature counts only while the entity has been updated (`last_updated`) within
+`solar.WEATHER_STALE`, 3 h, day and night: Met.no updates about hourly and a quiet night skips
+one or two; a provider that answers with exactly the same values for three hours reads as
+stopped. Without the outdoor value there is no setback, and the learning that needs it pauses:
+the rooms' cooling, their humidity, the window-drop check (a room without a window contact is
+not watched for a fall), the day's and the night's outdoor mean. The replay is more lenient:
+the recorder stamps the first state of each day at midnight, so a stopped entity is fresh for
+three hours after each midnight. The coverage of the means catches that: a day is a heat-loss
+day only with its outdoor value in `MIN_DAY_SAMPLES` and 80 % of its samples
+(`outdoor_samples`, `OUTDOOR_SHARE_MIN`; days of the statistics and of earlier versions have no
+count), and a night has its outdoor mean only from 80 % of its length (`MAX_MISSING_SHARE`,
+like its missing samples). The heat-up rate is learnt from all its nights, its reference
+outdoor temperature only from those with one (`learnt_heat_up`).
 
 Return tariff (motivation tariff): the utility settles it on the year's return
 temperature, weighted the utility's way (most weight by volume). Per K the year's return is

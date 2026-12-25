@@ -751,8 +751,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
     def snapshot(self, get: StateGetter, now: datetime) -> Snapshot:
         options = self.options
         outdoor = _number(get, options.get(CONF_OUTDOOR))
-        if outdoor is None:
-            outdoor = _number(get, options.get(CONF_WEATHER), "temperature")
+        if outdoor is None and (weather_id := options.get(CONF_WEATHER)):
+            weather = get(weather_id)
+            # a weather entity that stopped keeps its last temperature: that is no outdoor temperature
+            if weather is not None and now - weather.last_updated < WEATHER_STALE:
+                outdoor = _number(get, weather_id, "temperature")
         meter = options.get(CONF_HEAT_ENERGY)
         meter_state = get(meter) if meter else None
         per_day = self.meter_is_per_day() or is_per_day_sensor(meter_state)

@@ -25,7 +25,8 @@ Degree Dealer aims to get as much heat as possible out of every litre of distric
 Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for:
 
 1. **Heating plant**: supply and return temperature, outdoor temperature (sensor or weather
-   entity; with a weather entity that has an hourly forecast, the night setback adds the
+   entity, whose temperature counts only while it has been updated within three hours; with a
+   weather entity that has an hourly forecast, the night setback adds the
    forecast's change from now to the night to the outdoor temperature now), optionally a solar
    power or irradiance sensor for the sun in the heat loss fit (without it the weather entity's
    cloud cover is used), and what the controller can control:

@@ -66,6 +66,9 @@ HEAT_UP_RATE_RANGE = (0.05, 10.0)  # K/h
 DEFAULT_SETPOINT_MARGIN = 0.3  # K
 MAX_DAYS = 1100  # about three years: the history goes as far back as the recorder has data
 MIN_DAY_SAMPLES = 200  # a day needs this many samples: 276 to 300 at one per 5 minutes (23 to 25 hours of a clock change)
+# and its outdoor mean this share of them: the mean of part of a day (a weather entity that stopped
+# in the afternoon) has no evening in it
+OUTDOOR_SHARE_MIN = 0.8
 # an open window seen from the room temperature (RoomLearner.detect_drop), for rooms without a
 # contact or with a window that has none: the room fell this much within DROP_WINDOW, to at
 # least as much below its setpoint and below its level of the DROP_WINDOW before, while it was
@@ -639,6 +642,8 @@ class HouseLearner:
             if key.startswith("_") or key == "sun":
                 continue
             record[key] = round(total / self.counts[key], 3)
+        # the outdoor mean of part of a day (a weather entity that stopped) is not the day's
+        record["outdoor_samples"] = self.counts.get("outdoor", 0)
         if (sun := self._day_sun()) is not None and self.sun_source is not None:
             record["sun"], record["sun_source"] = round(sun, 3), self.sun_source
         self.days = [day for day in self.days if day["date"] != self.day] + [record]
@@ -769,6 +774,10 @@ class HouseLearner:
         samples = []
         for day, record in sorted(by_date.items()):
             if record.get("samples", 0) < MIN_DAY_SAMPLES or record.get("indoor") is None or record.get("outdoor") is None:
+                continue
+            # the statistics' days and days stored by an earlier version have no count
+            outdoor_samples = record.get("outdoor_samples")
+            if outdoor_samples is not None and outdoor_samples < max(MIN_DAY_SAMPLES, OUTDOOR_SHARE_MIN * record["samples"]):
                 continue
             if record["outdoor"] >= HEATING_LIMIT:
                 continue

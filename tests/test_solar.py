@@ -8,7 +8,7 @@ import pytest
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.degree_dealer.const import CONF_MANUAL_UA, CONF_SUN, CONF_WEATHER
+from custom_components.degree_dealer.const import CONF_MANUAL_UA, CONF_OUTDOOR, CONF_SUN, CONF_WEATHER
 from custom_components.degree_dealer.coordinator import _sun_proven
 from custom_components.degree_dealer.learning import HouseLearner
 from custom_components.degree_dealer.model import energy_check, fit_heat_loss, fit_heat_loss_sun
@@ -306,6 +306,33 @@ async def test_a_weather_entity_that_stopped_is_no_sun(hass: HomeAssistant, entr
     assert coordinator.snapshot(hass.states.get, _at(10, 12)).sun == pytest.approx(
         irradiance(_at(10, 12), hass.config.latitude, hass.config.longitude, 100.0)
     )
+
+
+@pytest.mark.parametrize("sensor", [False, True])
+async def test_the_outdoor_temperature_of_a_weather_entity_that_stopped_is_not_known(
+    hass: HomeAssistant, entry, freezer, sensor: bool
+) -> None:
+    options = {**entry.options, CONF_WEATHER: "weather.home"}
+    if not sensor:
+        options[CONF_OUTDOOR] = None
+    hass.config_entries.async_update_entry(entry, options=options)
+    await _setup(hass, entry, freezer, _at(10, 12))
+    coordinator = entry.runtime_data
+    freezer.move_to(_at(10, 20))
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "cloud_coverage": 100})
+    outdoor = coordinator.snapshot(hass.states.get, _at(10, 22, 59)).outdoor
+    stopped = coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor
+    if sensor:
+        # the outdoor sensor is read, whatever the weather
+        assert outdoor == stopped == float(hass.states.get(entry.options[CONF_OUTDOOR]).state) != 3.5
+    else:
+        # also at night: three hours without an update and the weather entity has stopped
+        assert (outdoor, stopped) == (3.5, None)
+        freezer.move_to(_at(10, 23))
+        hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "cloud_coverage": 99})
+        assert coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor == 3.5
+        hass.states.async_set("weather.home", "unavailable", {})
+        assert coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor is None
 
 
 async def test_the_sunshine_comes_from_the_weather_entity(hass: HomeAssistant, entry, freezer) -> None:

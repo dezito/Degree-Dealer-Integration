@@ -9,14 +9,16 @@ import pytest
 
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.degree_dealer import coordinator as coordinator_module
+from custom_components.degree_dealer import coordinator as coordinator_module, dashboard as dd
 from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, CONF_OUTDOOR, CONF_WEATHER
-from custom_components.degree_dealer.coordinator import parse_forecast
+from custom_components.degree_dealer.coordinator import _celsius, parse_forecast
+from custom_components.degree_dealer.learning import UNIT_CHANGES_MAX, HouseLearner
 
-from .conftest import set_climate, set_plant
+from .conftest import OUTDOOR, RETURN, SUPPLY, set_climate, set_plant
 
 SETBACK = "sensor.degree_dealer_night_setback"
 WEATHER = "weather.home"
@@ -332,3 +334,173 @@ def test_parse_forecast_keeps_one_value_per_hour_with_a_time_zone() -> None:
         (dt_util.as_utc(first + timedelta(hours=1)), pytest.approx(-18.889, abs=0.001)),
     ]
     assert parse_forecast({"forecast": []}, "°C") == []
+
+
+def test_a_temperature_is_read_in_its_unit() -> None:
+    from homeassistant.core import State
+
+    states = {
+        "sensor.f": State("sensor.f", "69.8", {"unit_of_measurement": "°F"}),
+        "sensor.k": State("sensor.k", "294.15", {"unit_of_measurement": "K"}),
+        "sensor.c": State("sensor.c", "21.0", {"unit_of_measurement": "°C"}),
+        "sensor.plain": State("sensor.plain", "21.0"),
+        "sensor.other": State("sensor.other", "21.0", {"unit_of_measurement": "%"}),
+        "sensor.gone": State("sensor.gone", "unavailable", {"unit_of_measurement": "°F"}),
+        "climate.trv": State("climate.trv", "heat", {"temperature": 71.6, "unit_of_measurement": "°C"}),
+    }
+    get = states.get
+    assert _celsius(get, "sensor.f") == pytest.approx(21.0)
+    assert _celsius(get, "sensor.k") == pytest.approx(21.0)
+    # a value without a temperature unit is taken as °C, as before
+    assert _celsius(get, "sensor.c") == _celsius(get, "sensor.plain") == _celsius(get, "sensor.other") == 21.0
+    assert _celsius(get, "sensor.gone") is None and _celsius(get, "sensor.missing") is None and _celsius(get, None) is None
+    # an attribute is in the unit given (a climate entity's: the system's), not the state's
+    assert _celsius(get, "climate.trv", "temperature", "°F") == pytest.approx(22.0)
+    assert _celsius(get, "climate.trv", "temperature", "°C") == 71.6
+
+
+async def test_a_house_in_fahrenheit_is_read_in_celsius(hass: HomeAssistant, entry) -> None:
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    fahrenheit = {"unit_of_measurement": "°F", "device_class": "temperature"}
+    hass.states.async_set(SUPPLY, "113.0", fahrenheit)
+    hass.states.async_set(RETURN, "86.0", fahrenheit)
+    hass.states.async_set(OUTDOOR, "23.0", fahrenheit)
+    hass.states.async_set("sensor.living_temperature", "69.8", fahrenheit)
+    # a climate entity's temperatures are in the system's unit
+    set_climate(hass, "climate.living_trv", 69.8, 71.6)
+    set_climate(hass, "climate.bath_trv", 71.6, 75.2)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    snapshot = entry.runtime_data.snapshot(hass.states.get, dt_util.now())
+    assert (snapshot.supply, snapshot.return_temperature, snapshot.outdoor) == (
+        pytest.approx(45.0),
+        pytest.approx(30.0),
+        pytest.approx(-5.0),
+    )
+    (_, living), (_, bath) = snapshot.rooms
+    assert (living.temperature, living.setpoint) == (pytest.approx(21.0), pytest.approx(22.0))
+    assert (bath.temperature, bath.setpoint) == (pytest.approx(22.0), pytest.approx(24.0))
+    # a difference of temperatures is shown in °F too (Home Assistant converts only a temperature
+    # by itself), and the dashboard names the unit it is shown in
+    cooling = hass.states.get("sensor.degree_dealer_cooling_supply_return")
+    assert (float(cooling.state), cooling.attributes["unit_of_measurement"]) == (pytest.approx(27.0), "°F")
+    assert hass.states.get(SETBACK).attributes["unit_of_measurement"] == "°F"
+    hass.states.async_set(SETBACK, "3.6", {**hass.states.get(SETBACK).attributes, "mode": "advice"})
+    text = Template(dd._fill(dd.SETBACK, dd.load_texts("en"), setback=SETBACK, currency="USD"), hass).async_render(parse_result=False)
+    assert ": 3.6 °F**" in text
+
+
+def test_the_unit_of_each_moment_is_remembered() -> None:
+    learner = HouseLearner()
+    start = _at(10, 12)
+    assert learner.unit_at(start, "°F") == "°F"  # none noted: the unit now
+    learner.note_unit(start, "°C")
+    learner.note_unit(start + timedelta(hours=1), "°C")
+    learner.note_unit(start + timedelta(hours=2, minutes=5), "°F", start + timedelta(hours=2))
+    assert learner.unit_changes == [[start.isoformat(), "°C"], [(start + timedelta(hours=2)).isoformat(), "°F"]]
+    # before the first one noted, that one; from a change on, the new one
+    assert [learner.unit_at(start + timedelta(hours=hours), "°F") for hours in (-24, 0, 1, 2, 3)] == ["°C", "°C", "°C", "°F", "°F"]
+    assert HouseLearner.from_dict(learner.to_dict()).unit_changes == learner.unit_changes
+    # stored by another version: none, or the unit now
+    assert HouseLearner.from_dict({"unit_changes": [["x"], [1, "°C"], "°C"]}).unit_changes == []
+    assert HouseLearner(unit_changes=[["yesterday", "°C"]]).unit_at(start, "°F") == "°F"
+    for hours in range(20):
+        learner.note_unit(start + timedelta(hours=3 + hours), ("°C", "°F")[hours % 2])
+    assert len(learner.unit_changes) == UNIT_CHANGES_MAX
+    # a change not seen as it happened: from when the unit before was last seen (the thermostats
+    # set up before this update wrote their states in the new unit already)
+    learner = HouseLearner()
+    learner.note_unit(start, "°C")
+    learner.note_unit(start + timedelta(hours=1), "°C")
+    learner.note_unit(start + timedelta(hours=9), "°F")
+    assert learner.unit_changes[-1] == [(start + timedelta(hours=1)).isoformat(), "°F"]
+    assert HouseLearner.from_dict(learner.to_dict()).unit_seen_at == (start + timedelta(hours=9)).isoformat()
+    # last seen stored by another version: from now
+    learner = HouseLearner(unit_changes=[[start.isoformat(), "°C"]], unit_seen_at="yesterday")
+    learner.note_unit(start + timedelta(hours=9), "°F")
+    assert learner.unit_changes[-1] == [(start + timedelta(hours=9)).isoformat(), "°F"]
+
+
+async def test_a_thermostat_is_read_in_the_unit_of_when_it_wrote_its_state(hass: HomeAssistant, entry, freezer) -> None:
+    from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+    freezer.move_to(_at(10, 12))
+    set_plant(hass)
+    set_climate(hass, "climate.living_trv", 21.0, 22.0)
+    set_climate(hass, "climate.bath_trv", 22.0, 24.0)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    # the house goes over to °F: noted as it changes, before the next update
+    freezer.move_to(_at(10, 12, 2))
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    hass.bus.async_fire(EVENT_CORE_CONFIG_UPDATE, {"unit_system": "us_customary"})
+    await hass.async_block_till_done()
+    freezer.move_to(_at(10, 12, 3))
+    # the bath thermostat wrote its state again (in °F), the living room's is still the one of before
+    set_climate(hass, "climate.bath_trv", 71.6, 77.0)
+    (_, living), (_, bath) = coordinator.snapshot(hass.states.get, dt_util.now()).rooms
+    assert living.setpoint == pytest.approx(22.0)
+    assert (bath.temperature, bath.setpoint) == (pytest.approx(22.0), pytest.approx(25.0))
+    # a replay of the history reads the old states in the unit they were written in too
+    at, unit = coordinator.learner.unit_changes[-1]
+    assert (datetime.fromisoformat(at), type(unit), unit) == (_at(10, 12, 2), str, "°F")
+
+
+async def test_a_unit_system_changed_unseen_counts_from_when_the_unit_before_was_seen(hass: HomeAssistant, entry, freezer) -> None:
+    """A unit system set in YAML and a restart: the thermostats write their states in the new unit
+    before Degree Dealer's first update after it."""
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+    freezer.move_to(_at(10, 12))
+    set_plant(hass)
+    set_climate(hass, "climate.living_trv", 21.0, 22.0)
+    set_climate(hass, "climate.bath_trv", 22.0, 24.0)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    freezer.move_to(_at(10, 12, 5))
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    set_climate(hass, "climate.living_trv", 69.8, 71.6)
+    set_climate(hass, "climate.bath_trv", 71.6, 75.2)
+    freezer.move_to(_at(10, 12, 10))
+    await coordinator.async_refresh()
+    (_, living), (_, bath) = coordinator.snapshot(hass.states.get, dt_util.now()).rooms
+    assert (living.setpoint, bath.setpoint) == (pytest.approx(22.0), pytest.approx(24.0))
+
+
+async def test_a_difference_of_temperatures_follows_the_unit_system(hass: HomeAssistant, entry) -> None:
+    from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
+
+    from custom_components.degree_dealer.sensor import SENSORS, DegreeDealerSensor
+
+    set_plant(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    sensors = {description.key: DegreeDealerSensor(entry.runtime_data, description) for description in SENSORS}
+    # Home Assistant asks again when it updates the units of a changed unit system
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    assert sensors["night_setback"].suggested_unit_of_measurement == "°F"
+    assert sensors["indoor_temperature"].suggested_unit_of_measurement is None
+    hass.config.units = METRIC_SYSTEM
+    assert sensors["night_setback"].suggested_unit_of_measurement is None
+    # end to end: Home Assistant's update of the units after the unit system changed
+    from homeassistant.components.sensor import async_update_suggested_units
+
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    async_update_suggested_units(hass)
+    await hass.async_block_till_done()
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.degree_dealer_cooling_supply_return").attributes["unit_of_measurement"] == "°F"
+
+
+async def test_a_difference_of_temperatures_stays_in_kelvin_in_a_house_in_celsius(hass: HomeAssistant, entry) -> None:
+    set_plant(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.degree_dealer_cooling_supply_return").attributes["unit_of_measurement"] == "K"
+    assert hass.states.get(SETBACK).attributes["unit_of_measurement"] == "K"

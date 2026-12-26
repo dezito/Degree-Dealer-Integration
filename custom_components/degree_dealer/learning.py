@@ -90,6 +90,19 @@ DROP_SETPOINT_MIN = 10.0  # °C
 DROP_LEVEL_STEPS = 2
 # the room counts as open for this long after the last such fall
 DROP_HOLD = timedelta(minutes=30)
+# without an outdoor temperature now the last one of at most this long ago counts for the fall
+# (HouseLearner.drop_outdoor): the outdoor temperature changes a few K in an hour, a gap of a
+# sensor or a weather entity must not stop the detection
+DROP_OUTDOOR_KEEP = timedelta(hours=1)
+# a room whose thermostat has been off or at a setpoint below DROP_SETPOINT_MIN for this long is
+# kept unheated (a guest room at frost, a thermostat switched off): it counts from how warm it
+# usually is, as a room without a thermostat (RoomLearner.kept_unheated). Its offset to the
+# setpoint is not learnt: the neighbours heat it, not its thermostat. A thermostat's own window
+# mode is over sooner
+UNHEATED_STEADY = timedelta(hours=3)
+# the changes of Home Assistant's temperature unit kept (HouseLearner.unit_at): far more than a
+# recorder keeps in its days
+UNIT_CHANGES_MAX = 10
 # how much warmer than its setpoint a room is kept (its thermostat follows another room's sensor
 # or has a temperature correction, a neighbour or the kitchen heats it): the fall of an open window
 # counts from the setpoint plus this, else a room above its setpoint must fall that much more. One
@@ -184,6 +197,8 @@ class RoomLearner:
     # how warm a room without a thermostat usually is (track_level): [ISO hour, °C] of the last
     # OFFSET_DAYS; its lower quartile stands in for the setpoint in detect_drop
     level_samples: list[list[Any]] = field(default_factory=list)
+    # since when the thermostat has been off or below DROP_SETPOINT_MIN (kept_unheated)
+    unheated_since: str | None = None
     # the thermostat's last setpoint of at least DROP_SETPOINT_MIN outside the night and when
     day_setpoint: float | None = None
     day_setpoint_at: str | None = None
@@ -196,6 +211,22 @@ class RoomLearner:
             self.day_setpoint = self.day_setpoint_at = None
         elif not night and setpoint is not None and setpoint >= DROP_SETPOINT_MIN:
             self.day_setpoint, self.day_setpoint_at = setpoint, now.isoformat()
+
+    def track_unheated(self, now: datetime, unheated: bool) -> None:
+        """Note since when the room's thermostat has been off or below DROP_SETPOINT_MIN; a
+        thermostat that heats or does not answer starts the wait again."""
+        if not unheated:
+            self.unheated_since = None
+        elif self.unheated_since is None:
+            self.unheated_since = now.isoformat()
+
+    def kept_unheated(self, now: datetime) -> bool:
+        """The thermostat has been off or below DROP_SETPOINT_MIN for UNHEATED_STEADY."""
+        try:
+            since = _time(self.unheated_since)
+        except (TypeError, ValueError):
+            return False  # stored by another version
+        return since is not None and since <= now and now - since >= UNHEATED_STEADY
 
     def day_value(self, now: datetime, setpoint: float | None, window_open: bool = False) -> float | None:
         """What the room counts with in the comfort: its setpoint, or for one below
@@ -341,7 +372,8 @@ class RoomLearner:
             self.offset_samples = [[at.isoformat(), value] for at, value in samples]
 
     def track_level(self, now: datetime, temperature: float | None, night: bool, paused: bool = False) -> None:
-        """One sample an hour of the temperature of a room without a thermostat (typical_level).
+        """One sample an hour of the temperature of a room without a thermostat or kept unheated
+        (typical_level).
 
         Not at night (the house's setback) and not with a window open (contact or drop).
         """
@@ -357,8 +389,15 @@ class RoomLearner:
             samples.append((hour, round(temperature, 2)))
         self.level_samples = [[at.isoformat(), value] for at, value in samples]
 
+    def level_count(self, now: datetime) -> int:
+        """The samples of the last OFFSET_DAYS typical_level has (it needs OFFSET_MIN_SAMPLES)."""
+        try:
+            return sum(1 for at, _ in self.level_samples if now - OFFSET_DAYS <= datetime.fromisoformat(at) <= now)
+        except (TypeError, ValueError):
+            return 0  # stored by another version
+
     def typical_level(self, now: datetime) -> float | None:
-        """How warm a room without a thermostat usually is: the lower quartile of the samples of the
+        """How warm a room without a thermostat (or kept unheated) usually is: the lower quartile of the samples of the
         last OFFSET_DAYS (track_level); None with fewer than OFFSET_MIN_SAMPLES. The lower quartile,
         as for setpoint_offset: hours of sun or a warm neighbour do not raise it."""
         try:
@@ -649,6 +688,7 @@ class RoomLearner:
             "offset_setpoint": self.offset_setpoint,
             "offset_changed": self.offset_changed,
             "level_samples": self.level_samples,
+            "unheated_since": self.unheated_since,
             "day_setpoint": self.day_setpoint,
             "day_setpoint_at": self.day_setpoint_at,
         }
@@ -694,6 +734,13 @@ class HouseLearner:
     # the mean day setpoint at the last sample outside the night and when (night_comfort)
     day_setpoint: float | None = None
     day_setpoint_at: str | None = None
+    # the last outdoor temperature and when (drop_outdoor)
+    outdoor_last: float | None = None
+    outdoor_last_at: str | None = None
+    # Home Assistant's temperature unit and from when, the oldest first (note_unit, unit_at), and
+    # when the last one was last seen
+    unit_changes: list[list[str]] = field(default_factory=list)
+    unit_seen_at: str | None = None
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
@@ -794,11 +841,12 @@ class HouseLearner:
             if rooms:
                 start_rooms(night, self._standing_in(now, rooms))
         invalidating = None
+        live = setpoint
         try:
             if rooms:
-                indoor, setpoint, setpoint_median, window_open, invalidating = house_sample(night, now, rooms)
+                indoor, setpoint, setpoint_median, window_open, invalidating, live = house_sample(night, now, rooms)
             observe_night(
-                night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin, setpoint_median, invalidating
+                night, now, indoor, setpoint, return_temperature, outdoor, window_open, margin, setpoint_median, invalidating, live
             )
         except (KeyError, TypeError, ValueError):
             self.night = None  # stored by another version
@@ -825,6 +873,56 @@ class HouseLearner:
         except (KeyError, TypeError, ValueError):
             return  # stored by another version
         self.nights = trim_nights([old for old in self.nights if old.get("start") != record["start"]] + [record])
+
+    def drop_outdoor(self, now: datetime, outdoor: float | None) -> float | None:
+        """The outdoor temperature a fall of a room temperature is judged with (RoomLearner.detect_drop):
+        the one now, else the last one of at most DROP_OUTDOOR_KEEP ago, else none."""
+        if outdoor is not None:
+            self.outdoor_last, self.outdoor_last_at = outdoor, now.isoformat()
+            return outdoor
+        try:
+            at = _time(self.outdoor_last_at)
+            last = float(self.outdoor_last)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return None  # none yet, or stored by another version
+        return last if at is not None and now - DROP_OUTDOOR_KEEP <= at <= now else None
+
+    def note_unit(self, now: datetime, unit: str, since: datetime | None = None) -> None:
+        """Note Home Assistant's temperature unit now, when it is another than the last one noted.
+
+        since: when it changed (the configuration's event). Without it the change is dated when
+        the last unit was last seen: a change not seen as it happened (a unit system set in YAML
+        and a restart, or one while Degree Dealer was not loaded) may be older than this update,
+        and the thermostats set up before it wrote their states in the new unit already.
+        """
+        unit = str(unit)  # Home Assistant's is an enum
+        if not self.unit_changes or self.unit_changes[-1][1] != unit:
+            at = since
+            if at is None and self.unit_changes:
+                try:
+                    seen = _time(self.unit_seen_at)
+                    at = seen if seen is not None and datetime.fromisoformat(self.unit_changes[-1][0]) <= seen <= now else None
+                except (TypeError, ValueError):
+                    at = None  # stored by another version
+            self.unit_changes = [*self.unit_changes, [(at or now).isoformat(), unit]][-UNIT_CHANGES_MAX:]
+        self.unit_seen_at = now.isoformat()
+
+    def unit_at(self, moment: datetime, current: str) -> str:
+        """Home Assistant's temperature unit at moment (a climate entity's temperatures are in it).
+
+        Before the first unit noted, that one: nothing is known of a change before it. With none
+        noted (or stored by another version), current.
+        """
+        unit = current
+        try:
+            changes = [(datetime.fromisoformat(at), str(value)) for at, value in self.unit_changes]
+            for index, (at, value) in enumerate(changes):
+                if index and at > moment:
+                    break
+                unit = value
+        except (TypeError, ValueError):
+            return current
+        return unit
 
     def track_setpoint(self, now: datetime, setpoint: float | None) -> None:
         """Note when the mean setpoint changed (every sample, day and night)."""
@@ -972,6 +1070,10 @@ class HouseLearner:
             "setpoint_changed": self.setpoint_changed,
             "day_setpoint": self.day_setpoint,
             "day_setpoint_at": self.day_setpoint_at,
+            "outdoor_last": self.outdoor_last,
+            "outdoor_last_at": self.outdoor_last_at,
+            "unit_changes": self.unit_changes,
+            "unit_seen_at": self.unit_seen_at,
         }
 
     @classmethod
@@ -998,4 +1100,12 @@ class HouseLearner:
             setpoint_changed=data["setpoint_changed"] if isinstance(data.get("setpoint_changed"), str) else None,
             day_setpoint=data["day_setpoint"] if isinstance(data.get("day_setpoint"), (int, float)) else None,
             day_setpoint_at=data["day_setpoint_at"] if isinstance(data.get("day_setpoint_at"), str) else None,
+            outdoor_last=data["outdoor_last"] if isinstance(data.get("outdoor_last"), (int, float)) else None,
+            outdoor_last_at=data["outdoor_last_at"] if isinstance(data.get("outdoor_last_at"), str) else None,
+            unit_changes=[
+                change
+                for change in data.get("unit_changes") or []
+                if isinstance(change, list) and len(change) == 2 and all(isinstance(value, str) for value in change)
+            ],
+            unit_seen_at=data["unit_seen_at"] if isinstance(data.get("unit_seen_at"), str) else None,
         )

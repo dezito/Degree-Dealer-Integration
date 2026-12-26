@@ -89,11 +89,34 @@ temperature counts only while the entity has been updated (`last_updated`) withi
 one or two; a provider that answers with exactly the same values for three hours reads as
 stopped. Its temperature is converted to °C from its `temperature_unit` (`weather_celsius`; a
 weather entity can be set to °F, which read as °C would be a mild day); without a known unit it
-is no outdoor temperature. The sensors (outdoor, supply, return, rooms) are read as °C, as
-Home Assistant gives them in a metric unit system. Without the outdoor value there is no
+is no outdoor temperature. The sensors (outdoor, supply, return, rooms, the expected return, the
+controller's return limit and supply reference) are converted to °C from their
+`unit_of_measurement` (`coordinator._celsius`; a room sensor in °F read as °C would be a hot
+room), a thermostat's temperatures from Home Assistant's unit system when its state was
+written (a climate entity gives them in it; `coordinator._climate_unit`): `HouseLearner.note_unit`
+notes the unit at each update and as the configuration changes (`EVENT_CORE_CONFIG_UPDATE`,
+dated at the event's `time_fired`), at most `UNIT_CHANGES_MAX` (10) changes. A change found by an
+update (a unit system set in YAML and a restart, or one while Degree Dealer was not loaded) is
+dated when the unit before was last seen (`unit_seen_at`): the thermostats set up before the
+first update wrote their states in the new unit already (only states of the last update
+interval before it are read in the new unit by a replay). And
+`unit_at` gives the one of a state's `last_updated`, so a replay after the unit system changed
+does not read the old states in the new unit, and a thermostat that has not written its state
+since the change is still read in the old one. Before the first unit noted that one counts (a
+change before Degree Dealer was installed is not known). A value without a temperature unit is
+read as °C, as before units were read. Degree Dealer's own temperatures are in °C (Home
+Assistant shows its sensors in the system's unit). The three differences (the night's depth,
+the cooling and the return above target) are in K with the device class `temperature_delta`,
+which Home Assistant does not convert by itself: in a house in °F they are suggested in °F
+(`DegreeDealerSensor.suggested_unit_of_measurement`, read each time: Home Assistant takes it when
+the entity is registered and when it updates the units of a changed unit system), so an
+automation's night setpoint = day setpoint − the setback works in the house's unit. An entity
+registered before keeps K until °F is chosen in its settings; until then an automation in °F
+must scale it by 1.8. Their
+attributes stay in K, and the dashboard names the unit of the state it shows. Without the outdoor value there is no
 setback, and the learning that needs it pauses:
-the rooms' cooling, their humidity, the window-drop check (a room without a window contact is
-not watched for a fall), the day's and the night's outdoor mean. A day is a heat-loss day only
+the rooms' cooling, their humidity, the window-drop check after an hour (a room without a
+window contact is not watched for a fall), the day's and the night's outdoor mean. A day is a heat-loss day only
 with its outdoor value in `MIN_DAY_SAMPLES` and 80 % of its samples
 (`outdoor_samples`, `OUTDOOR_SHARE_MIN`; days of the statistics and of earlier versions have no
 count), and a night has its outdoor mean only from 80 % of its length (`MAX_MISSING_SHARE`,
@@ -429,7 +452,15 @@ or outage in the night leaves a gap.
 - Warm again (`_comfort_target`): within the setpoint margin of the lowest of where the house
   started, the night's comfort and the setpoint it went back to (`setpoint_morning`, also in the
   record): the highest house setpoint from the start of heating until the watch ends
-  (`NIGHT_TAIL` after the night). A morning schedule below the evening's is judged against the
+  (`NIGHT_TAIL` after the night), of the higher of the night's own setpoint and that of the
+  thermostats that answer (`house_sample`'s last value: their change from where they started,
+  without the rebasing of the rooms that count and without one whose start was a night value:
+  one whose setpoint started late, once any thermostat had gone below where it started,
+  `setpoint_lowered`; one that answers before the setback starts from its day setpoint and
+  counts. A night started by an earlier version, without that field, counts every late start
+  as a night value).
+  One gone keeps its night setpoint in the night's own setpoint, which would lower the target by
+  its share of the step; one gone after going back higher must not lower it either. A morning schedule below the evening's is judged against the
   morning's setpoint, not as a miss. Each step up resets a `comfort_at` the new target is above:
   a gradual heat-up is warm again at its last step, not at the first one it reached, and steps
   still going after the night end are a miss. A schedule that raises the setpoints within the
@@ -573,7 +604,11 @@ windows/doors, motion/presence and humidity sensors.
   open (the room levels out). A room without a thermostat (a stairwell with only a temperature
   sensor) never has a setpoint: how warm it usually is stands in for it (`typical_level`, the
   room's attribute of that name): `track_level` (through `learn()`, only for a room without
-  thermostats in its options) stores one sample of its temperature an hour, outside the night
+  thermostats in its options or one kept unheated, below; and only while a room with
+  thermostats is heated, not off and at a mean setpoint of `DROP_SETPOINT_MIN` or more, or the
+  house has no thermostats: a holiday or summer with
+  every thermostat off or at frost would teach a colder level that hides a window for the 7
+  days after) stores one sample of its temperature an hour, outside the night
   and without an open window (contact or drop), for `OFFSET_DAYS` (7); their lower quartile
   counts once there are `OFFSET_MIN_SAMPLES` (24), the lower quartile for the same reason as
   `setpoint_offset` (hours of sun on the stairs or a warm neighbour do not raise it). Such a
@@ -586,8 +621,18 @@ windows/doors, motion/presence and humidity sensors.
   fall of more than 1 K. That week replayed learns a level of 21.1 °C and finds no window. As a
   room with a contact, a stairwell seen open is left out of the night, and one left out after
   the heating started makes the night invalid (a door opened in the morning costs a night,
-  never a cheaper setback). Without the outdoor
-  temperature, a setpoint (or such a level) or 15 minutes of readings before the fall nothing
+  never a cheaper setback). A room whose thermostats have all been off or below
+  `DROP_SETPOINT_MIN` for `UNHEATED_STEADY` (3 h, `RoomLearner.kept_unheated`; a heating or
+  unanswering thermostat or a contact that is on restarts the wait) is kept unheated (a guest
+  room at frost): it learns and counts from its level in the same way. Its offset to the frost
+  setpoint is not learnt: the neighbours heat it, not its thermostat, and a guest room at 15 °C
+  with 7 °C set would be capped at `OFFSET_MAX` and miss every window. A thermostat's own window
+  mode is over before the 3 hours, and in its first 15 minutes the setpoint before counts anyway.
+  The dashboard shows the level as *Usual temperature* for such a room, and until it counts the
+  hourly samples it has (`level_samples`). Without the outdoor temperature (the last one counts
+  for `DROP_OUTDOOR_KEEP`, 1 h, `HouseLearner.drop_outdoor`: it changes a few K in an hour, and
+  a gap of the sensor must not stop the detection; only this check uses it, the advice and the
+  night see none), a setpoint (or such a level) or 15 minutes of readings before the fall nothing
   is detected; a change in the room's set of temperature sensors clears the readings, so a
   sensor going unavailable does not move the mean as a fall. It is handled as a contact: the
   room pauses learning and humidity, is left out of the advice and the night (frozen at its

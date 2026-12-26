@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
+from homeassistant.core import Event, HomeAssistant, callback
 
 from .const import CONF_DASHBOARD, PLATFORMS
 from .coordinator import DegreeDealerCoordinator
@@ -25,6 +26,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry)
         # after the platforms, so the sensors' entity ids are in the registry
         await async_setup_dashboard(hass, entry, coordinator.options)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+
+    @callback
+    def _config_updated(event: Event) -> None:
+        # the moment the unit system changed (a thermostat may write its state in the new unit in
+        # the same event, before this listener)
+        coordinator.note_unit(event.time_fired)
+
+    entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, _config_updated))
     if replay_pending:
         # first start, or one that did not finish (restart during the replay, no recorder yet, a failure): learn from
         # everything the recorder has, in the background

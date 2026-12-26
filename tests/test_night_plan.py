@@ -1,7 +1,7 @@
 """The night's setback plan: fixed before the night, kept through it, and the switch that tries depths."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -505,3 +505,24 @@ async def test_a_restart_in_the_night_keeps_its_comfort(hass: HomeAssistant, ent
     assert coordinator.learner.night is None
     record = coordinator.learner.nights[-1]
     assert (record["date"], record["depth"], record["setpoint_morning"]) == ("2026-01-10", 1.5, 22.5)
+
+
+def test_a_thermostat_gone_in_the_morning_does_not_lower_the_target() -> None:
+    """Four rooms set back from 22 to 20 °C; in the morning three go back to 22 °C and the fourth
+    does not answer. It keeps its night setpoint in the night's own setpoint (21.5 °C), but the
+    house went back to 22 °C: warm again within the margin of 22, not of 21.5."""
+    start, end = _at(10, 21), _at(11, 7)
+    learner = HouseLearner(comfort=22.0)
+    now = start
+    while now < end + timedelta(hours=1):
+        hours = (now - start).total_seconds() / 3600
+        morning = hours >= 8
+        temperature = 22.0 if hours < 1 else 21.8 if hours >= 9 else 21.3 if hours >= 8.5 else 20.0
+        rooms = {area: (temperature, 22.0 if morning or hours < 0.5 else 20.0, False, False) for area in "abc"}
+        rooms["d"] = (temperature, None if morning else 22.0 if hours < 0.5 else 20.0, False, False)
+        learner.observe_night(now, (start, end), temperature, None, 30.0, 2.0, False, 0.3, None, rooms)
+        now += timedelta(minutes=5)
+    learner.observe_night(now, None, None, None, None, None, False, 0.3)
+    record = learner.nights[-1]
+    assert record["setpoint_morning"] == 22.0
+    assert record["comfort_at"] == (start + timedelta(hours=9)).isoformat()

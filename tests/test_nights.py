@@ -739,3 +739,68 @@ def test_the_rooms_of_a_night_survive_storage() -> None:
     # b leaves with its reading of the sample before (23 °C), a has cooled 1 K: half of that
     assert first[0] == pytest.approx(21.5)
     assert stored == night
+
+
+def test_the_morning_setpoint_counts_the_thermostats_that_answer_from_where_they_started() -> None:
+    night = new_night(START, END, 20.0, 20.0, "test")
+    # c has no setpoint at the start: it starts from its first one, a night value
+    start_rooms(night, {"a": (20.0, 22.0, False, False), "b": (20.0, 18.0, False, False), "c": (20.0, None, False, False)})
+    assert night["setpoint_start"] == 20.0
+    house_sample(night, START + timedelta(minutes=30), {"a": (20.0, 22.0, False, False), "b": (20.0, 18.0, False, False), "c": (20.0, None, False, False)})
+    house_sample(night, START + timedelta(hours=1), {"a": (19.0, 20.0, False, False), "b": (19.0, 16.0, False, False), "c": (19.0, 20.0, False, False)})
+    # a back where it started, b behind a contact just on (its thermostat's window mode): b keeps
+    # its night reading in the night's setpoint and does not count here
+    contact = {"a": (20.0, 22.0, False, False), "b": (20.0, 10.0, False, True), "c": (20.0, None, False, False)}
+    assert house_sample(night, START + timedelta(hours=9), contact)[5] == pytest.approx(20.0)
+    # both back where they started, c gone with its night value: the house went back to 20 °C (the
+    # night's own setpoint keeps its rebasing for c, the setpoint of those that answer does not)
+    morning = {"a": (20.0, 22.0, False, False), "b": (20.0, 18.0, False, False), "c": (20.0, None, False, False)}
+    assert house_sample(night, START + timedelta(hours=9, minutes=5), morning)[1] < 20.0
+    assert house_sample(night, START + timedelta(hours=9, minutes=5), morning)[5] == pytest.approx(20.0)
+    # c back at 22 °C: where it started is a night value, so it does not count as 2 K above it
+    morning["c"] = (20.0, 22.0, False, False)
+    assert house_sample(night, START + timedelta(hours=9, minutes=10), morning)[5] == pytest.approx(20.0)
+    # none answers: no such setpoint
+    assert house_sample(night, START + timedelta(hours=9, minutes=10), {})[5] is None
+
+
+@pytest.mark.parametrize("stored_by_earlier_version", [False, True])
+def test_a_thermostat_that_answers_before_the_setback_counts_in_the_morning(stored_by_earlier_version: bool) -> None:
+    night = new_night(START, END, 20.0, 20.0, "test")
+    start_rooms(night, {"a": (20.0, 22.0, False, False), "b": (20.0, 18.0, False, False), "c": (20.0, None, False, False)})
+    if stored_by_earlier_version:
+        del night["setpoint_lowered"]
+    # c answers with its day setpoint before any thermostat went down: where the house goes back to
+    house_sample(night, START + timedelta(minutes=30), {"a": (20.0, 22.0, False, False), "b": (20.0, 18.0, False, False), "c": (20.0, 22.0, False, False)})
+    house_sample(night, START + timedelta(hours=1), {"a": (19.0, 20.0, False, False), "b": (19.0, 16.0, False, False), "c": (19.0, 20.0, False, False)})
+    # b and c back, a not yet: c counts with them (an earlier version's night does not know whether
+    # c started before the setback, so it is left out as before)
+    morning = {"a": (20.0, 20.0, False, False), "b": (20.0, 18.0, False, False), "c": (20.0, 22.0, False, False)}
+    live = house_sample(night, START + timedelta(hours=9), morning)[5]
+    assert live == pytest.approx(19.0 if stored_by_earlier_version else 20.0 - 2.0 / 3)
+    assert night.get("setpoint_late", []) == (["c"] if stored_by_earlier_version else [])
+
+
+def test_a_thermostat_that_answers_after_the_setback_began_is_a_late_start() -> None:
+    night = new_night(START, END, 20.0, 20.0, "test")
+    start_rooms(night, {"a": (20.0, 22.0, False, False), "b": (20.0, 18.0, False, False), "c": (20.0, None, False, False)})
+    house_sample(night, START + timedelta(hours=1), {"a": (19.0, 20.0, False, False), "b": (19.0, 18.0, False, False), "c": (19.0, None, False, False)})
+    assert night["setpoint_lowered"] is True
+    # a is back at its start, b never went down: the setback began all the same
+    house_sample(night, START + timedelta(hours=2), {"a": (19.0, 22.0, False, False), "b": (19.0, 18.0, False, False), "c": (19.0, 20.0, False, False)})
+    assert night["setpoint_late"] == ["c"]
+
+
+def test_the_morning_setpoint_is_never_lowered_by_a_thermostat_gone() -> None:
+    # d went back higher than the others before it went: the night's own setpoint keeps it, so
+    # the target is not lowered by leaving it out
+    night = new_night(START, END, 22.0, 22.0, "test", (START + timedelta(hours=8)).isoformat(), True)
+    observe_night(night, START, 22.0, 22.0, 30.0, 2.0, False, MARGIN)
+    observe_night(night, START + timedelta(hours=1), 20.0, 20.0, 30.0, 2.0, False, MARGIN)
+    observe_night(night, START + timedelta(hours=8), 20.0, 21.25, 30.0, 2.0, False, MARGIN, None, None, 21.0)
+    assert night["setpoint_morning"] == 21.25
+    observe_night(night, START + timedelta(hours=8, minutes=5), 20.0, 21.5, 30.0, 2.0, False, MARGIN, None, None, 22.0)
+    assert night["setpoint_morning"] == 22.0
+    # with no setpoint of those that answer the night's setpoint counts
+    observe_night(night, START + timedelta(hours=8, minutes=10), 20.0, 22.5, 30.0, 2.0, False, MARGIN, None, None, None)
+    assert night["setpoint_morning"] == 22.5

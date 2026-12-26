@@ -171,7 +171,9 @@ async def test_a_tariff_behind_old_data_is_not_trusted(hass: HomeAssistant, entr
     assert coordinator.data.return_excess_basis == "measured"
 
 
-async def test_a_tariff_behind_old_data_is_still_remembered(hass: HomeAssistant, entry) -> None:
+async def test_a_tariff_behind_old_data_is_still_remembered(hass: HomeAssistant, entry, freezer) -> None:
+    # by day: in the night window no comfort temperature is learnt, so no setback is planned
+    freezer.move_to("2026-01-10 12:00:00-08:00")
     # data never fresh and no fixed tariff: the rates are still kept, so the whole rise is charged
     # at them instead of the setback looking free or being blocked
     _tariff(hass, entry)
@@ -211,7 +213,9 @@ async def test_a_chosen_tariff_that_cannot_be_used_blocks_a_free_setback(hass: H
     assert "return_tariff" in coordinator.data.setback_missing
 
 
-async def test_a_stale_tariff_never_makes_a_setback_cheaper(hass: HomeAssistant, entry) -> None:
+async def test_a_stale_tariff_never_makes_a_setback_cheaper(hass: HomeAssistant, entry, freezer) -> None:
+    # by day: in the night window no comfort temperature is learnt, so no setback is planned
+    freezer.move_to("2026-01-10 12:00:00-08:00")
     # the year's return right at the penalty temperature: every K of rise costs
     _tariff(hass, entry, {**TARIFF, "annual_return_temp": 39.3, "motivation_penalty_dkk_per_kwh_per_k": 0.5})
     hass.config_entries.async_update_entry(

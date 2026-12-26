@@ -534,8 +534,25 @@ windows/doors, motion/presence and humidity sensors.
   setpoint (plus the offset, once the setpoint has stood for 45 minutes). A sensor's noise is about 0.3 K. Readings before the fall stay in the 15 minutes,
   so a fall followed by a level stretch is seen again for up to 15 minutes: the room counts as
   open for 30 to 45 minutes after it stops falling, then closed even if the window is still
-  open (the room levels out). Without the outdoor temperature, a setpoint or 15 minutes of
-  readings before the fall nothing is detected; a change in the room's set of temperature sensors clears the readings, so a
+  open (the room levels out). A room without a thermostat (a stairwell with only a temperature
+  sensor) never has a setpoint: how warm it usually is stands in for it (`typical_level`, the
+  room's attribute of that name): `track_level` (through `learn()`, only for a room without
+  thermostats in its options) stores one sample of its temperature an hour, outside the night
+  and without an open window (contact or drop), for `OFFSET_DAYS` (7); their lower quartile
+  counts once there are `OFFSET_MIN_SAMPLES` (24), the lower quartile for the same reason as
+  `setpoint_offset` (hours of sun on the stairs or a warm neighbour do not raise it). Such a
+  room has no setback of its own, so no fast stage to keep out; the level keeps out a room
+  warmer than usual falling back, and the level before a short peak. Its fall must come in
+  `DROP_LEVEL_STEPS` (2) readings of the 15 minutes that each fell below all before them: the
+  stairwell's sensor reads in whole degrees (21.1 and 22.1 °C on a recorded week, a step or two
+  a day), so one step is `DROP_K` while the room may only have crept across it, a sensor
+  flapping across that step (21.1, 20.1, 21.1, 20.1) is still one, and two new lows are a real
+  fall of more than 1 K. That week replayed learns a level of 21.1 °C and finds no window. As a
+  room with a contact, a stairwell seen open is left out of the night, and one left out after
+  the heating started makes the night invalid (a door opened in the morning costs a night,
+  never a cheaper setback). Without the outdoor
+  temperature, a setpoint (or such a level) or 15 minutes of readings before the fall nothing
+  is detected; a change in the room's set of temperature sensors clears the readings, so a
   sensor going unavailable does not move the mean as a fall. It is handled as a contact: the
   room pauses learning and humidity, is left out of the advice and the night (frozen at its
   last reading), and its mould figure is the one with a window open. The few minutes of the

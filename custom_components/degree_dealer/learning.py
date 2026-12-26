@@ -83,6 +83,10 @@ DROP_MIN_DIFFERENCE = 5.0  # K indoor - outdoor
 # a thermostat that sees the window itself goes off or to a frost setpoint: the setpoint before
 # it counts (one of DROP_WINDOW)
 DROP_SETPOINT_MIN = 10.0  # °C
+# a room without a thermostat counts from how warm it usually is (typical_level), and its fall
+# must come in this many readings of DROP_WINDOW that each fell below all before them (a sensor in
+# whole degrees steps 1 K)
+DROP_LEVEL_STEPS = 2
 # the room counts as open for this long after the last such fall
 DROP_HOLD = timedelta(minutes=30)
 # how much warmer than its setpoint a room is kept (its thermostat follows another room's sensor
@@ -165,6 +169,9 @@ class RoomLearner:
     offset_samples: list[list[Any]] = field(default_factory=list)
     offset_setpoint: float | None = None
     offset_changed: str | None = None
+    # how warm a room without a thermostat usually is (track_level): [ISO hour, °C] of the last
+    # OFFSET_DAYS; its lower quartile stands in for the setpoint in detect_drop
+    level_samples: list[list[Any]] = field(default_factory=list)
 
     def detect_drop(
         self,
@@ -173,11 +180,16 @@ class RoomLearner:
         sources: list[str],
         outdoor: float | None,
         setpoint: float | None,
+        level: float | None = None,
     ) -> bool:
         """Whether a window is open by the room temperature: it fell DROP_K within DROP_WINDOW, to
         DROP_K below its setpoint and below its lowest reading of the DROP_WINDOW before, while the
         room was DROP_MIN_DIFFERENCE warmer than outdoors (then open for DROP_HOLD after the last
         such fall).
+
+        level: for a room without a thermostat, how warm it usually is (typical_level); it stands
+        in for the setpoint, which such a room never has, and the fall must come in DROP_LEVEL_STEPS
+        readings that each fell below all before them in the window.
 
         The fall counts from the highest reading of DROP_WINDOW, but from no higher than the
         setpoint (plus how much warmer the room is kept, setpoint_offset, once the thermostat's own
@@ -214,6 +226,12 @@ class RoomLearner:
         before = [value for at, value, _ in samples if at < now - DROP_WINDOW]
         if setpoint is None:
             setpoint = next((wanted for _, _, wanted in reversed(recent) if wanted is not None), None)
+        steps = 1
+        if setpoint is None and level is not None:
+            # a stairwell's sensor may read in whole degrees, where one step is DROP_K while the room
+            # crept across it: the fall from its usual level must come in DROP_LEVEL_STEPS readings
+            setpoint, steps = level, DROP_LEVEL_STEPS
+        values = [value for _, value, _ in recent] + [temperature]
         if (
             recent
             and before
@@ -221,6 +239,9 @@ class RoomLearner:
             and setpoint is not None
             and temperature - outdoor >= DROP_MIN_DIFFERENCE
             and (top := min(max(value for _, value, _ in recent), min(before))) - temperature >= DROP_K
+            # readings that each fell below all before them: a sensor flapping across one boundary
+            # (21.1, 20.1, 21.1, 20.1) is one step
+            and (steps == 1 or sum(value < min(values[:index]) for index, value in enumerate(values) if index) >= steps)
         ):
             cap = setpoint
             try:
@@ -277,6 +298,37 @@ class RoomLearner:
         if not samples or samples[-1][0] < hour:
             samples.append((hour, round(temperature - setpoint, 2)))
             self.offset_samples = [[at.isoformat(), value] for at, value in samples]
+
+    def track_level(self, now: datetime, temperature: float | None, night: bool, paused: bool = False) -> None:
+        """One sample an hour of the temperature of a room without a thermostat (typical_level).
+
+        Not at night (the house's setback) and not with a window open (contact or drop).
+        """
+        if paused or night or temperature is None:
+            return
+        hour = now.replace(minute=0, second=0, microsecond=0)
+        try:
+            samples = [(datetime.fromisoformat(at), float(value)) for at, value in self.level_samples]
+            samples = [sample for sample in samples if now - OFFSET_DAYS <= sample[0] <= now]
+        except (TypeError, ValueError):
+            samples = []  # stored by another version
+        if not samples or samples[-1][0] < hour:
+            samples.append((hour, round(temperature, 2)))
+        self.level_samples = [[at.isoformat(), value] for at, value in samples]
+
+    def typical_level(self, now: datetime) -> float | None:
+        """How warm a room without a thermostat usually is: the lower quartile of the samples of the
+        last OFFSET_DAYS (track_level); None with fewer than OFFSET_MIN_SAMPLES. The lower quartile,
+        as for setpoint_offset: hours of sun or a warm neighbour do not raise it."""
+        try:
+            values = [
+                float(value) for at, value in self.level_samples if now - OFFSET_DAYS <= datetime.fromisoformat(at) <= now
+            ]
+        except (TypeError, ValueError):
+            return None
+        if len(values) < OFFSET_MIN_SAMPLES:
+            return None
+        return quantiles(values, n=4, method="inclusive")[0]
 
     def setpoint_offset(self, now: datetime) -> float | None:
         """How much warmer than its setpoint the room is kept: the lower quartile of the samples of the
@@ -555,6 +607,7 @@ class RoomLearner:
             "offset_samples": self.offset_samples,
             "offset_setpoint": self.offset_setpoint,
             "offset_changed": self.offset_changed,
+            "level_samples": self.level_samples,
         }
 
     @classmethod

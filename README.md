@@ -196,8 +196,13 @@ once the setpoint had stood for 3 hours, between 0 and 3 K and used from 24 meas
 room's table shows it as *Kept above setpoint*). It counts only once the setpoint has stood for
 45 minutes, and not while the thermostat has none (missing, or its own window mode), so the start of a setback stays above the lowered setpoint, and a room falling back from a short peak (a shower, the sun) ends where it was, so
 neither counts. When the thermostat sees the window itself and goes off or to a frost
-setpoint, the setpoint before counts. Without the outdoor temperature or the setpoint nothing
-is detected. A window opened during a setback is seen only once the room is 1 K below the
+setpoint, the setpoint before counts. A room without a thermostat (a stairwell with only a
+temperature sensor) counts from how warm it usually is instead of a setpoint: the lower quartile
+over the last 7 days of one measurement an hour outside the night and without an open window,
+used from 24 measurements (the room's attribute `typical_level`), and its fall must reach a new
+low at least twice within the 15 minutes (a sensor that reads in whole degrees steps 1 K at once
+while the room only crept across it, or flaps across that step). Without the outdoor
+temperature or the setpoint (or that level) nothing is detected. A window opened during a setback is seen only once the room is 1 K below the
 lowered setpoint (plus how much warmer it is kept, once that setpoint has stood 45 minutes), and a window left open long counts as closed again once the room stops
 falling.
 

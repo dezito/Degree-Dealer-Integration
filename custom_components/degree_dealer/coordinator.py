@@ -89,7 +89,7 @@ from .const import (
     UPDATE_INTERVAL,
     default_options,
 )
-from .learning import HouseLearner
+from .learning import HouseLearner, day_setpoint
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, room_mould
 from .solar import (
     SENSOR_STUCK,
@@ -852,6 +852,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             learner.add_meter_days(snapshot.meter_days)
             learner.meter_per_day = options.get(CONF_HEAT_ENERGY)
         setpoints: list[float] = []
+        day_values: list[float | None] = []
         # a window open by a contact, or by a fall of the room temperature (also a window without a
         # contact): the room is handled the same way
         opened: dict[str, bool] = {}
@@ -882,10 +883,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             learner.room(room[ROOM_AREA]).track_offset(now, reading.temperature, reading.setpoint, night, paused=window_open)
             if not room.get(ROOM_CLIMATES):
                 learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open)
+            learner.room(room[ROOM_AREA]).track_day_setpoint(now, reading.setpoint, night)
+            day_values.append(learner.room(room[ROOM_AREA]).day_value(now, reading.setpoint, window_open))
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
         setpoint = _mean(setpoints)
         learner.track_setpoint(now, setpoint)
+        learner.track_day_setpoint(now, day_setpoint(day_values), night)
         # a gradual heat-up passes lower setpoints on its way up: comfort is learnt once they are steady
         if setpoint is not None and not night and learner.setpoint_steady(now):
             learner.update_comfort(setpoint)
@@ -977,6 +981,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         )
         temperatures: list[float] = []
         setpoints: list[float] = []
+        day_values: list[float | None] = []
         factor = float(options[CONF_SURFACE_FACTOR])
         # the rooms the mould limit of the night is worked out with
         humid: list[HumidRoom] = []
@@ -999,6 +1004,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 temperatures.append(reading.temperature)
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
+            day_values.append(room_learner.day_value(now, reading.setpoint, window_open))
             occupied = reading.last_motion is not None and (now - reading.last_motion).total_seconds() < OCCUPIED_MINUTES * 60
             data.rooms.append(
                 RoomStatus(
@@ -1095,10 +1101,10 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         data.fast_drop = learner.fast_drop()
         data.fast_time_constant = learner.fast_time_constant()
         data.slow_time_constant = learner.slow_time_constant()
-        data.comfort = learner.comfort if learner.comfort is not None else _mean(setpoints)
 
         # night setback economics
         data.window = next_window(now, _parse_time(options[CONF_NIGHT_START]), _parse_time(options[CONF_NIGHT_END]))
+        data.comfort = self._night_comfort(data.window, now, day_values)
         forecast = self.night_forecast(*data.window, now, data.outdoor)
         if forecast is not None:
             data.night_outdoor, data.night_outdoor_source = round(forecast, 1), "forecast"
@@ -1243,6 +1249,23 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             data.min_room_temperature = max(configured, house)
             data.mould_raised = house > configured
 
+    def _night_comfort(self, window: tuple[datetime, datetime], now: datetime, day_values: list[float | None]) -> float | None:
+        """The temperature the coming night sets back from: the one its plan was fixed with, once it
+        is fixed; before, the mean day setpoint now (what the owner's automation lowers, `day -
+        setback`; RoomLearner.day_value); in a night without a plan's, the one before it
+        (HouseLearner.night_comfort). The learnt comfort only without any: it lags the setpoints by
+        hours (an evening raised at 20:00 still read the afternoon's)."""
+        learner = self.learner
+        window_start = window[0]
+        plan = learner.night_plan
+        if plan is not None and plan.get("start") == window_start.isoformat() and isinstance(plan.get("comfort"), int | float):
+            return float(plan["comfort"])
+        if now >= window_start:
+            return learner.night_comfort(window_start)
+        if (current := day_setpoint(day_values)) is not None:
+            return current
+        return learner.comfort
+
     def _plan_night(self, data: DegreeDealerData, now: datetime) -> None:
         """Fix the depth of the coming night an hour before it starts and keep it until it ends.
 
@@ -1332,6 +1355,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     # what the night was worked out with (the forecast or the current value)
                     "outdoor": data.night_outdoor,
                     "outdoor_source": data.night_outdoor_source,
+                    # the day setpoint the night sets back from, kept through the night
+                    "comfort": data.comfort,
                     "predicted": predicted,
                     # the mould limit the night was fixed with, kept through the night
                     "mould": {

@@ -299,8 +299,8 @@ async def test_the_mould_limit_is_not_passed_by_a_rounding(
     monkeypatch.setattr("custom_components.degree_dealer.coordinator.night_min_temperature", lambda *args: limit)
     coordinator.learner.comfort = comfort
     _humid(coordinator, areas, _at(10, 20, 25))
-    # the bathroom (no humidity sensor) at the comfort, so the comfort learnt stays where it is
-    set_climate(hass, "climate.bath_trv", 21.0, comfort)
+    # the comfort is the mean day setpoint: the bathroom (no humidity sensor) makes it the comfort
+    set_climate(hass, "climate.bath_trv", 21.0, comfort if setpoint is None else 2 * comfort - setpoint)
     if setpoint is None:
         hass.states.async_set("climate.living_trv", "unavailable", {})
     else:

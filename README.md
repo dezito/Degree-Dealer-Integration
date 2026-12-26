@@ -157,7 +157,9 @@ actions:
 ```
 
 Every night is recorded (the setback the thermostats had, the lowest temperature, whether the
-house was warm again at the end of the night, and the return rise), so a setback that leaves
+house was warm again at the end of the night (within the setpoint margin of where it started, or
+of the setpoint it went back to if that is lower, `setpoint_morning`; with a heat-up in steps the
+house is warm again only at its last step), and the return rise), so a setback that leaves
 the house cold in the morning is not used again (judged only when heating started at
 `recovery_start` and the heat-up rate was learnt), and the return rise measured replaces the configured one after five nights
 in which the house cooled at least 1 K (until ten nights it can only raise it). The night
@@ -173,7 +175,8 @@ The recorded night is never set back from less than the plan's comfort, so setpo
 before the night window do not hide a morning that missed comfort. A thermostat in window mode
 (below 10 °C while the room's window is open, by a contact or a temperature fall) or one that
 does not answer counts with its day setpoint from the last hour, so airing a room as the plan is
-fixed does not move it; one put to frost counts at frost, as in the night. Only without any
+fixed does not move it; one put to frost counts at frost, as in the night, and one switched off
+is left out at once. Only without any
 setpoint (or in a night whose plan has none and no day setpoint from the hour before it) is it the
 one learnt from setpoints unchanged for three hours.
 

@@ -296,13 +296,13 @@ async def test_a_weather_entity_that_stopped_is_no_sun(hass: HomeAssistant, entr
     await _setup(hass, entry, freezer, _at(10, 12))
     coordinator = entry.runtime_data
     freezer.move_to(_at(10, 9))
-    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "cloud_coverage": 100})
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "temperature_unit": "°C", "cloud_coverage": 100})
     expected = irradiance(_at(10, 11, 59), hass.config.latitude, hass.config.longitude, 100.0)
     assert coordinator.snapshot(hass.states.get, _at(10, 11, 59)).sun == pytest.approx(expected)
     assert coordinator.snapshot(hass.states.get, _at(10, 12)).sun is None
     # still overcast, but the weather changed around it: updated, so the sun again
     freezer.move_to(_at(10, 12))
-    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.5, "cloud_coverage": 100})
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.5, "temperature_unit": "°C", "cloud_coverage": 100})
     assert coordinator.snapshot(hass.states.get, _at(10, 12)).sun == pytest.approx(
         irradiance(_at(10, 12), hass.config.latitude, hass.config.longitude, 100.0)
     )
@@ -319,7 +319,7 @@ async def test_the_outdoor_temperature_of_a_weather_entity_that_stopped_is_not_k
     await _setup(hass, entry, freezer, _at(10, 12))
     coordinator = entry.runtime_data
     freezer.move_to(_at(10, 20))
-    hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "cloud_coverage": 100})
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "temperature_unit": "°C", "cloud_coverage": 100})
     outdoor = coordinator.snapshot(hass.states.get, _at(10, 22, 59)).outdoor
     stopped = coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor
     if sensor:
@@ -329,22 +329,43 @@ async def test_the_outdoor_temperature_of_a_weather_entity_that_stopped_is_not_k
         # also at night: three hours without an update and the weather entity has stopped
         assert (outdoor, stopped) == (3.5, None)
         freezer.move_to(_at(10, 23))
-        hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "cloud_coverage": 99})
+        hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "temperature_unit": "°C", "cloud_coverage": 99})
         assert coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor == 3.5
         hass.states.async_set("weather.home", "unavailable", {})
         assert coordinator.snapshot(hass.states.get, _at(10, 23)).outdoor is None
 
 
+async def test_the_outdoor_temperature_of_the_weather_entity_is_in_celsius(hass: HomeAssistant, entry, freezer) -> None:
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_WEATHER: "weather.home", CONF_OUTDOOR: None})
+    await _setup(hass, entry, freezer, _at(10, 12))
+    coordinator = entry.runtime_data
+    for attributes, expected in (
+        ({"temperature": 3.5, "temperature_unit": "°C"}, 3.5),
+        # read as °C, 38.3 °F would be a mild day: no heating and a deep setback
+        ({"temperature": 38.3, "temperature_unit": "°F"}, 3.5),
+        ({"temperature": 276.65, "temperature_unit": "K"}, 3.5),
+        # no known unit: no outdoor temperature
+        ({"temperature": 3.5}, None),
+        ({"temperature": 3.5, "temperature_unit": "°Ré"}, None),
+        ({"temperature": 3.5, "temperature_unit": ["°C"]}, None),
+        ({"temperature": True, "temperature_unit": "°C"}, None),
+        ({"temperature": "unknown", "temperature_unit": "°C"}, None),
+    ):
+        hass.states.async_set("weather.home", "cloudy", attributes)
+        outdoor = coordinator.snapshot(hass.states.get, _at(10, 12)).outdoor
+        assert outdoor == (None if expected is None else pytest.approx(expected)), attributes
+
+
 async def test_the_sunshine_comes_from_the_weather_entity(hass: HomeAssistant, entry, freezer) -> None:
     hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_WEATHER: "weather.home"})
-    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "cloud_coverage": 60})
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "temperature_unit": "°C", "cloud_coverage": 60})
     await _setup(hass, entry, freezer, _at(10, 12))
     coordinator = entry.runtime_data
     noon, night = _at(10, 12), _at(10, 23)
     snapshot = coordinator.snapshot(hass.states.get, noon)
     assert (snapshot.sun_source, snapshot.daylight) == ("cloud", True)
     assert snapshot.sun == pytest.approx(irradiance(noon, hass.config.latitude, hass.config.longitude, 60.0)) and snapshot.sun > 0
-    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0})
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "temperature_unit": "°C"})
     assert coordinator.snapshot(hass.states.get, noon).sun is None
     # at night there is no sun, with or without a cloud cover
     assert (coordinator.snapshot(hass.states.get, night).sun, coordinator.snapshot(hass.states.get, night).daylight) == (0.0, False)
@@ -354,7 +375,7 @@ async def test_a_solar_sensor_wins_over_the_cloud_cover(hass: HomeAssistant, ent
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, CONF_WEATHER: "weather.home", CONF_SUN: "sensor.pv_power"}
     )
-    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "cloud_coverage": 60})
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 1.0, "temperature_unit": "°C", "cloud_coverage": 60})
     hass.states.async_set("sensor.pv_power", "1.8", {"unit_of_measurement": "kW", "device_class": "power"})
     await _setup(hass, entry, freezer, _at(10, 12))
     coordinator = entry.runtime_data

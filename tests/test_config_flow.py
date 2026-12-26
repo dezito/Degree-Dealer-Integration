@@ -136,7 +136,7 @@ async def test_options_flow_keeps_the_rooms_and_clears_a_field(hass: HomeAssista
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["step_id"] == "plant"
     # outdoor sensor removed, weather used instead
-    hass.states.async_set("weather.home", "cloudy", {"temperature": 4.0})
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 4.0, "temperature_unit": "°C"})
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, "weather_entity_id": "weather.home", "supply_min_temperature": 25, "supply_max_temperature": 70},

@@ -5,13 +5,15 @@ import asyncio
 from datetime import datetime, timedelta
 from typing import Any
 
+import pytest
+
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.degree_dealer import coordinator as coordinator_module
-from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, CONF_WEATHER
+from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, CONF_OUTDOOR, CONF_WEATHER
 from custom_components.degree_dealer.coordinator import parse_forecast
 
 from .conftest import set_climate, set_plant
@@ -194,9 +196,45 @@ async def test_a_weather_entity_that_appears_later_is_read_at_once(hass: HomeAss
     assert entry.runtime_data.data.night_outdoor_source == "forecast"
 
 
-async def test_a_forecast_in_another_unit_is_not_used(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
-    weather = FakeWeather(hass, _forecast(_at(10, 18), [-2.0] * 3 + [-6.0] * 15), entity=False)
+async def test_a_forecast_in_fahrenheit_is_worked_out_in_celsius(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    # -2 °C in the evening and -6 °C through the night, in °F: read as °F the night would be 7.2 K colder
+    FakeWeather(hass, _forecast(_at(10, 18), [28.4] * 3 + [21.2] * 15), entity=False)
     FakeWeather.add_entity(hass, unit="°F")
+    used = await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    await _refresh(hass, entry, freezer, _at(10, 20, 5))
+    data = entry.runtime_data.data
+    # as the same forecast in °C (test_a_failing_forecast_keeps_the_last_one_until_it_is_old)
+    assert (data.night_outdoor, data.night_outdoor_source) == (pytest.approx(-4.0), "forecast")
+    assert used[-1] == pytest.approx(-4.0)
+
+
+async def test_a_weather_entity_in_fahrenheit_alone_gives_the_night_in_celsius(
+    hass: HomeAssistant, entry, freezer, monkeypatch
+) -> None:
+    """No outdoor sensor: the outdoor temperature now and the forecast's change both come from the °F entity."""
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_OUTDOOR: None})
+    # -2 °C now and in the evening, -6 °C through the night
+    FakeWeather(hass, _forecast(_at(10, 18), [28.4] * 3 + [21.2] * 15), entity=False)
+    freezer.move_to(_at(10, 18))
+    hass.states.async_set(WEATHER, "cloudy", {"temperature": 28.4, "temperature_unit": "°F", "supported_features": HOURLY})
+    used = await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    freezer.move_to(_at(10, 20, 5))
+    hass.states.async_set(WEATHER, "cloudy", {"temperature": 28.5, "temperature_unit": "°F", "supported_features": HOURLY})
+    await _refresh(hass, entry, freezer, _at(10, 20, 5))
+    data = entry.runtime_data.data
+    assert data.outdoor == pytest.approx(-1.944, abs=0.001)
+    # now plus the forecast's change from now (-2 °C) to the night (-6 °C)
+    assert (data.night_outdoor, data.night_outdoor_source) == (pytest.approx(-5.9, abs=0.05), "forecast")
+    assert used[-1] == pytest.approx(data.night_outdoor)
+
+
+@pytest.mark.parametrize("unit", [None, "°Ré", ["°C"]])
+async def test_a_forecast_without_a_known_unit_is_not_used(hass: HomeAssistant, entry, freezer, monkeypatch, unit) -> None:
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [-2.0] * 3 + [-6.0] * 15), entity=False)
+    attributes = {"temperature": 0.0, "supported_features": HOURLY}
+    if unit is not None:
+        attributes["temperature_unit"] = unit
+    hass.states.async_set(WEATHER, "cloudy", attributes)
     await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
     assert weather.calls == []
     assert entry.runtime_data.data.night_outdoor_source == "current"
@@ -286,6 +324,11 @@ def test_parse_forecast_keeps_one_value_per_hour_with_a_time_zone() -> None:
         {"datetime": dt_util.as_utc(first).isoformat(), "temperature": None},
         "not a dict",
     ]
-    assert parse_forecast(items) == [(dt_util.as_utc(first), -5.0), (dt_util.as_utc(first + timedelta(hours=1)), -2.0)]
-    assert parse_forecast(None) == []
-    assert parse_forecast({"forecast": []}) == []
+    assert parse_forecast(items, "°C") == [(dt_util.as_utc(first), -5.0), (dt_util.as_utc(first + timedelta(hours=1)), -2.0)]
+    assert parse_forecast(None, "°C") == []
+    # in the entity's unit: converted to °C
+    assert parse_forecast(items, "°F") == [
+        (dt_util.as_utc(first), pytest.approx(-20.556, abs=0.001)),
+        (dt_util.as_utc(first + timedelta(hours=1)), pytest.approx(-18.889, abs=0.001)),
+    ]
+    assert parse_forecast({"forecast": []}, "°C") == []

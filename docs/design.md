@@ -74,8 +74,9 @@ K off the forecast's level, and that offset must not make the night look colder 
 saving) than the model supports, so only the forecast's change is used. The forecast is read
 with `weather.get_forecasts` at most every 30 minutes (30 s timeout; any error of the provider
 is caught, the advice goes on). The plan is fixed with the forecast it has an hour before the
-night. Without a weather entity with an hourly forecast in °C (the house model is in °C; a
-forecast in another unit would scale the night's change), with a forecast older than three
+night. The forecast is converted to °C from the entity's `temperature_unit` (the house model
+is in °C; a forecast in °F read as °C would scale the night's change). Without a weather entity
+with an hourly forecast in a known temperature unit, with a forecast older than three
 hours (a failed read keeps the last one until then), with no forecast value for now, or with
 one that covers less than three quarters of the (rest of the) night, the current outdoor
 temperature is used, as before. A colder night saves more, so a forecast that is missing or
@@ -86,7 +87,11 @@ A weather entity that stopped keeps its last temperature, so without an outdoor 
 temperature counts only while the entity has been updated (`last_updated`) within
 `solar.WEATHER_STALE`, 3 h, day and night: Met.no updates about hourly and a quiet night skips
 one or two; a provider that answers with exactly the same values for three hours reads as
-stopped. Without the outdoor value there is no setback, and the learning that needs it pauses:
+stopped. Its temperature is converted to °C from its `temperature_unit` (`weather_celsius`; a
+weather entity can be set to °F, which read as °C would be a mild day); without a known unit it
+is no outdoor temperature. The sensors (outdoor, supply, return, rooms) are read as °C, as
+Home Assistant gives them in a metric unit system. Without the outdoor value there is no
+setback, and the learning that needs it pauses:
 the rooms' cooling, their humidity, the window-drop check (a room without a window contact is
 not watched for a fall), the day's and the night's outdoor mean. A day is a heat-loss day only
 with its outdoor value in `MIN_DAY_SAMPLES` and 80 % of its samples

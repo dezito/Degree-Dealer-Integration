@@ -271,7 +271,7 @@ async def test_the_replay_learns_nothing_from_a_weather_entity_or_sun_sensor_tha
     step = 0
     while now <= stopped:  # updated every 30 minutes until it stops (each write differs, or it is no update)
         freezer.move_to(now)
-        hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "cloud_coverage": (40, 60)[step % 2]})
+        hass.states.async_set("weather.home", "cloudy", {"temperature": 3.5, "temperature_unit": "°C", "cloud_coverage": (40, 60)[step % 2]})
         sunny = sun_elevation(now, latitude, longitude) > 0
         hass.states.async_set("sensor.pv_power", (("0", "0.0"), ("800", "810"))[sunny][step % 2], {"unit_of_measurement": "W"})
         await hass.async_block_till_done()

@@ -100,6 +100,9 @@ DROP_OUTDOOR_KEEP = timedelta(hours=1)
 # setpoint is not learnt: the neighbours heat it, not its thermostat. A thermostat's own window
 # mode is over sooner
 UNHEATED_STEADY = timedelta(hours=3)
+# the changes of Home Assistant's temperature unit kept (HouseLearner.unit_at): far more than a
+# recorder keeps in its days
+UNIT_CHANGES_MAX = 10
 # how much warmer than its setpoint a room is kept (its thermostat follows another room's sensor
 # or has a temperature correction, a neighbour or the kitchen heats it): the fall of an open window
 # counts from the setpoint plus this, else a room above its setpoint must fall that much more. One
@@ -734,6 +737,10 @@ class HouseLearner:
     # the last outdoor temperature and when (drop_outdoor)
     outdoor_last: float | None = None
     outdoor_last_at: str | None = None
+    # Home Assistant's temperature unit and from when, the oldest first (note_unit, unit_at), and
+    # when the last one was last seen
+    unit_changes: list[list[str]] = field(default_factory=list)
+    unit_seen_at: str | None = None
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
@@ -879,6 +886,43 @@ class HouseLearner:
         except (TypeError, ValueError):
             return None  # none yet, or stored by another version
         return last if at is not None and now - DROP_OUTDOOR_KEEP <= at <= now else None
+
+    def note_unit(self, now: datetime, unit: str, since: datetime | None = None) -> None:
+        """Note Home Assistant's temperature unit now, when it is another than the last one noted.
+
+        since: when it changed (the configuration's event). Without it the change is dated when
+        the last unit was last seen: a change not seen as it happened (a unit system set in YAML
+        and a restart, or one while Degree Dealer was not loaded) may be older than this update,
+        and the thermostats set up before it wrote their states in the new unit already.
+        """
+        unit = str(unit)  # Home Assistant's is an enum
+        if not self.unit_changes or self.unit_changes[-1][1] != unit:
+            at = since
+            if at is None and self.unit_changes:
+                try:
+                    seen = _time(self.unit_seen_at)
+                    at = seen if seen is not None and datetime.fromisoformat(self.unit_changes[-1][0]) <= seen <= now else None
+                except (TypeError, ValueError):
+                    at = None  # stored by another version
+            self.unit_changes = [*self.unit_changes, [(at or now).isoformat(), unit]][-UNIT_CHANGES_MAX:]
+        self.unit_seen_at = now.isoformat()
+
+    def unit_at(self, moment: datetime, current: str) -> str:
+        """Home Assistant's temperature unit at moment (a climate entity's temperatures are in it).
+
+        Before the first unit noted, that one: nothing is known of a change before it. With none
+        noted (or stored by another version), current.
+        """
+        unit = current
+        try:
+            changes = [(datetime.fromisoformat(at), str(value)) for at, value in self.unit_changes]
+            for index, (at, value) in enumerate(changes):
+                if index and at > moment:
+                    break
+                unit = value
+        except (TypeError, ValueError):
+            return current
+        return unit
 
     def track_setpoint(self, now: datetime, setpoint: float | None) -> None:
         """Note when the mean setpoint changed (every sample, day and night)."""
@@ -1028,6 +1072,8 @@ class HouseLearner:
             "day_setpoint_at": self.day_setpoint_at,
             "outdoor_last": self.outdoor_last,
             "outdoor_last_at": self.outdoor_last_at,
+            "unit_changes": self.unit_changes,
+            "unit_seen_at": self.unit_seen_at,
         }
 
     @classmethod
@@ -1056,4 +1102,10 @@ class HouseLearner:
             day_setpoint_at=data["day_setpoint_at"] if isinstance(data.get("day_setpoint_at"), str) else None,
             outdoor_last=data["outdoor_last"] if isinstance(data.get("outdoor_last"), (int, float)) else None,
             outdoor_last_at=data["outdoor_last_at"] if isinstance(data.get("outdoor_last_at"), str) else None,
+            unit_changes=[
+                change
+                for change in data.get("unit_changes") or []
+                if isinstance(change, list) and len(change) == 2 and all(isinstance(value, str) for value in change)
+            ],
+            unit_seen_at=data["unit_seen_at"] if isinstance(data.get("unit_seen_at"), str) else None,
         )

@@ -558,6 +558,45 @@ async def test_a_room_kept_unheated_counts_from_how_warm_it_usually_is(
     assert hass.states.get(INDOOR).attributes["rooms"][0]["typical_level"] is None
 
 
+@pytest.mark.parametrize(
+    ("living", "bath", "learnt"),
+    [
+        ("frost", "heating", True),
+        ("frost", "frost", False),
+        ("frost", "off", False),
+        ("frost", "unavailable", False),
+        ("stairwell", "heating", True),
+        ("stairwell", "frost", False),
+        ("stairwell", None, True),
+    ],
+)
+async def test_how_warm_a_room_usually_is_is_learnt_only_while_the_house_is_heated(
+    hass: HomeAssistant, entry, freezer, living: str, bath: str | None, learnt: bool
+) -> None:
+    """A holiday or a summer with every thermostat off or at frost would teach a colder level (a
+    window then hidden for days); a house without thermostats is always taken as heated."""
+    rooms = [dict(room) for room in entry.options["rooms"]]
+    if living == "stairwell":
+        rooms[0][ROOM_CLIMATES] = []
+    if bath is None:
+        rooms[1][ROOM_CLIMATES] = []
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "rooms": rooms})
+    coordinator = await _setup(hass, entry, freezer, setpoint=7.0)
+    room_learner = coordinator.learner.room(rooms[0]["area_id"])
+    room_learner.unheated_since = _at(11, 5).isoformat()
+    room_learner.level_samples = []
+    if bath == "frost":
+        set_climate(hass, "climate.bath_trv", 22.0, 7.0)
+    elif bath == "off":
+        hass.states.async_set("climate.bath_trv", "off", {"current_temperature": 22.0, "temperature": 24.0, "hvac_action": "off"})
+    elif bath == "unavailable":
+        hass.states.async_set("climate.bath_trv", "unavailable")
+    freezer.move_to(_at(11, 9))
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert len(room_learner.level_samples) == (1 if learnt else 0)
+
+
 def test_a_room_unheated_for_a_while_is_noted() -> None:
     room = RoomLearner()
     room.track_unheated(START, True)

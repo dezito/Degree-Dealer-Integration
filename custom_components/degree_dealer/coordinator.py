@@ -634,6 +634,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
     async def _async_update_data(self) -> DegreeDealerData:
         now = dt_util.now()
+        self.note_unit()
         await self._async_read_statistic(now)
         await self._async_read_forecast(now)
         # before the calculation, so the heat loss coefficient is chosen on a check of its own days
@@ -702,6 +703,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             else:
                 # not learnt: the switch and tonight's plan as they are now (they can change meanwhile)
                 learner.exploring, learner.night_plan = self.learner.exploring, self.learner.night_plan
+                # the units are noted live only (the replay read the states with them)
+                learner.unit_changes, learner.unit_seen_at = self.learner.unit_changes, self.learner.unit_seen_at
                 # nights the live learner finished meanwhile keep their verdict
                 learner.nights = merge_nights(self.learner.nights, learner.nights)
                 # the night being recorded keeps the plan it had (the plan is gone after the night)
@@ -739,6 +742,17 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
     # -- reading ----------------------------------------------------------------------
 
+    def _climate_unit(self, state: State) -> str:
+        """The unit of a climate entity's temperatures: Home Assistant's unit when the state was
+        written. A unit system changed within the recorder's days would read the old states of the
+        replay in the new unit; a state not written again since the change is still in the old one."""
+        return self.learner.unit_at(state.last_updated, self.hass.config.units.temperature_unit)
+
+    def note_unit(self, since: datetime | None = None) -> None:
+        """Note Home Assistant's temperature unit (at each update, and when its configuration
+        changes with since, the time of that event)."""
+        self.learner.note_unit(dt_util.now(), self.hass.config.units.temperature_unit, since)
+
     def _room(self, get: StateGetter, room: dict[str, Any], now: datetime) -> RoomReading:
         """Everything in one area: mean temperature, mean setpoint, highest valve demand, windows, motion."""
         area = ar.async_get(self.hass).async_get_area(room[ROOM_AREA])
@@ -751,18 +765,17 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         heating = [state for state in climates if state.state != "off"]
         reading.heating_off = bool(climates) and not heating
 
-        unit = self.hass.config.units.temperature_unit  # a climate entity's temperatures
         sensors = [(entity_id, value) for entity_id in room.get(ROOM_TEMPERATURES, []) if (value := _celsius(get, entity_id)) is not None]
         if not sensors:
             sensors = [
                 (state.entity_id, value)
                 for state in climates
-                if (value := _celsius(get, state.entity_id, "current_temperature", unit)) is not None
+                if (value := _celsius(get, state.entity_id, "current_temperature", self._climate_unit(state))) is not None
             ]
         reading.temperature = _mean([value for _, value in sensors])
         reading.temperature_sources = [entity_id for entity_id, _ in sensors]
         reading.setpoint = _mean(
-            [value for state in heating if (value := _celsius(get, state.entity_id, "temperature", unit)) is not None]
+            [value for state in heating if (value := _celsius(get, state.entity_id, "temperature", self._climate_unit(state))) is not None]
         )
 
         valves = [value for entity_id in room.get(ROOM_VALVES, []) if (value := _number(get, entity_id)) is not None]
@@ -881,6 +894,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         unheated: dict[str, bool] = {}
         # a gap in the outdoor temperature does not stop the detection at once
         drop_outdoor = learner.drop_outdoor(now, snapshot.outdoor)
+        # how warm a room usually is, is learnt only while the house is heated: a holiday or a
+        # summer with every thermostat off or at frost would teach a colder level, which then
+        # hides a window for days. A house without thermostats is always taken as heated
+        thermostats = [reading for room, reading in snapshot.rooms if room.get(ROOM_CLIMATES)]
+        house_heated = not thermostats or any(
+            not reading.heating_off and reading.setpoint is not None and reading.setpoint >= DROP_SETPOINT_MIN
+            for reading in thermostats
+        )
         for room, reading in snapshot.rooms:
             room_learner = learner.room(room[ROOM_AREA])
             if room.get(ROOM_CLIMATES):
@@ -914,7 +935,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 now, reading.temperature, reading.humidity, snapshot.outdoor, paused=window_open
             )
             learner.room(room[ROOM_AREA]).track_offset(now, reading.temperature, reading.setpoint, night, paused=window_open)
-            if unheated[room[ROOM_AREA]]:
+            if unheated[room[ROOM_AREA]] and house_heated:
                 learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open)
             learner.room(room[ROOM_AREA]).track_day_setpoint(now, reading.setpoint, night, reading.heating_off)
             day_values.append(learner.room(room[ROOM_AREA]).day_value(now, reading.setpoint, window_open))

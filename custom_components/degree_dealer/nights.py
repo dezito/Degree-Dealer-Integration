@@ -30,6 +30,8 @@ NIGHT_START_GRACE = timedelta(minutes=30)
 SAMPLE_INTERVAL = timedelta(minutes=5)
 # the setpoints went back up by at least this: the recovery started
 RECOVERY_STEP = 0.5  # K
+# a thermostat this much below its setpoint at the start has begun the setback (house_sample)
+SETPOINT_LOWERED = 0.05  # K
 # back within the setpoint margin this late after the night end at the latest
 COMFORT_GRACE = timedelta(minutes=15)
 # comfort is only judged when heating started this soon after the plan's recovery start (the
@@ -407,6 +409,8 @@ def start_rooms(night: dict[str, Any], rooms: dict[str, RoomSample]) -> None:
     night["room_last"] = {area: [sample[0], sample[1]] for area, sample in rooms.items()}
     night["members"] = [None, None]
     night["offsets"] = [0.0, 0.0, 0.0]
+    # whether a thermostat has gone below where it started (house_sample: a late start)
+    night["setpoint_lowered"] = False
 
 
 def _mean_change(values: dict[str, list[float | None]], start: dict[str, list[float | None]], areas: list[str], index: int) -> float | None:
@@ -458,6 +462,7 @@ def house_sample(
         night["opened"] = sorted(opened | newly)
     # what each room reads now: a contact on or a sensor gone keeps its last reading
     now_values: dict[str, list[float | None]] = {}
+    filled: set[str] = set()  # a setpoint that starts from this sample
     for area in start:
         sample = samples.get(area)
         previous = last.get(area, [None, None])
@@ -470,8 +475,20 @@ def house_sample(
             if start[area][index] is None and value is not None:
                 start[area][index] = value  # no value when the night started: from its first one
                 if index == 1:
-                    # its setpoint starts from a night value: not where the house went back to
-                    night["setpoint_late"] = sorted({*night.get("setpoint_late", []), area})
+                    filled.add(area)
+    # a thermostat below where it started: the setback has begun, so a setpoint that starts from
+    # now on may be a night value. One that starts before is where the house goes back to. A night
+    # started by an earlier version does not know: every late start counts as one from the night
+    lowered = any(
+        (value := now_values[area][1]) is not None and (begin := start[area][1]) is not None and value < begin - SETPOINT_LOWERED
+        for area in start
+        if area not in filled
+    )
+    if lowered:
+        night["setpoint_lowered"] = True
+    if filled and night.get("setpoint_lowered", True):
+        # its setpoint starts from a night value: not where the house went back to
+        night["setpoint_late"] = sorted({*night.get("setpoint_late", []), *filled})
     if night.get("setpoint_start") is None:
         begins = [values[1] for values in start.values() if values[1] is not None]
         night["setpoint_start"] = sum(begins) / len(begins) if begins else None

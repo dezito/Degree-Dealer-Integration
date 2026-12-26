@@ -143,7 +143,7 @@ ADVICE = (
 {% set e = '<<advice>>' %}
 {% set action = state_attr(e, 'action') %}
 {% if action is none %}[[no_advice]]{% else %}
-**[[advice]]:** {% if action == 'raise' %}[[action_raise_<<mode>>]]{% elif action == 'lower' %}[[action_lower_<<mode>>]]{% else %}[[action_hold_<<mode>>]]{% endif %} ({{ state_attr(e, 'current') }} °C → {{ states(e) }} °C)
+**[[advice]]:** {% if action == 'raise' %}[[action_raise_<<mode>>]]{% elif action == 'lower' %}[[action_lower_<<mode>>]]{% else %}[[action_hold_<<mode>>]]{% endif %} ({{ state_attr(e, 'current') }} °C → {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or '°C' }})
 
 {% set reason = state_attr(e, 'reason') %}"""
     + "".join(f"{{% {'if' if i == 0 else 'elif'} reason == '{reason}' %}}[[reason_{reason}]]" for i, reason in enumerate(REASONS))
@@ -155,8 +155,8 @@ ADVICE = (
 SETBACK = """\
 {% set e = '<<setback>>' %}{% set mode = state_attr(e, 'mode') %}{% set pm = state_attr(e, 'preview_mode') %}{% set m = state_attr(e, 'missing') or [] %}
 {% if states(e) in ['unknown', 'unavailable'] %}{% if not m and states(e) == 'unknown' and state_attr(e, 'window_start') is not none %}**[[setback_no_plan]]**{% endif %}
-{% elif mode == 'test' or pm == 'test' %}**[[setback_test]]: {{ states(e) }} K**
-{% elif states(e) | float(0) > 0 %}**[[setback_worth_it]]: {{ states(e) }} K**
+{% elif mode == 'test' or pm == 'test' %}**[[setback_test]]: {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or 'K' }}**
+{% elif states(e) | float(0) > 0 %}**[[setback_worth_it]]: {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or 'K' }}**
 {% else %}**[[setback_not_worth_it]]**
 {% endif %}
 {% if m %}**[[setback_learning]]**

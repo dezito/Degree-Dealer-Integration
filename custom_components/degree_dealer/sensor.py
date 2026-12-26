@@ -193,7 +193,11 @@ TEMPERATURE = {
     "state_class": SensorStateClass.MEASUREMENT,
     "suggested_display_precision": 1,
 }
+# a difference of temperatures: K, shown in the unit Home Assistant converts it to (°F in a house
+# in °F, DegreeDealerSensor; set by hand in the entity's settings too). The attributes
+# stay in K
 KELVIN = {
+    "device_class": SensorDeviceClass.TEMPERATURE_DELTA,
     "native_unit_of_measurement": UnitOfTemperature.KELVIN,
     "state_class": SensorStateClass.MEASUREMENT,
     "suggested_display_precision": 1,
@@ -319,6 +323,18 @@ class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
     def __init__(self, coordinator: DegreeDealerCoordinator, description: DegreeDealerSensorDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
+
+    @property
+    def suggested_unit_of_measurement(self) -> str | None:
+        """A house in °F reads a difference of temperatures in °F (Home Assistant converts only a
+        temperature by itself). Read each time: Home Assistant asks again when it updates the
+        units of a changed unit system. A unit chosen by hand in the entity's settings comes first."""
+        if (
+            self.entity_description.device_class == SensorDeviceClass.TEMPERATURE_DELTA
+            and self.coordinator.hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT
+        ):
+            return UnitOfTemperature.FAHRENHEIT
+        return self.entity_description.suggested_unit_of_measurement
 
     @property
     def native_value(self) -> StateType:

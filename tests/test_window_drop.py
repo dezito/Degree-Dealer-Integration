@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
 
 from custom_components.degree_dealer import dashboard as dd
+from custom_components.degree_dealer.const import ROOM_CLIMATES
 from custom_components.degree_dealer.learning import COMFORT_STEADY, DROP_HOLD, OFFSET_MIN_SAMPLES, RoomLearner
 
 from .conftest import set_climate, set_plant
@@ -375,3 +376,110 @@ async def test_a_warm_room_without_a_learnt_offset_counts_from_its_setpoint(hass
     coordinator = await _setup(hass, entry, freezer, setpoint=20.0)
     room = await _fall(hass, coordinator, freezer)
     assert (room["window_drop"], room["setpoint_offset"]) == (False, None)
+
+
+def _level(temperature: float, hours: int = 24) -> RoomLearner:
+    """A room without a thermostat that was this warm for the last hours."""
+    return RoomLearner(level_samples=[[(START - timedelta(hours=hour)).isoformat(), temperature] for hour in range(1, hours + 1)])
+
+
+def test_how_warm_a_room_without_a_thermostat_usually_is_is_learnt() -> None:
+    room = RoomLearner()
+    now = DAY
+    for _ in range(OFFSET_MIN_SAMPLES - 1):  # one sample an hour, however often it is read
+        for minute in (0, 5, 55):
+            room.track_level(now + timedelta(minutes=minute), 18.4, False)
+        now += timedelta(hours=1)
+    assert len(room.level_samples) == OFFSET_MIN_SAMPLES - 1 and room.typical_level(now) is None
+    # not at night (the house's setback), nor with a window open, nor without a reading
+    for kwargs in ({"night": True}, {"paused": True}, {"temperature": None}):
+        room.track_level(now, kwargs.get("temperature", 15.0), kwargs.get("night", False), paused=kwargs.get("paused", False))
+    assert len(room.level_samples) == OFFSET_MIN_SAMPLES - 1
+    room.track_level(now, 18.4, False)
+    assert room.typical_level(now) == 18.4
+    # the lower quartile of the last 7 days: hours of sun or a warm neighbour do not raise it
+    sunny = [[(DAY + timedelta(hours=hour)).isoformat(), 18.0 if hour % 4 else 21.0] for hour in range(28)]
+    assert RoomLearner(level_samples=sunny).typical_level(DAY + timedelta(hours=28)) == 18.0
+    assert room.typical_level(now + timedelta(days=8)) is None
+    # it survives a restart; stored by another version it is learnt again
+    assert RoomLearner.from_dict(room.to_dict()).typical_level(now) == 18.4
+    broken = RoomLearner(level_samples=[["yesterday", 18.0]] * 30)
+    assert broken.typical_level(DAY) is None
+    broken.track_level(DAY, 18.0, False)
+    assert broken.level_samples == [[DAY.isoformat(), 18.0]]
+
+
+def test_a_room_without_a_thermostat_counts_from_how_warm_it_usually_is() -> None:
+    fall = [18.5] * 4 + [17.9, 17.4, 17.3]
+
+    def seen(room: RoomLearner, temperatures: list[float], outdoor: float | None = 0.0) -> list[bool]:
+        """As learn() calls it: the level the room has learnt stands in for the setpoint."""
+        moments = [START + index * STEP for index in range(len(temperatures))]
+        return [
+            room.detect_drop(now, temperature, SENSORS, outdoor, None, room.typical_level(now))
+            for now, temperature in zip(moments, temperatures, strict=True)
+        ]
+
+    # no setpoint and nothing learnt: nothing is seen, as before
+    assert not any(seen(RoomLearner(), fall))
+    # 1.1 K within 10 minutes, 1.1 K below its usual 18.5 °C: open
+    assert seen(_level(18.5), fall) == [False] * 5 + [True] * 2
+    # warmer than usual (the sun on the stairs): back to 1 K above its usual level is no window
+    assert not any(seen(_level(18.5), [20.5] * 4 + [20.0, 19.4, 19.4]))
+    # a sensor in whole degrees (the stairwell's): one step of 1 K while the room creeps across it
+    # is no window, nor is it flapping across that boundary; a second step within 15 minutes is
+    assert not any(seen(_level(21.1), [21.1] * 4 + [20.1] * 6))
+    assert not any(seen(_level(21.1), [21.1] * 4 + [20.1, 21.1, 20.1, 21.1, 20.1]))
+    assert seen(_level(21.1), [21.1] * 4 + [20.1, 20.1, 19.1]) == [False] * 6 + [True]
+    assert seen(_level(21.1), [21.1] * 4 + [20.1, 21.1, 19.1]) == [False] * 6 + [True]
+    # with a thermostat one falling reading is enough, as before
+    assert _run(RoomLearner(), [21.0] * 4 + [19.8]) == [False] * 4 + [True]
+    # without the cold outside nothing is seen
+    assert not any(seen(_level(18.5), fall, outdoor=None))
+    assert not any(seen(_level(18.5), fall, outdoor=14.0))
+
+
+async def test_a_room_without_a_thermostat_sees_its_window(hass: HomeAssistant, entry, freezer) -> None:
+    # the living room has only its temperature sensor (as a stairwell): no setpoint to count from
+    rooms = [dict(room) for room in entry.options["rooms"]]
+    rooms[0][ROOM_CLIMATES] = []
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "rooms": rooms})
+    coordinator = await _setup(hass, entry, freezer)
+    living = rooms[0]["area_id"]
+    room_learner = coordinator.learner.room(living)
+    # learnt from the evening by learn() (one sample an hour outside the night)
+    assert [value for _, value in room_learner.level_samples] == [21.0]
+    room = hass.states.get(INDOOR).attributes["rooms"][0]
+    assert (room["setpoint"], room["typical_level"]) == (None, None)
+    # without a usual level the fall is not seen
+    assert (await _fall(hass, coordinator, freezer))["window_drop"] is False
+
+    # a day of 21 °C learnt: the same fall is seen, as with a thermostat
+    room_learner.drop_until = None
+    room_learner.level_samples = [[(_at(10, 21) - timedelta(hours=hour)).isoformat(), 21.0] for hour in range(1, 25)]
+    hass.states.async_set("sensor.living_temperature", "21.0", {"unit_of_measurement": "°C", "device_class": "temperature"})
+    for minute in (25, 30, 35, 40):
+        freezer.move_to(_at(10, 21, minute))
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    for minute, temperature in ((45, 20.4), (50, 19.9)):
+        freezer.move_to(_at(10, 21, minute))
+        hass.states.async_set("sensor.living_temperature", str(temperature), {"unit_of_measurement": "°C", "device_class": "temperature"})
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    room = hass.states.get(INDOOR).attributes["rooms"][0]
+    assert (room["window_drop"], room["window_open"], room["typical_level"]) == (True, True, 21.0)
+    # a room with a thermostat has no usual level, and learns none
+    assert hass.states.get(INDOOR).attributes["rooms"][1]["typical_level"] is None
+    assert coordinator.learner.room(rooms[1]["area_id"]).level_samples == []
+    # while it counts as open by the fall no level is learnt (the day after, outside the night)
+    count = len(room_learner.level_samples)
+    room_learner.drop_until = (_at(11, 9) + DROP_HOLD).isoformat()
+    freezer.move_to(_at(11, 9))
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert len(room_learner.level_samples) == count
+    freezer.move_to(_at(11, 10))
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert len(room_learner.level_samples) == count + 1

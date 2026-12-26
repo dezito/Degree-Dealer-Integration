@@ -324,6 +324,8 @@ class RoomStatus:
     window_drop: bool = False
     # how much warmer than its setpoint the room is kept (RoomLearner.setpoint_offset)
     setpoint_offset: float | None = None
+    # how warm a room without a thermostat usually is (RoomLearner.typical_level)
+    typical_level: float | None = None
     occupied: bool | None = None
     last_motion: datetime | None = None
     humidity: float | None = None
@@ -349,6 +351,7 @@ class RoomStatus:
             "window_open": self.window_open,
             "window_drop": self.window_drop,
             "setpoint_offset": _round(self.setpoint_offset, 2),
+            "typical_level": _round(self.typical_level, 2),
             "occupied": self.occupied,
             "last_motion": self.last_motion.isoformat() if self.last_motion else None,
             "humidity": _round(self.humidity),
@@ -855,8 +858,10 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         dropped: dict[str, bool] = {}
         for room, reading in snapshot.rooms:
             room_learner = learner.room(room[ROOM_AREA])
+            # a room without a thermostat has no setpoint: how warm it usually is stands in for it
+            level = None if room.get(ROOM_CLIMATES) else room_learner.typical_level(now)
             dropped[room[ROOM_AREA]] = room_learner.detect_drop(
-                now, reading.temperature, reading.temperature_sources, snapshot.outdoor, reading.setpoint
+                now, reading.temperature, reading.temperature_sources, snapshot.outdoor, reading.setpoint, level
             )
             opened[room[ROOM_AREA]] = reading.window_open or dropped[room[ROOM_AREA]]
         for room, reading in snapshot.rooms:
@@ -875,6 +880,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 now, reading.temperature, reading.humidity, snapshot.outdoor, paused=window_open
             )
             learner.room(room[ROOM_AREA]).track_offset(now, reading.temperature, reading.setpoint, night, paused=window_open)
+            if not room.get(ROOM_CLIMATES):
+                learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open)
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
         setpoint = _mean(setpoints)
@@ -1008,6 +1015,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     window_open=window_open,
                     window_drop=dropped,
                     setpoint_offset=room_learner.setpoint_offset(now),
+                    # a room without a thermostat: how warm it usually is (the window-drop's reference)
+                    typical_level=None if room.get(ROOM_CLIMATES) else room_learner.typical_level(now),
                     occupied=occupied if room.get(ROOM_MOTION) else None,
                     last_motion=reading.last_motion,
                     humidity=reading.humidity,

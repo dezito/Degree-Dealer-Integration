@@ -167,6 +167,54 @@ def test_comfort_target_is_not_above_comfort():
     assert finish_night(night)["comfort_reached"] is True
 
 
+
+def test_a_morning_kept_cooler_than_the_evening_is_judged_against_its_setpoint():
+    # 23 °C in the evening, 22 °C in the morning: warm again at 22 less the margin
+    night = new_night(START, END, 23.0, 23.0, "test", (START + timedelta(hours=8)).isoformat(), True)
+    now = START
+    while now < END + timedelta(hours=1):
+        hours = (now - START).total_seconds() / 3600
+        indoor = 21.8 if hours >= 9 else 21.0
+        observe_night(night, now, indoor, 22.0 if hours >= 8 else 21.0, 30.0, 2.0, False, MARGIN)
+        now += timedelta(minutes=5)
+    record = finish_night(night)
+    assert (record["comfort_reached"], record["setpoint_morning"]) == (True, 22.0)
+    assert record["comfort_at"] == (START + timedelta(hours=9)).isoformat()
+
+
+@pytest.mark.parametrize(("shift", "reached"), [(0.0, True), (1.0, False)])
+def test_a_gradual_heat_up_is_warm_again_only_at_its_last_step(shift: float, reached: bool):
+    """Steps of 0.5 K every half hour, each reached at once: warm again at the last one, not the
+    first. Steps that end after the night are a miss."""
+    first = 8.0 + shift
+    night = new_night(START, END, 22.0, 22.0, "test", (START + timedelta(hours=first)).isoformat(), True)
+    now = START
+    while now < END + timedelta(hours=3):
+        hours = (now - START).total_seconds() / 3600
+        steps = 0 if hours < first else min(int((hours - first) / 0.5) + 1, 4)
+        setpoint = 20.0 + 0.5 * steps
+        indoor = 20.0 if not steps else setpoint - 0.1
+        observe_night(night, now, indoor, setpoint, 30.0, 2.0, False, MARGIN)
+        now += timedelta(minutes=5)
+    record = finish_night(night)
+    assert record["comfort_at"] == (START + timedelta(hours=first + 1.5)).isoformat()
+    assert (record["comfort_reached"], record["setpoint_morning"]) == (reached, 22.0)
+
+
+def test_a_morning_at_or_above_the_comfort_keeps_the_comfort_target():
+    # back to 23 °C after a 22 °C evening: the target stays where the house started
+    night = new_night(START, END, 22.0, 22.0, "test", (START + timedelta(hours=8)).isoformat(), True)
+    now = START
+    while now < END + timedelta(hours=1):
+        hours = (now - START).total_seconds() / 3600
+        indoor = 21.8 if hours >= 9 else 20.0
+        observe_night(night, now, indoor, 23.0 if hours >= 8 else 20.0, 30.0, 2.0, False, MARGIN)
+        now += timedelta(minutes=5)
+    record = finish_night(night)
+    assert (record["comfort_reached"], record["setpoint_morning"]) == (True, 23.0)
+    assert record["comfort_at"] == (START + timedelta(hours=9)).isoformat()
+
+
 def test_a_gap_in_the_samples_makes_the_night_invalid():
     # a restart or an outage of three hours: not a valid night for the depth counts
     assert _run(2.0, 8.0, 9.0, gap=(2.0, 5.0))["reason"] == "missing"

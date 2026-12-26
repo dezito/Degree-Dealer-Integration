@@ -406,10 +406,13 @@ or outage in the night leaves a gap.
   setpoint (`nights.start_rooms`, the mean of every room's setpoint): a room put to frost counts
   at frost on both sides at once, else it would make the nights look deeper by its distance below
   the others (`depth`, the recovery step, the test depths and `comfort_cap` all read comfort
-  minus the night's lowest). An airing as the plan is fixed neither raises nor lowers it. Left
-  over: a thermostat switched off (no setpoint) less than an hour before the night counts in the
-  comfort but not in `start_rooms`, and one that has not answered for over an hour when the plan
-  is fixed is left out of both, which moves the cap by its distance from the others. The night record
+  minus the night's lowest). An airing as the plan is fixed neither raises nor lowers it. A room
+  whose heating is switched off has no day setpoint at once (`track_day_setpoint` forgets it), so
+  it is left out of both. As the night starts, `HouseLearner._standing_in` gives `start_rooms` the
+  same `day_value` for each room: a thermostat that does not answer or in its window mode starts
+  the night from its day setpoint, and its next value is a change from it (`house_sample`), so
+  its setback counts. Left over: one that has not answered for over an hour when the plan is
+  fixed is left out of both, which moves the cap by its distance from the others. The night record
   (`new_night`) takes `HouseLearner.night_comfort`: the mean day setpoint of the last sample
   outside the night (`HouseLearner.day_setpoint`, through `learn()`, so the replay does the
   same) if it is at most `PLAN_LEAD` before the start, and not below the plan's comfort for that
@@ -422,9 +425,15 @@ or outage in the night leaves a gap.
   down. The learnt one alone lagged the setpoints by hours: replayed, a week whose evenings went
   to 23 °C at 15:00 after 22 °C at midday had 22.0 to 23.0 °C at 20:00 with 23 °C set, and
   21.9 °C on an evening set to 21 °C, which moved the depth cap and the recorded depth by up to
-  1 K. Known limit: the morning is judged against the evening's setpoint (`min(indoor_start,
-  comfort) - margin`), so a morning schedule below the evening's counts as a missed comfort and
-  caps that depth (the safe side).
+  1 K.
+- Warm again (`_comfort_target`): within the setpoint margin of the lowest of where the house
+  started, the night's comfort and the setpoint it went back to (`setpoint_morning`, also in the
+  record): the highest house setpoint from the start of heating until the watch ends
+  (`NIGHT_TAIL` after the night). A morning schedule below the evening's is judged against the
+  morning's setpoint, not as a miss. Each step up resets a `comfort_at` the new target is above:
+  a gradual heat-up is warm again at its last step, not at the first one it reached, and steps
+  still going after the night end are a miss. A schedule that raises the setpoints within the
+  watch (after a cooler morning) makes that night a miss (the safe side).
 - The last 120 nights with a setback are kept, and the last 14 without one, so nights
   without a setback do not push out what the setbacks taught.
 - Known limit: nights tried at a depth the model does not pick still cost or save what they

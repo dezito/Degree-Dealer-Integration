@@ -188,9 +188,13 @@ class RoomLearner:
     day_setpoint: float | None = None
     day_setpoint_at: str | None = None
 
-    def track_day_setpoint(self, now: datetime, setpoint: float | None, night: bool) -> None:
-        """The last setpoint of at least DROP_SETPOINT_MIN outside the night (day_value)."""
-        if not night and setpoint is not None and setpoint >= DROP_SETPOINT_MIN:
+    def track_day_setpoint(self, now: datetime, setpoint: float | None, night: bool, heating_off: bool = False) -> None:
+        """The last setpoint of at least DROP_SETPOINT_MIN outside the night (day_value). A room
+        whose heating is switched off has none at once: it is left out of the comfort, as it is
+        out of the night's own setpoint (no setpoint)."""
+        if heating_off:
+            self.day_setpoint = self.day_setpoint_at = None
+        elif not night and setpoint is not None and setpoint >= DROP_SETPOINT_MIN:
             self.day_setpoint, self.day_setpoint_at = setpoint, now.isoformat()
 
     def day_value(self, now: datetime, setpoint: float | None, window_open: bool = False) -> float | None:
@@ -788,7 +792,7 @@ class HouseLearner:
                 plan.get("outdoor_source") if plan else None,
             )
             if rooms:
-                start_rooms(night, rooms)
+                start_rooms(night, self._standing_in(now, rooms))
         invalidating = None
         try:
             if rooms:
@@ -798,6 +802,19 @@ class HouseLearner:
             )
         except (KeyError, TypeError, ValueError):
             self.night = None  # stored by another version
+
+    def _standing_in(self, now: datetime, rooms: dict[str, RoomSample]) -> dict[str, RoomSample]:
+        """The rooms as the night starts, with the setpoint they count with in the comfort
+        (RoomLearner.day_value): a thermostat that does not answer or in its window mode starts
+        the night from its day setpoint, so the night's setpoint is the same house as its comfort;
+        its next value is then a change from it."""
+        standing = {}
+        for area, (temperature, setpoint, window_open, opening_on) in rooms.items():
+            room = self.rooms.get(area)
+            if room is not None:
+                setpoint = room.day_value(now, setpoint, window_open)
+            standing[area] = (temperature, setpoint, window_open, opening_on)
+        return standing
 
     def _finish_night(self) -> None:
         night, self.night = self.night, None

@@ -423,3 +423,85 @@ def test_an_old_or_unreadable_day_setpoint_is_not_the_night_comfort() -> None:
     assert HouseLearner.from_dict({"comfort": 22.0, "day_setpoint": "23", "day_setpoint_at": 5}).night_comfort(start) == 22.0
     learner = HouseLearner.from_dict({"comfort": 22.0, "day_setpoint": 23.0, "day_setpoint_at": "not a time"})
     assert learner.night_comfort(start) == 22.0
+
+
+async def test_a_room_whose_heating_is_off_is_left_out_at_once(hass: HomeAssistant, entry, freezer) -> None:
+    await _setup(hass, entry, freezer, _at(10, 18))
+    coordinator = entry.runtime_data
+    set_climate(hass, "climate.living_trv", 22.0, 23.0, "heating")
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    assert coordinator.data.comfort == 22.5
+    # switched off: no setpoint, left out at once (as in the night's own setpoint)
+    hass.states.async_set("climate.bath_trv", "off", {"current_temperature": 22.0, "temperature": 22.0})
+    await _refresh(hass, entry, freezer, _at(10, 18, 10))
+    assert coordinator.data.comfort == 23.0
+    # one that does not answer counts with its day setpoint for an hour
+    set_climate(hass, "climate.bath_trv", 22.0, 22.0, "idle")
+    await _refresh(hass, entry, freezer, _at(10, 18, 15))
+    hass.states.async_set("climate.bath_trv", "unavailable", {})
+    await _refresh(hass, entry, freezer, _at(10, 18, 20))
+    assert coordinator.data.comfort == 22.5
+    await _refresh(hass, entry, freezer, _at(10, 19, 20))
+    assert coordinator.data.comfort == 23.0
+
+
+def test_a_thermostat_that_does_not_answer_starts_the_night_from_its_day_setpoint() -> None:
+    """The night's setpoint counts the same rooms as its comfort: one that does not answer as the
+    night starts starts from its day setpoint, and its first value is a change from it."""
+    learner = HouseLearner(comfort=20.0)
+    window = (_at(10, 21), _at(11, 7))
+    learner.room("living").track_day_setpoint(_at(10, 20, 55), 22.0, False)
+    learner.room("bath").track_day_setpoint(_at(10, 20, 55), 20.0, False)
+    learner.track_day_setpoint(_at(10, 20, 55), 21.0, False)
+    rooms = {"living": (21.5, 21.0, False, False), "bath": (21.0, None, False, False)}
+    learner.observe_night(_at(10, 21, 5), window, 21.25, 21.0, 30.0, 0.0, False, 0.3, 21.0, rooms)
+    assert (learner.night["comfort"], learner.night["setpoint_start"]) == (21.0, 20.5)
+    assert learner.night["room_start"]["bath"] == [21.0, 20.0]
+    # back, set back by 1 K like the others
+    rooms = {"living": (21.0, 21.0, False, False), "bath": (20.5, 19.0, False, False)}
+    learner.observe_night(_at(10, 23), window, 20.75, 20.0, 30.0, 0.0, False, 0.3, 20.0, rooms)
+    learner.observe_night(_at(11, 11), None, 22.0, 21.0, 30.0, 0.0, False, 0.3)
+    assert learner.nights[0]["depth"] == 1.0
+
+
+def test_a_switched_off_room_has_no_day_setpoint() -> None:
+    room = RoomLearner()
+    room.track_day_setpoint(_at(10, 20), 22.0, False)
+    room.track_day_setpoint(_at(10, 20, 5), None, False, heating_off=True)
+    assert (room.day_setpoint, room.day_value(_at(10, 20, 10), None)) == (None, None)
+
+
+async def test_a_restart_in_the_night_keeps_its_comfort(hass: HomeAssistant, entry, freezer) -> None:
+    """Stored and read back in the night: the plan's comfort, the night record and the rooms' day
+    setpoints, and the night is finished from them."""
+    await _setup(hass, entry, freezer, _at(10, 18))
+    coordinator = entry.runtime_data
+    await _switch(hass, True)
+    set_climate(hass, "climate.living_trv", 22.0, 23.0, "heating")
+    for when in (_at(10, 20), _at(10, 20, 5), _at(10, 20, 55)):
+        await _refresh(hass, entry, freezer, when)
+    assert coordinator.learner.night_plan["comfort"] == 22.5
+    set_climate(hass, "climate.living_trv", 22.5, 21.5, "idle")
+    set_climate(hass, "climate.bath_trv", 22.5, 20.5, "idle")
+    await _refresh(hass, entry, freezer, _at(10, 21, 5))
+    plan, night = dict(coordinator.learner.night_plan), dict(coordinator.learner.night)
+    assert night["comfort"] == 22.5
+
+    freezer.move_to(_at(10, 23))
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert coordinator.learner.night_plan == plan
+    assert coordinator.learner.night["comfort"] == 22.5
+    assert coordinator.data.comfort == 22.5
+    assert {room.day_setpoint for room in coordinator.learner.rooms.values()} == {23.0, 22.0}
+    # the morning back at the day setpoints, the watch ends: recorded 1.5 K deep (22.5 - 21)
+    set_climate(hass, "climate.living_trv", 22.5, 23.0, "heating")
+    set_climate(hass, "climate.bath_trv", 22.5, 22.0, "heating")
+    await _refresh(hass, entry, freezer, _at(11, 6))
+    await _refresh(hass, entry, freezer, _at(11, 11))
+    assert coordinator.learner.night is None
+    record = coordinator.learner.nights[-1]
+    assert (record["date"], record["depth"], record["setpoint_morning"]) == ("2026-01-10", 1.5, 22.5)

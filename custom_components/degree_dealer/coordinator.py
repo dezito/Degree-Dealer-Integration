@@ -883,7 +883,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             learner.room(room[ROOM_AREA]).track_offset(now, reading.temperature, reading.setpoint, night, paused=window_open)
             if not room.get(ROOM_CLIMATES):
                 learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open)
-            learner.room(room[ROOM_AREA]).track_day_setpoint(now, reading.setpoint, night)
+            learner.room(room[ROOM_AREA]).track_day_setpoint(now, reading.setpoint, night, reading.heating_off)
             day_values.append(learner.room(room[ROOM_AREA]).day_value(now, reading.setpoint, window_open))
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)

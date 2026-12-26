@@ -149,6 +149,7 @@ def new_night(
         "outdoor_planned_source": outdoor_planned_source,
         "setpoint_min": None,
         "setpoint_median_min": None,
+        "setpoint_morning": None,
         "lowest": None,
         "recovery_start": None,
         "indoor_recovery": None,
@@ -239,6 +240,15 @@ def observe_night(
     if not recovering and low is not None and night["comfort"] - low >= RECOVERY_STEP and rose:
         night["recovery_start"] = now.isoformat()
         recovering = True
+    if recovering and setpoint is not None:
+        # the setpoint the house went back to: the highest of the heat-up and the watch after the
+        # night. A gradual heat-up passes lower steps on its way: warm at one of them is not warm
+        # again, so a step up after it waits for the house again
+        morning = night.get("setpoint_morning")
+        if morning is None or setpoint > morning:
+            night["setpoint_morning"] = setpoint
+            if night["comfort_at"] is not None and night["indoor_comfort"] < _comfort_target(night, margin):
+                night["comfort_at"] = night["indoor_comfort"] = None
     if recovering and night["comfort_at"] is None and indoor is not None:
         # the house when heating started (the first sample with a temperature) and the latest
         # one, for the heat-up rate of a recovery that is not warm again before the watch ends
@@ -260,11 +270,20 @@ def observe_night(
     elif in_night:
         night["return_sum"] += return_temperature
         night["return_count"] += 1
-    # warm again: within the margin of where it started, but not above comfort (a warm evening)
-    target = min(night["indoor_start"], night["comfort"]) - margin
+    target = _comfort_target(night, margin)
     if recovering and night["comfort_at"] is None and indoor is not None and indoor >= target:
         night["comfort_at"] = now.isoformat()
         night["indoor_comfort"] = indoor
+
+
+def _comfort_target(night: dict[str, Any], margin: float) -> float:
+    """Warm again: within the margin of where the house started, but not above comfort (a warm
+    evening) nor above the setpoint it went back to (a morning kept cooler than the evening)."""
+    target = min(night["indoor_start"], night["comfort"])
+    # .get: a night stored by an earlier version has none
+    if (morning := night.get("setpoint_morning")) is not None:
+        target = min(target, morning)
+    return target - margin
 
 
 def _hours_between(first: datetime, second: datetime) -> float:
@@ -521,6 +540,8 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         "recovery_start": night["recovery_start"],
         "comfort_at": night["comfort_at"],
         "comfort_reached": comfort_reached,
+        # the setpoint the house went back to (the comfort target, if below the night's comfort)
+        "setpoint_morning": round(night["setpoint_morning"], 2) if night.get("setpoint_morning") is not None else None,
         "return_rise": return_rise,
         "heat_up_rate": rate,
         "heat_up_rate_bound": rate_bound,

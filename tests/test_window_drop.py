@@ -16,6 +16,7 @@ from custom_components.degree_dealer.learning import (
     COMFORT_STEADY,
     DROP_HOLD,
     DROP_OUTDOOR_KEEP,
+    LEVEL_HOLD_GAP,
     OFFSET_MIN_SAMPLES,
     HouseLearner,
     RoomLearner,
@@ -568,6 +569,8 @@ async def test_a_room_kept_unheated_counts_from_how_warm_it_usually_is(
         ("stairwell", "heating", True),
         ("stairwell", "frost", False),
         ("stairwell", None, True),
+        # one of the bath's two thermostats heats, the other is at frost (a mean of 9.5 °C)
+        ("stairwell", "mixed", True),
     ],
 )
 async def test_how_warm_a_room_usually_is_is_learnt_only_while_the_house_is_heated(
@@ -580,6 +583,8 @@ async def test_how_warm_a_room_usually_is_is_learnt_only_while_the_house_is_heat
         rooms[0][ROOM_CLIMATES] = []
     if bath is None:
         rooms[1][ROOM_CLIMATES] = []
+    if bath == "mixed":
+        rooms[1][ROOM_CLIMATES] = ["climate.bath_trv", "climate.bath_floor"]
     hass.config_entries.async_update_entry(entry, options={**entry.options, "rooms": rooms})
     coordinator = await _setup(hass, entry, freezer, setpoint=7.0)
     room_learner = coordinator.learner.room(rooms[0]["area_id"])
@@ -591,10 +596,82 @@ async def test_how_warm_a_room_usually_is_is_learnt_only_while_the_house_is_heat
         hass.states.async_set("climate.bath_trv", "off", {"current_temperature": 22.0, "temperature": 24.0, "hvac_action": "off"})
     elif bath == "unavailable":
         hass.states.async_set("climate.bath_trv", "unavailable")
+    elif bath == "mixed":
+        set_climate(hass, "climate.bath_trv", 22.0, 7.0)
+        set_climate(hass, "climate.bath_floor", 22.0, 12.0)
     freezer.move_to(_at(11, 9))
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert len(room_learner.level_samples) == (1 if learnt else 0)
+
+
+def test_the_usual_level_does_not_age_while_the_house_is_not_heated() -> None:
+    learner = HouseLearner()
+    room = learner.room("stairs")
+    room.level_samples = [[(START - timedelta(hours=hour)).isoformat(), 21.0] for hour in range(1, 25)]
+    # eight days with every thermostat off or at frost, a sample every 5 minutes
+    holiday = [START + STEP * step for step in range(8 * 24 * 12)]
+    for moment in holiday:
+        learner.hold_levels(moment, False)
+    end = holiday[-1]
+    assert (room.typical_level(end), room.level_count(end)) == (21.0, 24)
+    assert HouseLearner.from_dict(learner.to_dict()).level_held_at == end.isoformat()
+    # heated again: the samples age from here on
+    learner.hold_levels(end + STEP, True)
+    assert learner.level_held_at is None
+    stored = list(room.level_samples)
+    learner.hold_levels(end + 2 * STEP, False)
+    # a gap longer than LEVEL_HOLD_GAP (Home Assistant stopped) is not known to be unheated
+    learner.hold_levels(end + 2 * STEP + LEVEL_HOLD_GAP + STEP, False)
+    assert room.level_samples == stored
+    learner.hold_levels(end + 4 * STEP + LEVEL_HOLD_GAP, False)
+    assert room.level_samples[-1][0] == (datetime.fromisoformat(stored[-1][0]) + STEP).isoformat()
+    # stored by another version: nothing moves
+    learner.level_held_at = "yesterday"
+    learner.hold_levels(end + 5 * STEP + LEVEL_HOLD_GAP, False)
+    assert room.level_samples[-1][0] == (datetime.fromisoformat(stored[-1][0]) + STEP).isoformat()
+    # nor with a clock set back
+    learner.hold_levels(end + 6 * STEP + LEVEL_HOLD_GAP, False)
+    held = list(room.level_samples)
+    learner.hold_levels(end + 5 * STEP + LEVEL_HOLD_GAP, False)
+    assert room.level_samples == held
+    broken = RoomLearner(level_samples=[["yesterday", 21.0]])
+    broken.shift_level(STEP)
+    assert broken.level_samples == []
+
+
+def test_a_level_the_history_cannot_learn_is_kept_from_the_live_learner() -> None:
+    """A level held over a holiday longer than the recorder keeps is not in the history."""
+    live = HouseLearner()
+    live.room("stairs").level_samples = [[(START - timedelta(hours=hour)).isoformat(), 21.0] for hour in range(1, 25)]
+    live.room("hall").level_samples = [[(START - timedelta(hours=hour)).isoformat(), 20.0] for hour in range(1, 25)]
+    replayed = HouseLearner()
+    replayed.room("stairs").level_samples = [[(START - timedelta(hours=hour)).isoformat(), 19.0] for hour in range(1, 3)]
+    replayed.room("hall").level_samples = [[(START - timedelta(hours=hour)).isoformat(), 19.5] for hour in range(1, 25)]
+    live.room("gone").level_samples = list(live.room("stairs").level_samples)
+    replayed.keep_levels(live, START, {"stairs", "hall"})
+    # the stairs had too few samples in the history, the hall keeps what the history learnt
+    assert (replayed.room("stairs").typical_level(START), replayed.room("hall").typical_level(START)) == (21.0, 19.5)
+    # a room no longer counted from its level (or removed) is not brought back
+    assert "gone" not in replayed.rooms
+    replayed.room("stairs").level_samples.clear()
+    assert live.room("stairs").level_count(START) == 24
+
+
+async def test_the_level_is_held_while_every_thermostat_is_at_frost(hass: HomeAssistant, entry, freezer) -> None:
+    rooms = [dict(room) for room in entry.options["rooms"]]
+    rooms[0][ROOM_CLIMATES] = []
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "rooms": rooms})
+    coordinator = await _setup(hass, entry, freezer)
+    room_learner = coordinator.learner.room(rooms[0]["area_id"])
+    room_learner.level_samples = [[(_at(11, 9) - timedelta(hours=hour)).isoformat(), 21.0] for hour in range(1, 25)]
+    stored = list(room_learner.level_samples)
+    set_climate(hass, "climate.bath_trv", 22.0, 7.0)
+    for minute in (0, 5):
+        freezer.move_to(_at(11, 9, minute))
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+    assert room_learner.level_samples == [[(datetime.fromisoformat(at) + STEP).isoformat(), value] for at, value in stored]
 
 
 def test_a_room_unheated_for_a_while_is_noted() -> None:

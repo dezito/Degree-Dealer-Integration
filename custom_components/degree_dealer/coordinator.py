@@ -290,6 +290,9 @@ class RoomReading:
     humidity: float | None = None
     # every thermostat that answers is off: the room is not heated, so not set back
     heating_off: bool = False
+    # the highest setpoint of the thermostats that heat (one of two may heat while the other is at
+    # frost: the mean is the room's setpoint, this whether the house is heated)
+    setpoint_max: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -705,6 +708,15 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 learner.exploring, learner.night_plan = self.learner.exploring, self.learner.night_plan
                 # the units are noted live only (the replay read the states with them)
                 learner.unit_changes, learner.unit_seen_at = self.learner.unit_changes, self.learner.unit_seen_at
+                # a level held over a holiday longer than the recorder keeps is not in the history
+                now = dt_util.now()
+                levelled = {
+                    room[ROOM_AREA]
+                    for room in self.options[CONF_ROOMS]
+                    if not room.get(ROOM_CLIMATES)
+                    or ((known := self.learner.rooms.get(room[ROOM_AREA])) is not None and known.kept_unheated(now))
+                }
+                learner.keep_levels(self.learner, now, levelled)
                 # nights the live learner finished meanwhile keep their verdict
                 learner.nights = merge_nights(self.learner.nights, learner.nights)
                 # the night being recorded keeps the plan it had (the plan is gone after the night)
@@ -774,9 +786,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             ]
         reading.temperature = _mean([value for _, value in sensors])
         reading.temperature_sources = [entity_id for entity_id, _ in sensors]
-        reading.setpoint = _mean(
-            [value for state in heating if (value := _celsius(get, state.entity_id, "temperature", self._climate_unit(state))) is not None]
-        )
+        setpoints = [
+            value for state in heating if (value := _celsius(get, state.entity_id, "temperature", self._climate_unit(state))) is not None
+        ]
+        reading.setpoint = _mean(setpoints)
+        reading.setpoint_max = max(setpoints) if setpoints else None
 
         valves = [value for entity_id in room.get(ROOM_VALVES, []) if (value := _number(get, entity_id)) is not None]
         if valves:
@@ -896,12 +910,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         drop_outdoor = learner.drop_outdoor(now, snapshot.outdoor)
         # how warm a room usually is, is learnt only while the house is heated: a holiday or a
         # summer with every thermostat off or at frost would teach a colder level, which then
-        # hides a window for days. A house without thermostats is always taken as heated
+        # hides a window for days; meanwhile the level learnt before does not age
+        # (HouseLearner.hold_levels). A house without thermostats is always taken as heated
         thermostats = [reading for room, reading in snapshot.rooms if room.get(ROOM_CLIMATES)]
         house_heated = not thermostats or any(
-            not reading.heating_off and reading.setpoint is not None and reading.setpoint >= DROP_SETPOINT_MIN
+            not reading.heating_off and reading.setpoint_max is not None and reading.setpoint_max >= DROP_SETPOINT_MIN
             for reading in thermostats
         )
+        learner.hold_levels(now, house_heated)
         for room, reading in snapshot.rooms:
             room_learner = learner.room(room[ROOM_AREA])
             if room.get(ROOM_CLIMATES):

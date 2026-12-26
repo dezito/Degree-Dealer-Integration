@@ -103,6 +103,10 @@ UNHEATED_STEADY = timedelta(hours=3)
 # the changes of Home Assistant's temperature unit kept (HouseLearner.unit_at): far more than a
 # recorder keeps in its days
 UNIT_CHANGES_MAX = 10
+# while the house is not heated the rooms' usual levels do not age (HouseLearner.hold_levels), so
+# a holiday or a summer longer than OFFSET_DAYS does not leave a room without one; a gap between
+# two such samples longer than this (Home Assistant stopped) is not known to be unheated
+LEVEL_HOLD_GAP = timedelta(hours=1)
 # how much warmer than its setpoint a room is kept (its thermostat follows another room's sensor
 # or has a temperature correction, a neighbour or the kitchen heats it): the fall of an open window
 # counts from the setpoint plus this, else a room above its setpoint must fall that much more. One
@@ -388,6 +392,13 @@ class RoomLearner:
         if not samples or samples[-1][0] < hour:
             samples.append((hour, round(temperature, 2)))
         self.level_samples = [[at.isoformat(), value] for at, value in samples]
+
+    def shift_level(self, delta: timedelta) -> None:
+        """Move the level samples later by delta (HouseLearner.hold_levels)."""
+        try:
+            self.level_samples = [[(datetime.fromisoformat(at) + delta).isoformat(), float(value)] for at, value in self.level_samples]
+        except (TypeError, ValueError):
+            self.level_samples = []  # stored by another version
 
     def level_count(self, now: datetime) -> int:
         """The samples of the last OFFSET_DAYS typical_level has (it needs OFFSET_MIN_SAMPLES)."""
@@ -741,6 +752,8 @@ class HouseLearner:
     # when the last one was last seen
     unit_changes: list[list[str]] = field(default_factory=list)
     unit_seen_at: str | None = None
+    # the last sample at which the house was not heated (hold_levels)
+    level_held_at: str | None = None
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
@@ -886,6 +899,33 @@ class HouseLearner:
         except (TypeError, ValueError):
             return None  # none yet, or stored by another version
         return last if at is not None and now - DROP_OUTDOOR_KEEP <= at <= now else None
+
+    def hold_levels(self, now: datetime, heated: bool) -> None:
+        """While the house is not heated, the rooms' level samples (RoomLearner.track_level) do not
+        age: each is moved later by the time since the sample before, at most LEVEL_HOLD_GAP. The
+        OFFSET_DAYS of typical_level then count heated days only, and a holiday or a summer with
+        every thermostat off or at frost keeps the level learnt before it."""
+        if heated:
+            self.level_held_at = None
+            return
+        try:
+            before = _time(self.level_held_at)
+        except (TypeError, ValueError):
+            before = None  # stored by another version
+        if before is not None and before <= now and now - before <= LEVEL_HOLD_GAP:
+            for room in self.rooms.values():
+                if room.level_samples:
+                    room.shift_level(now - before)
+        self.level_held_at = now.isoformat()
+
+    def keep_levels(self, live: HouseLearner, now: datetime, areas: set[str]) -> None:
+        """After a replay of the history (self): a room's level the replay could not learn, but
+        the live learner has, is kept (one held over a holiday longer than the recorder keeps).
+        Only for areas, the rooms that count from their level now: not a room removed."""
+        for area in areas:
+            room = live.rooms.get(area)
+            if room is not None and room.typical_level(now) is not None and self.room(area).typical_level(now) is None:
+                self.room(area).level_samples = list(room.level_samples)
 
     def note_unit(self, now: datetime, unit: str, since: datetime | None = None) -> None:
         """Note Home Assistant's temperature unit now, when it is another than the last one noted.
@@ -1074,6 +1114,7 @@ class HouseLearner:
             "outdoor_last_at": self.outdoor_last_at,
             "unit_changes": self.unit_changes,
             "unit_seen_at": self.unit_seen_at,
+            "level_held_at": self.level_held_at,
         }
 
     @classmethod
@@ -1108,4 +1149,5 @@ class HouseLearner:
                 if isinstance(change, list) and len(change) == 2 and all(isinstance(value, str) for value in change)
             ],
             unit_seen_at=data["unit_seen_at"] if isinstance(data.get("unit_seen_at"), str) else None,
+            level_held_at=data["level_held_at"] if isinstance(data.get("level_held_at"), str) else None,
         )

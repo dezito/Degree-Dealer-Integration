@@ -498,6 +498,61 @@ async def test_a_difference_of_temperatures_follows_the_unit_system(hass: HomeAs
     assert hass.states.get("sensor.degree_dealer_cooling_supply_return").attributes["unit_of_measurement"] == "°F"
 
 
+@pytest.mark.parametrize(
+    ("unit", "shown"),
+    [
+        ("°F", ["| Comfort temperature | 69.8 °F |", "| Outdoor temperature | 23.0 °F (", "| Model's best | 3.6 °F |", "1.8 °F: 2/3",
+                "| Return rise | 6.3 °F (", "2026-01-09: 3.6 °F, Lowest temperature 66.2 °F,", "± 0.4 °F, ± 1.8 °F·h;", "2.7 °F, ± 0.9 °F (4",
+                "| 3.6 °F | 1.0 kWh", "(104.0 °F → 113.0 °F)"]),
+        ("K", ["| Comfort temperature | 21.0 °C |", "| Outdoor temperature | -5.0 °C (", "| Model's best | 2.0 K |", "1 K: 2/3",
+               "| Return rise | 3.5 K (", "2026-01-09: 2.0 K, Lowest temperature 19.0 °C,", "± 0.2 K, ± 1.0 K·h;", "1.5 K, ± 0.5 K (4",
+               "| 2.0 K | 1.0 kWh", "(40.0 °C → 45.0 °C)"]),
+    ],
+)
+async def test_the_setback_and_the_advice_are_shown_in_the_unit_of_their_sensors(hass: HomeAssistant, unit: str, shown: list[str]) -> None:
+    """The night setback's attributes are in K and °C: shown in °F where the setback is."""
+    fahrenheit = unit == "°F"
+    hass.states.async_set(
+        SETBACK,
+        "3.6" if fahrenheit else "2.0",
+        {
+            "unit_of_measurement": unit,
+            "mode": "advice",
+            "comfort_temperature": 21.0,
+            "outdoor_temperature": -5.0,
+            "outdoor_source": "current",
+            "model_best": 2.0,
+            "test_nights": {"1": 2},
+            "test_nights_wanted": 3,
+            "return_rise": 3.5,
+            "last_night": {"date": "2026-01-09", "depth": 2.0, "lowest": 19.0, "comfort_reached": True, "return_rise": None, "valid": True},
+            "model_check": {"drop": {"predicted": 2.0, "measured": 1.5, "mean_abs_error": 0.5, "nights": 4}, "two_stage": {"drop_error": 0.2, "kelvin_hours_error": 1.0, "single_drop_error": 0.3,
+                                          "single_kelvin_hours_error": 1.5, "distinct_nights": 3, "nights": 4}},
+            "options": [{"depth": 2.0, "saving_kwh": 1.0, "saving_cost": 1.0, "penalty_cost": 0.0, "net": 1.0}],
+        },
+    )
+    advice = "sensor.degree_dealer_recommended_supply_temperature"
+    hass.states.async_set(advice, "113.0" if fahrenheit else "45.0", {
+        "unit_of_measurement": "°F" if fahrenheit else "°C", "action": "raise", "current": 40.0, "reason": "rooms_starved", "key_room": "Living room", "key_demand": 80,
+    })
+    texts = dd.load_texts("en")
+    text = Template(dd._fill(dd.SETBACK, texts, setback=SETBACK, currency="USD"), hass).async_render(parse_result=False)
+    text += Template(dd._fill(dd.ADVICE, texts, advice=advice, mode="supply"), hass).async_render(parse_result=False)
+    for part in shown:
+        assert part in text, part
+
+
+@pytest.mark.parametrize("unit", ["°F", "K"])
+async def test_a_value_the_setback_does_not_have_is_shown_as_none(hass: HomeAssistant, unit: str) -> None:
+    hass.states.async_set(
+        SETBACK, "1.0", {"unit_of_measurement": unit, "mode": "advice", "comfort_temperature": None, "model_best": None,
+                         "last_night": {"date": "2026-01-09", "comfort_reached": None, "valid": True}},
+    )
+    text = Template(dd._fill(dd.SETBACK, dd.load_texts("en"), setback=SETBACK, currency="USD"), hass).async_render(parse_result=False)
+    assert "| Comfort temperature | - |" in text and "| Model's best | - |" in text
+    assert "2026-01-09: -, Lowest temperature -," in text
+
+
 async def test_a_difference_of_temperatures_stays_in_kelvin_in_a_house_in_celsius(hass: HomeAssistant, entry) -> None:
     set_plant(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)

@@ -13,10 +13,12 @@ from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, selector
 
 from .const import (
+    CONF_ACONTO_PER_MONTH,
     CONF_AREAS,
     CONF_CONTROL_MODE,
     CONF_DASHBOARD,
     CONF_EXPECTED_RETURN,
+    CONF_FIXED_CHARGES_PER_YEAR,
     CONF_HEAT_ENERGY,
     CONF_HEAT_PRICE,
     CONF_MANUAL_UA,
@@ -266,6 +268,10 @@ class _HeatingSteps:
                 vol.Required(CONF_NIGHT_END, default=options[CONF_NIGHT_END]): selector.TimeSelector(),
                 vol.Required(CONF_MANUAL_UA, default=options[CONF_MANUAL_UA]): _number(0, 5000, 1, "W/K"),
                 vol.Required(CONF_SETPOINT_MARGIN, default=options[CONF_SETPOINT_MARGIN]): _number(0.1, 1.0, 0.1, "K"),
+                vol.Required(CONF_ACONTO_PER_MONTH, default=options[CONF_ACONTO_PER_MONTH]): _number(0, 100000, 1),
+                vol.Required(CONF_FIXED_CHARGES_PER_YEAR, default=options[CONF_FIXED_CHARGES_PER_YEAR]): _number(
+                    0, 1000000, 1
+                ),
             }
         )
         return self.async_show_form(step_id="economy", data_schema=schema, errors=errors)  # type: ignore[attr-defined]

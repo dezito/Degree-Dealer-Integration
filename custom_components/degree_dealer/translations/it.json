@@ -101,7 +101,9 @@
           "night_start": "La notte inizia",
           "night_end": "La notte finisce",
           "manual_heat_loss_coefficient": "Coefficiente di dispersione termica (W/K)",
-          "setpoint_margin": "Margine del setpoint"
+          "setpoint_margin": "Margine del setpoint",
+          "aconto_per_month": "Acconto mensile",
+          "fixed_charges_per_year": "Costi fissi annui"
         },
         "data_description": {
           "heat_price": "Il tuo prezzo variabile per kWh di calore incl. tasse.",
@@ -113,7 +115,9 @@
           "max_setback": "Abbassamento massimo in K sotto la temperatura di comfort.",
           "night_end": "Le stanze devono essere di nuovo alla temperatura di comfort a quest’ora.",
           "manual_heat_loss_coefficient": "0 per apprenderlo dai dati del contatore. Impostalo se non hai dati del contatore o conosci il valore.",
-          "setpoint_margin": "Una stanza al massimo questi K sotto il suo setpoint ha raggiunto il setpoint; più sotto viene considerata fredda."
+          "setpoint_margin": "Una stanza al massimo questi K sotto il suo setpoint ha raggiunto il setpoint; più sotto viene considerata fredda.",
+          "aconto_per_month": "Quanto paghi ogni mese al fornitore come acconto per il calore dell'anno. 0 se non paghi acconti; allora non viene mostrato il conguaglio.",
+          "fixed_charges_per_year": "Canone, quota di potenza e altri costi fissi annui coperti dall'acconto. Si aggiungono al costo previsto dell'anno. 0 se non ce ne sono."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "La notte inizia",
           "night_end": "La notte finisce",
           "manual_heat_loss_coefficient": "Coefficiente di dispersione termica (W/K)",
-          "setpoint_margin": "Margine del setpoint"
+          "setpoint_margin": "Margine del setpoint",
+          "aconto_per_month": "Acconto mensile",
+          "fixed_charges_per_year": "Costi fissi annui"
         },
         "data_description": {
           "heat_price": "Il tuo prezzo variabile per kWh di calore incl. tasse.",
@@ -240,7 +246,9 @@
           "max_setback": "Abbassamento massimo in K sotto la temperatura di comfort.",
           "night_end": "Le stanze devono essere di nuovo alla temperatura di comfort a quest’ora.",
           "manual_heat_loss_coefficient": "0 per apprenderlo dai dati del contatore. Impostalo se non hai dati del contatore o conosci il valore.",
-          "setpoint_margin": "Una stanza al massimo questi K sotto il suo setpoint ha raggiunto il setpoint; più sotto viene considerata fredda."
+          "setpoint_margin": "Una stanza al massimo questi K sotto il suo setpoint ha raggiunto il setpoint; più sotto viene considerata fredda.",
+          "aconto_per_month": "Quanto paghi ogni mese al fornitore come acconto per il calore dell'anno. 0 se non paghi acconti; allora non viene mostrato il conguaglio.",
+          "fixed_charges_per_year": "Canone, quota di potenza e altri costi fissi annui coperti dall'acconto. Si aggiungono al costo previsto dell'anno. 0 se non ce ne sono."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Prova gli abbassamenti"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "La dashboard Degree Dealer salvata usa schede vecchie",
+      "description": "La dashboard Degree Dealer ora usa le proprie schede. La dashboard salvata in Home Assistant usa ancora le vecchie schede integrate, e quella copia salvata viene mostrata al posto della nuova dashboard. Per ottenere la nuova dashboard: apri la dashboard Degree Dealer, scegli **Modifica**, poi i tre puntini (⋮) e **Editor configurazione grezza**. Elimina tutto e salva: viene mostrata di nuovo la dashboard generata. La segnalazione scompare quando la copia salvata usa le nuove schede."
     }
   }
 }

@@ -15,11 +15,11 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.degree_dealer.coordinator import RoomStatus
 from custom_components.degree_dealer.model import SetbackOption
-from custom_components.degree_dealer.sensor import DegreeDealerSensor
+from custom_components.degree_dealer.sensor import DegreeDealerSensor, _night_row
 
 from .conftest import set_plant
 
-UNRECORDED = {"rooms", "options", "last_night"}
+UNRECORDED = {"rooms", "options", "last_night", "nights", "energy_days", "months", "plan_curve", "last_night_curve"}
 # Home Assistant stores attributes only below MAX_STATE_ATTRS_BYTES (16 KiB); stay well below it
 LIMIT = 12 * 1024
 
@@ -73,30 +73,51 @@ async def test_large_attributes_not_recorded(hass: HomeAssistant, entry: MockCon
     registry = er.async_get(hass)
     indoor_id = registry.async_get_entity_id("sensor", "degree_dealer", f"{entry.entry_id}_indoor_temperature")
     night_id = registry.async_get_entity_id("sensor", "degree_dealer", f"{entry.entry_id}_night_setback")
-    assert indoor_id and night_id
+    heat_loss_id = registry.async_get_entity_id("sensor", "degree_dealer", f"{entry.entry_id}_heat_loss_coefficient")
+    return_id = registry.async_get_entity_id("sensor", "degree_dealer", f"{entry.entry_id}_return_excess")
+    assert indoor_id and night_id and heat_loss_id and return_id
 
     # the state_info (with the entity's unrecorded attributes) comes from the real entity
     indoor = hass.states.get(indoor_id)
     night = hass.states.get(night_id)
     assert indoor and night
-    for state in (indoor, night):
+    for state in (indoor, night, hass.states.get(heat_loss_id)):
         assert UNRECORDED <= set(state.state_info["unrecorded_attributes"])
 
     rooms = [_room(index) for index in range(50)]
     options = [_option(depth / 2) for depth in range(1, 21)]
     last_night = {"date": "2026-01-01", "depth": 2.0, "lowest": 18.1, "comfort_reached": True, "valid": True}
+    nights = [{**_night_row({"date": f"2026-01-{day:02d}", "depth": 2.0}), "lowest": 18.1} for day in range(1, 15)]
+    energy_days = [{"date": f"2026-01-{day:02d}", "measured": 45.3, "predicted": 44.9} for day in range(1, 31)]
     indoor_attrs = {**indoor.attributes, "rooms": rooms}
-    night_attrs = {**night.attributes, "options": options, "last_night": last_night, "max_setback": 10}
+    # the return by month (two years) and the night curves: a point every half hour, with the time
+    months = [{"month": f"{year}-{month:02d}", "return": 35.1, "year_return": 34.8, "kwh": 1234} for year in (2025, 2026) for month in range(1, 13)]
+    curve = [[f"2026-01-10T{hour:02d}:{half:02d}:00+01:00", 19.25] for hour in range(22, 24) for half in (0, 30)]
+    night_attrs = {
+        **night.attributes,
+        "options": options,
+        "last_night": last_night,
+        "nights": nights,
+        "plan_curve": curve,
+        "last_night_curve": curve,
+        "max_setback": 10,
+    }
+    return_attrs = {**hass.states.get(return_id).attributes, "months": months}
+    heat_loss = hass.states.get(heat_loss_id)
+    heat_loss_attrs = {**heat_loss.attributes, "energy_days": energy_days}
 
     for entity_id, attrs, omitted in (
         (indoor_id, indoor_attrs, ["rooms"]),
-        (night_id, night_attrs, ["options", "last_night"]),
+        (night_id, night_attrs, ["options", "last_night", "nights", "plan_curve", "last_night_curve"]),
+        (heat_loss_id, heat_loss_attrs, ["energy_days"]),
+        (return_id, return_attrs, ["months"]),
     ):
         state = State(entity_id, "20", attrs, state_info=hass.states.get(entity_id).state_info)
         recorded = _attributes_bytes(state)
         assert len(recorded) < LIMIT
         for key in omitted:
-            assert key.encode() not in recorded
+            # quoted: "test_nights_wanted" is a recorded attribute that only contains the word
+            assert f'"{key}"'.encode() not in recorded
         # what is left out is larger than what is recorded: the keys really are omitted
         omitted_size = len(json.dumps({key: attrs[key] for key in omitted}))
         assert omitted_size > len(recorded)

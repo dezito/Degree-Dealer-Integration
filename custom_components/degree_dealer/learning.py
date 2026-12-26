@@ -850,6 +850,7 @@ class HouseLearner:
                 plan.get("predicted") if plan else None,
                 plan.get("outdoor") if plan else None,
                 plan.get("outdoor_source") if plan else None,
+                curve=plan.get("curve") if plan else None,
             )
             if rooms:
                 start_rooms(night, self._standing_in(now, rooms))
@@ -885,7 +886,11 @@ class HouseLearner:
             record = finish_night(night)
         except (KeyError, TypeError, ValueError):
             return  # stored by another version
-        self.nights = trim_nights([old for old in self.nights if old.get("start") != record["start"]] + [record])
+        kept = [old for old in self.nights if old.get("start") != record["start"]]
+        # the curves are kept on the newest night only, so the stored nights do not grow with each one
+        for old in kept:
+            old.pop("curve", None)
+        self.nights = trim_nights(kept + [record])
 
     def drop_outdoor(self, now: datetime, outdoor: float | None) -> float | None:
         """The outdoor temperature a fall of a room temperature is judged with (RoomLearner.detect_drop):

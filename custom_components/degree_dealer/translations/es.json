@@ -101,7 +101,9 @@
           "night_start": "La noche empieza",
           "night_end": "La noche termina",
           "manual_heat_loss_coefficient": "Coeficiente de pérdida de calor (W/K)",
-          "setpoint_margin": "Margen del punto de consigna"
+          "setpoint_margin": "Margen del punto de consigna",
+          "aconto_per_month": "Pago a cuenta al mes",
+          "fixed_charges_per_year": "Cargos fijos al año"
         },
         "data_description": {
           "heat_price": "Tu precio variable por kWh de calor, con impuestos incluidos.",
@@ -113,7 +115,9 @@
           "max_setback": "Mayor reducción en K por debajo de la temperatura de confort.",
           "night_end": "Las habitaciones deben estar a la temperatura de confort a esta hora.",
           "manual_heat_loss_coefficient": "0 para aprenderlo de los datos del contador. Ponlo si no tienes datos del contador o conoces el valor.",
-          "setpoint_margin": "Una habitación que está como mucho este número de K por debajo de su consigna la ha alcanzado; más abajo cuenta como fría."
+          "setpoint_margin": "Una habitación que está como mucho este número de K por debajo de su consigna la ha alcanzado; más abajo cuenta como fría.",
+          "aconto_per_month": "Lo que pagas cada mes a la compañía a cuenta del calor del año. 0 si no pagas a cuenta; entonces no se muestra la liquidación.",
+          "fixed_charges_per_year": "Cuota fija, cargo por potencia y otros cargos fijos al año que cubre el pago a cuenta. Se suman al coste previsto del año. 0 si no hay ninguno."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "La noche empieza",
           "night_end": "La noche termina",
           "manual_heat_loss_coefficient": "Coeficiente de pérdida de calor (W/K)",
-          "setpoint_margin": "Margen del punto de consigna"
+          "setpoint_margin": "Margen del punto de consigna",
+          "aconto_per_month": "Pago a cuenta al mes",
+          "fixed_charges_per_year": "Cargos fijos al año"
         },
         "data_description": {
           "heat_price": "Tu precio variable por kWh de calor, con impuestos incluidos.",
@@ -240,7 +246,9 @@
           "max_setback": "Mayor reducción en K por debajo de la temperatura de confort.",
           "night_end": "Las habitaciones deben estar a la temperatura de confort a esta hora.",
           "manual_heat_loss_coefficient": "0 para aprenderlo de los datos del contador. Ponlo si no tienes datos del contador o conoces el valor.",
-          "setpoint_margin": "Una habitación que está como mucho este número de K por debajo de su consigna la ha alcanzado; más abajo cuenta como fría."
+          "setpoint_margin": "Una habitación que está como mucho este número de K por debajo de su consigna la ha alcanzado; más abajo cuenta como fría.",
+          "aconto_per_month": "Lo que pagas cada mes a la compañía a cuenta del calor del año. 0 si no pagas a cuenta; entonces no se muestra la liquidación.",
+          "fixed_charges_per_year": "Cuota fija, cargo por potencia y otros cargos fijos al año que cubre el pago a cuenta. Se suman al coste previsto del año. 0 si no hay ninguno."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Probar reducciones"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "El panel de Degree Dealer guardado usa tarjetas antiguas",
+      "description": "El panel de Degree Dealer ahora usa sus propias tarjetas. El panel que guardaste en Home Assistant sigue usando las tarjetas integradas antiguas, y esa copia guardada se muestra en lugar del nuevo panel. Para obtener el nuevo panel: abre el panel de Degree Dealer, elige **Editar**, luego los tres puntos (⋮) y **Editor de configuración sin procesar**. Borra todo y guarda: se vuelve a mostrar el panel generado. La reparación desaparece cuando la copia guardada usa las nuevas tarjetas."
     }
   }
 }

@@ -34,6 +34,62 @@ def _rooms(data: DegreeDealerData) -> dict[str, Any]:
     return {"rooms": [room.as_dict() for room in data.rooms]}
 
 
+# the dashboard's table and chart of the nights, and of the energy check's days (both recorded
+# nowhere: the lists are rewritten on every update)
+NIGHTS_SHOWN = 14
+ENERGY_DAYS_SHOWN = 30
+
+
+def _night_row(night: dict[str, Any]) -> dict[str, Any]:
+    """A finished night (nights.finish_night) for the table: missing values stay None."""
+    predicted = night.get("predicted")
+    comfort_reached = night.get("comfort_reached")
+    valid = night.get("valid")
+    return {
+        "date": night.get("date"),
+        "start": night.get("start"),
+        "end": night.get("end"),
+        "depth": night.get("depth"),
+        # the depth the model predicted for the plan (the plan's own depth), None without a prediction
+        "planned": predicted.get("depth") if isinstance(predicted, dict) else None,
+        "mode": night.get("plan"),
+        "lowest": night.get("lowest"),
+        "outdoor": night.get("outdoor"),
+        "recovery_start": night.get("recovery_start"),
+        "comfort_at": night.get("comfort_at"),
+        "comfort_reached": comfort_reached if isinstance(comfort_reached, bool) else None,
+        "return_rise": night.get("return_rise"),
+        "valid": valid if isinstance(valid, bool) else None,
+        # the reason a night was left out of the learning (nights.finish_night), else None
+        "invalid": night.get("reason") or None,
+    }
+
+
+def _nights(data: DegreeDealerData) -> list[dict[str, Any]]:
+    """The last finished nights, newest first (learning.nights keeps them oldest first)."""
+    return [_night_row(night) for night in reversed(data.nights[-NIGHTS_SHOWN:])]
+
+
+def _energy_days(data: DegreeDealerData) -> list[dict[str, Any]] | None:
+    """The days of the heat loss energy check, oldest first: with the sun once it is in use
+    (data.sun_in_use), else the learnt plain fit's predictions without it (with a manual coefficient
+    too: the rows are the learnt plain fit's, not the manual one's). None without a check."""
+    check = data.energy_check
+    if not check:
+        return None
+    daily = check.get("sun_daily") if data.sun_in_use else check.get("daily")
+    if daily is None:
+        return None
+    return [dict(row) for row in daily[-ENERGY_DAYS_SHOWN:]]
+
+
+def _check_summary(check: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The energy check without its per-day lists (energy_days carries them)."""
+    if check is None:
+        return None
+    return {key: value for key, value in check.items() if key not in ("daily", "sun_daily")}
+
+
 def _advice(data: DegreeDealerData) -> dict[str, Any]:
     advice = data.advice
     return {
@@ -56,6 +112,21 @@ def _return(data: DegreeDealerData) -> dict[str, Any]:
         "annual_return": data.tariff.annual_return if data.tariff else None,
         "penalty_temperature": data.tariff.penalty_temperature if data.tariff else None,
         "year_kwh": _round(data.year_kwh, 0),
+        # the year's cost so far: the heat at the heat price, the return tariff's charge (negative: a
+        # bonus), both None without the tariff in use (coordinator._year_costs)
+        "year_heat_cost": data.year_heat_cost,
+        "year_tariff_cost": data.year_tariff_cost,
+        # the year's heat projected to its end from last year's weather, and its cost with the
+        # tariff's charge at the current annual return and the fixed charges
+        "year_projected_kwh": data.year_projected_kwh,
+        "year_projected_cost": data.year_projected_cost,
+        # the aconto: paid so far (the months begun), the year's aconto, and the settlement (+ money
+        # back, - to pay): the aconto minus the projected cost; None without an aconto
+        "aconto_paid": data.aconto_paid,
+        "aconto_year": data.aconto_year,
+        "settlement": data.settlement,
+        # the return by month, measured on the plant's return sensor: [{month, return, year_return, kwh}]
+        "months": data.return_months,
     }
 
 
@@ -77,7 +148,11 @@ def _heat_loss(data: DegreeDealerData) -> dict[str, Any]:
         "days_rejected": fit.rejected if fit else 0,
         "r2": _round(fit.r2, 3) if fit else None,
         # the fit against the meter's days it had not seen (model.energy_check)
-        "energy_check": data.energy_check,
+        "energy_check": _check_summary(data.energy_check),
+        # the same check day by day, from the fit in use: [{date, measured, predicted}] in kWh
+        "energy_days": _energy_days(data),
+        # the heat per degree day of the coefficient in use (kWh per K·day); None without one
+        "kwh_per_degree_day": _round(data.ua * 24 / 1000, 2) if data.ua else None,
         # the fit with the sun (model.fit_heat_loss_sun), in shadow mode until in_use; sun_gain is
         # the window facing the sun in m² (sun_kind cloud or irradiance), or kWh of heat per kWh the
         # solar panels produce (power)
@@ -137,7 +212,8 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
         "test_nights_wanted": TEST_NIGHTS,
         "return_rise": data.return_rise,
         "return_rise_learnt": data.return_rise_learnt,
-        "last_night": data.last_night,
+        "last_night": {key: value for key, value in data.last_night.items() if key != "curve"} if data.last_night else data.last_night,
+        "nights": _nights(data),
         # what the plans predicted against what the nights measured (nights.model_check)
         "model_check": data.model_check,
         # how the plan lets the house cool: single (the time constant) or two_stage (fast drop and
@@ -155,6 +231,10 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
         "mould_room": data.mould_min_room,
         "mould_raised": data.mould_raised,
         "mould_no_outdoor": data.mould_no_outdoor,
+        # the room temperature tonight's depth is predicted to follow: [[time with offset, °C]] (the
+        # fixed plan, else the preview), and the same of the last finished night (None if it had none)
+        "plan_curve": night.get("curve") if night else None,
+        "last_night_curve": data.last_night.get("curve") if data.last_night else None,
     }
 
 
@@ -318,7 +398,9 @@ class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
     # Large lists that are rewritten on every update and only read from the live state, so the
     # recorder need not store them for each state change. Named, not MATCH_ALL, so that
     # unit_of_measurement and state_class are still recorded for the statistics.
-    _unrecorded_attributes = frozenset({"rooms", "options", "last_night"})
+    _unrecorded_attributes = frozenset(
+        {"rooms", "options", "last_night", "nights", "energy_days", "months", "plan_curve", "last_night_curve"}
+    )
 
     def __init__(self, coordinator: DegreeDealerCoordinator, description: DegreeDealerSensorDescription) -> None:
         super().__init__(coordinator, description.key)

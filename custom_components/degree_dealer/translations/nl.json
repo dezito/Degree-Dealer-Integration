@@ -101,7 +101,9 @@
           "night_start": "Nacht begint",
           "night_end": "Nacht eindigt",
           "manual_heat_loss_coefficient": "Warmteverliescoëfficiënt (W/K)",
-          "setpoint_margin": "Marge gewenste temperatuur"
+          "setpoint_margin": "Marge gewenste temperatuur",
+          "aconto_per_month": "Voorschot per maand",
+          "fixed_charges_per_year": "Vaste kosten per jaar"
         },
         "data_description": {
           "heat_price": "Je variabele prijs per kWh warmte, inclusief belastingen.",
@@ -113,7 +115,9 @@
           "max_setback": "Grootste verlaging in K onder de comforttemperatuur.",
           "night_end": "De kamers moeten op dit tijdstip weer op comforttemperatuur zijn.",
           "manual_heat_loss_coefficient": "0 om hem uit de meterdata te leren. Stel hem in als je geen meterdata hebt of de waarde kent.",
-          "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud."
+          "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud.",
+          "aconto_per_month": "Wat je elke maand als voorschot voor de warmte van het jaar aan de leverancier betaalt. 0 als je geen voorschot betaalt; dan wordt geen verrekening getoond.",
+          "fixed_charges_per_year": "Abonnement, vermogensbijdrage en andere vaste kosten per jaar die het voorschot dekt. Ze worden bij de geprojecteerde kosten van het jaar opgeteld. 0 als er geen zijn."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "Nacht begint",
           "night_end": "Nacht eindigt",
           "manual_heat_loss_coefficient": "Warmteverliescoëfficiënt (W/K)",
-          "setpoint_margin": "Marge gewenste temperatuur"
+          "setpoint_margin": "Marge gewenste temperatuur",
+          "aconto_per_month": "Voorschot per maand",
+          "fixed_charges_per_year": "Vaste kosten per jaar"
         },
         "data_description": {
           "heat_price": "Je variabele prijs per kWh warmte, inclusief belastingen.",
@@ -240,7 +246,9 @@
           "max_setback": "Grootste verlaging in K onder de comforttemperatuur.",
           "night_end": "De kamers moeten op dit tijdstip weer op comforttemperatuur zijn.",
           "manual_heat_loss_coefficient": "0 om hem uit de meterdata te leren. Stel hem in als je geen meterdata hebt of de waarde kent.",
-          "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud."
+          "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud.",
+          "aconto_per_month": "Wat je elke maand als voorschot voor de warmte van het jaar aan de leverancier betaalt. 0 als je geen voorschot betaalt; dan wordt geen verrekening getoond.",
+          "fixed_charges_per_year": "Abonnement, vermogensbijdrage en andere vaste kosten per jaar die het voorschot dekt. Ze worden bij de geprojecteerde kosten van het jaar opgeteld. 0 als er geen zijn."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Verlagingen proberen"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "Het opgeslagen Degree Dealer-dashboard gebruikt oude kaarten",
+      "description": "Het Degree Dealer-dashboard gebruikt nu eigen kaarten. Het dashboard dat je in Home Assistant hebt opgeslagen, gebruikt nog de oude ingebouwde kaarten, en die opgeslagen kopie wordt getoond in plaats van het nieuwe dashboard. Om het nieuwe dashboard te krijgen: open het Degree Dealer-dashboard, kies **Bewerken**, dan de drie puntjes (⋮) en **Editor voor ruwe configuratie**. Verwijder alles en sla op: het gegenereerde dashboard wordt weer getoond. Deze melding verdwijnt zodra de opgeslagen kopie de nieuwe kaarten gebruikt."
     }
   }
 }

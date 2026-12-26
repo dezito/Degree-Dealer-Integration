@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 import math
+from typing import Any
 
 # heat loss fit
 MIN_FIT_DAYS = 7
@@ -32,6 +33,9 @@ DEMAND_HIGH = 90.0
 STARVED_MINUTES = 30.0
 
 SIMULATION_STEP = 0.1  # h
+# the predicted room temperature of a setback is kept every half hour (simulate_setback's curve)
+CURVE_STEP_HOURS = 0.5
+CURVE_STEP = round(CURVE_STEP_HOURS / SIMULATION_STEP)  # steps
 # heating starts as early as a room that cooled the whole setback needs, plus this margin (the
 # heating's dead time and some slack, while the dead time is not learnt)
 RECOVERY_MARGIN_HOURS = 0.5
@@ -205,8 +209,11 @@ def _predict(fit: HeatLossFit, difference: float, sun: float = 0.0) -> float:
 
 def _sun_check(
     days: list[tuple[date, float, float]], sun_days: list[tuple[date, float, float, float]], count: int
-) -> dict[str, object] | None:
-    """The fit with the sun against the one without, on the same days, each from the days before it."""
+) -> tuple[dict[str, object] | None, list[dict[str, object]] | None]:
+    """The fit with the sun against the one without, on the same days, each from the days before it.
+
+    Also returns each day's prediction with the sun (kWh, the fit used once the sun is in use).
+    """
     pairs: list[tuple[date, float, float, float]] = []
     for index in range(max(len(sun_days) - count, 0), len(sun_days)):
         day, difference, sun, energy = sun_days[index]
@@ -218,13 +225,13 @@ def _sun_check(
             continue
         pairs.append((day, _predict(fit, difference, sun), _predict(plain, difference), energy))
     if not pairs:
-        return None
+        return None, None
     total = len(pairs)
     errors = [abs(energy - predicted) for _, predicted, _, energy in pairs]
     plain_errors = [abs(energy - predicted) for _, _, predicted, energy in pairs]
     median_error, plain_median = _median(errors), _median(plain_errors)
     mean_error, plain_mean = sum(errors) / total, sum(plain_errors) / total
-    return {
+    summary = {
         "days": total,
         "last_day": pairs[-1][0].isoformat(),
         "median_abs_error": round(median_error, 1),
@@ -235,6 +242,11 @@ def _sun_check(
         and median_error < plain_median * (1 - SUN_CHECK_MARGIN)
         and mean_error <= plain_mean,
     }
+    daily = [
+        {"date": day.isoformat(), "measured": round(energy, 1), "predicted": round(predicted, 1)}
+        for day, predicted, _, energy in pairs
+    ]
+    return summary, daily
 
 
 # the energy check predicts this many of the last days, each from the days before it
@@ -270,6 +282,7 @@ def energy_check(
     if not pairs:
         return None
     total = len(pairs)
+    sun_check, sun_daily = _sun_check(days, sun_days, count) if sun_days else (None, None)
     return {
         "days": total,
         "first_day": pairs[0][0].isoformat(),
@@ -279,7 +292,14 @@ def energy_check(
         "error": round(sum(energy - predicted for _, predicted, energy in pairs) / total, 1),
         "mean_abs_error": round(sum(abs(energy - predicted) for _, predicted, energy in pairs) / total, 1),
         "median_abs_error": round(_median([abs(energy - predicted) for _, predicted, energy in pairs]), 1),
-        "sun": _sun_check(days, sun_days, count) if sun_days else None,
+        "sun": sun_check,
+        # each of the days, oldest first, with the prediction (kWh) of the plain fit and, when the
+        # sun was checked, of the fit with the sun (sun_daily): the dashboard's table of the check
+        "daily": [
+            {"date": day.isoformat(), "measured": round(energy, 1), "predicted": round(predicted, 1)}
+            for day, predicted, energy in pairs
+        ],
+        "sun_daily": sun_daily,
     }
 
 
@@ -585,6 +605,95 @@ def return_tariff_cost(inputs: SetbackInputs, recovery_kwh: float) -> float:
     return min(cost, max(tariff.penalty_rate, tariff.bonus_rate) * kelvin_kwh)
 
 
+def tariff_charge(tariff: ReturnTariff, year_kwh: float) -> float:
+    """The return tariff's charge for a year's heat at the tariff's annual return: the penalty per K
+    above the penalty temperature times the year's kWh, minus the bonus per K below the bonus
+    temperature times the year's kWh. Negative is a bonus.
+
+    The annual return is already the utility's weighted return, so no volume factor is applied
+    (return_tariff_cost applies _volume_factor to the marginal rise only).
+    """
+    charge = tariff.penalty_rate * max(tariff.annual_return - tariff.penalty_temperature, 0.0) * year_kwh
+    if tariff.bonus_temperature is not None:
+        charge -= tariff.bonus_rate * max(tariff.bonus_temperature - tariff.annual_return, 0.0) * year_kwh
+    return charge
+
+
+# a day with a daily mean outdoor temperature from this up is base load only in a projection (the
+# heat loss fit leaves such days out: learning.HEATING_LIMIT, the same value)
+HEATING_CUTOFF = 12.0  # °C
+# the projection of the year needs last year's values for this share of the days left in the year
+YEAR_COVER_MIN = 0.9
+
+
+def predict_day(fit: HeatLossFit, outdoor: float, indoor: float, sun: float = 0.0) -> float:
+    """One day's heat in kWh from the fit: the heat loss and the base load below HEATING_CUTOFF,
+    only the base load from it up (sun and people heat such a house, and the fit leaves them out)."""
+    if outdoor >= HEATING_CUTOFF:
+        return max(fit.base_kwh_per_day, 0.0)
+    return max(_predict(fit, indoor - outdoor, sun), 0.0)
+
+
+def project_year_kwh(
+    year_kwh: float, rest: list[tuple[float | None, float | None, float | None]], fit: HeatLossFit
+) -> float | None:
+    """The year's heat: the heat to date plus the days left, predicted by the fit.
+
+    rest: (outdoor mean, indoor mean, sun in kWh/m²) of each day left in the year, taken from the
+    same day of last year (None where last year has no such value). The sun is needed only with a
+    fit with the sun (fit.sun_area). None when fewer than YEAR_COVER_MIN of the days have their
+    values; the days without are filled with the mean of the predicted ones.
+    """
+    if not rest:
+        return year_kwh
+    predicted = [
+        predict_day(fit, outdoor, indoor, sun or 0.0)
+        for outdoor, indoor, sun in rest
+        if outdoor is not None and indoor is not None and (fit.sun_area is None or sun is not None or outdoor >= HEATING_CUTOFF)
+    ]
+    if not predicted or len(predicted) < YEAR_COVER_MIN * len(rest):
+        return None
+    missing = len(rest) - len(predicted)
+    return year_kwh + sum(predicted) + missing * sum(predicted) / len(predicted)
+
+
+RETURN_MONTHS = 24  # the months the dashboard shows
+
+
+def return_by_month(days: list[tuple[date, float, float]], keep: int = RETURN_MONTHS) -> list[dict[str, Any]]:
+    """The plant's return by month, oldest first: [{month, return, year_return, kwh}].
+
+    days: (day, the day's mean return in °C, the day's heat in kWh) from the learnt days and the
+    meter's days; a day counts only with kWh above zero. return: the month's mean of the daily
+    means, each weighted by its kWh; year_return: the same from 1 January to the end of the month
+    (the measured equivalent of the tariff's annual return); kwh: the month's kWh. The return is
+    measured on the plant's return sensor, not the utility's volume weighting. A month without a
+    counted day is left out; the last keep months are returned.
+    """
+    months: dict[tuple[int, int], list[float]] = {}  # (year, month) -> [kWh, kWh x °C]
+    for day, temperature, kwh in days:
+        if kwh > 0:
+            sums = months.setdefault((day.year, day.month), [0.0, 0.0])
+            sums[0] += kwh
+            sums[1] += kwh * temperature
+    result = []
+    year_sums: list[float] = [0.0, 0.0]
+    current_year = None
+    for (year, month), (kwh, weighted) in sorted(months.items()):
+        if year != current_year:
+            current_year, year_sums = year, [0.0, 0.0]
+        year_sums = [year_sums[0] + kwh, year_sums[1] + weighted]
+        result.append(
+            {
+                "month": f"{year}-{month:02d}",
+                "return": round(weighted / kwh, 1),
+                "year_return": round(year_sums[1] / year_sums[0], 1),
+                "kwh": round(kwh),
+            }
+        )
+    return result[-keep:]
+
+
 def recovery_lead(dead_time: float | None) -> float:
     """Hours heating starts earlier than depth / heat-up rate: the learnt dead time plus some
     slack, or the fixed margin while the dead time is not learnt."""
@@ -604,8 +713,14 @@ def recovery_offset(hours: float, depth: float, heat_up_rate: float, dead_time: 
     return max(hours - depth / heat_up_rate - recovery_lead(dead_time), 0.0)
 
 
-def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
+def simulate_setback(
+    inputs: SetbackInputs, depth: float, curve: list[tuple[float, float]] | None = None
+) -> SetbackOption:
     """Let the house cool towards comfort - depth and heat it back up at the published time.
+
+    curve: when given, it is filled with the predicted room temperature (hours from the window
+    start, °C) at the start, every CURVE_STEP_HOURS and at the window's end; the results do not
+    change with it.
 
     Heating starts at recovery_offset (as if the house cooled the whole depth), so a house that
     cools slowly is warm again early and saves less. With the two stages of cooling the house
@@ -638,6 +753,8 @@ def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
     temp = lowest = comfort
     kelvin_hours = saving_hours = 0.0
     recovery_hours = 0.0
+    if curve is not None:
+        curve.append((0.0, comfort))
     for step in range(steps):
         if step * SIMULATION_STEP >= start - 1e-9:
             if temp < comfort:
@@ -658,6 +775,10 @@ def simulate_setback(inputs: SetbackInputs, depth: float) -> SetbackOption:
         lowest = min(lowest, temp)
         kelvin_hours += (comfort - temp) * SIMULATION_STEP
         saving_hours += (min(comfort - temp, slow0 - slow_part) if two_stage else comfort - temp) * SIMULATION_STEP
+        if curve is not None and (step + 1) % CURVE_STEP == 0 and (step + 1) * SIMULATION_STEP <= inputs.hours + 1e-9:
+            curve.append((round((step + 1) * SIMULATION_STEP, 6), temp))
+    if curve is not None and curve[-1][0] < inputs.hours - 1e-9:
+        curve.append((inputs.hours, temp))
     saving_kwh = inputs.ua * saving_hours / 1000
     # stored heat (C = UA * tau) plus the normal heat loss while recovering
     stored = inputs.ua * inputs.time_constant * (comfort - lowest)

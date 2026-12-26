@@ -1,5 +1,8 @@
 """Generated sidebar dashboard: an overview plus one section per configured room.
 
+It uses Degree Dealer's own cards (frontend/degree-dealer-cards.js, served by cards.py):
+headings, markdown, status rows and charts in the style of the sister projects.
+
 The dashboard is built from the entry's options (rooms, plant sensors) and the texts in
 texts/<language>.json (Home Assistant's language, English as fallback). It is served as a
 Lovelace dashboard that can be edited in the UI: once the user saves it, the saved copy is
@@ -31,15 +34,19 @@ from .const import (
     CONF_ROOMS,
     CONF_SUPPLY,
     CONF_SUPPLY_REFERENCE,
+    CONF_WEATHER,
     CONTROL_RETURN,
     CONTROL_SUPPLY,
     DOMAIN,
     ROOM_AREA,
     ROOM_CLIMATES,
+    ROOM_HUMIDITY,
     ROOM_MOTION,
     ROOM_OPENINGS,
     ROOM_TEMPERATURES,
+    ROOM_VALVES,
 )
+from .dashboard_repair import async_check_saved_copy, async_clear_saved_copy_issue
 from .learning import OFFSET_MIN_SAMPLES
 
 _LOGGER = logging.getLogger(__name__)
@@ -98,33 +105,203 @@ def _fill(template: str, texts: dict[str, str], **values: str) -> str:
     return _TEXT.sub(lambda match: texts.get(match.group(1), match.group(1)), template)
 
 
-def _heading(text: str, icon: str) -> dict[str, Any]:
-    return {"type": "heading", "heading": text, "icon": icon}
+CARD = "custom:degree-dealer-"
+DEBUG_BUTTON_SWITCH = "input_boolean.dezito_show_debug_button"
+DEBUG_VIEW = {"title": "Effekter", "path": "effekter", "icon": "mdi:creation", "strategy": {"type": f"{CARD}effects"}}
+COLORS = {
+    "outdoor": "#38bdf8",
+    "indoor": "#f5a524",
+    "supply": "#ef4444",
+    "return": "#2a78d6",
+    "advice": "#8b5cf6",
+    "controlled": "#a78bfa",
+    "demand": "#22c55e",
+    "night": "#6366f1",
+    "setpoint": "#9ca3af",
+    "measured": "#14b8a6",
+    "predicted": "#f5a524",
+    "humidity": "#a855f7",
+}
+# the night windows of the last nights (attribute nights) and tonight's, as a block from 0 to 100 %
+NIGHTS_JS = """\
+const a = entity.attributes || {}, out = [];
+const add = (s, e) => { const x = new Date(s).getTime(), y = new Date(e).getTime(); if (isFinite(x) && isFinite(y) && y > x) out.push([x, 100], [y, 0]); };
+(a.nights || []).forEach((n) => add(n.start, n.end));
+add(a.window_start, a.window_end);
+return out.sort((p, q) => p[0] - q[0]);"""
+# an entity attribute's history (the series' history is the state only): Home Assistant's compressed history
+# format, attributes under "a", the time under "lu" (or "lc" when the state changed with it), and the value now.
+# The chart regenerates on every state change of its entities: the history is fetched at most every 5 minutes per
+# entity (shared by the thermostat's two series)
+ATTRIBUTE_JS = """\
+const cache = (window.__degreeDealerHistory = window.__degreeDealerHistory || new Map()), id = entity.entity_id, hit = cache.get(id);
+if (!hit || Date.now() - hit.at > 300000 || hit.start > start.getTime()) cache.set(id, { at: Date.now(), start: start.getTime(), r: hass.callWS({ type: 'history/history_during_period', start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: [id], minimal_response: false, no_attributes: false, significant_changes_only: false }).catch((e) => { cache.delete(id); throw e; }) });
+const r = await cache.get(id).r;
+const out = ((r && r[entity.entity_id]) || []).map((p) => [(p.lu !== undefined ? p.lu : p.lc) * 1000, Number((p.a || {}).KEY)]).filter((x) => isFinite(x[0]) && isFinite(x[1]));
+const now = Number((entity.attributes || {}).KEY);
+if (isFinite(now)) out.push([Date.now(), now]);
+return out;"""
+# a curve attribute [[ISO time, °C], ...] (the night plan's predicted room temperature), in °F when F is true
+CURVE_JS = """\
+const F = FAHRENHEIT;
+return (((entity.attributes || {}).KEY) || []).map((p) => [new Date(p[0]).getTime(), F ? Number(p[1]) * 1.8 + 32 : Number(p[1])]).filter((x) => isFinite(x[0]) && isFinite(x[1]));"""
+# the return by month (attribute months, °C): KEY of each month in the middle of it, or the penalty temperature across them
+MONTHS_JS = """\
+const F = FAHRENHEIT, a = entity.attributes || {}, ms = a.months || [], c = (v) => (v === null || v === undefined ? null : F ? Number(v) * 1.8 + 32 : Number(v));
+const at = (m) => new Date(m.month + '-15T12:00:00').getTime();
+if ('KEY' === 'penalty_temperature') return ms.length && a.penalty_temperature !== null && a.penalty_temperature !== undefined ? [[at(ms[0]), c(a.penalty_temperature)], [at(ms[ms.length - 1]), c(a.penalty_temperature)]] : [];
+return ms.map((m) => [at(m), c(m.KEY)]).filter((x) => x[1] !== null && isFinite(x[1]));"""
+ENERGY_JS = """\
+return ((entity.attributes || {}).energy_days || []).filter((d) => d.KEY !== null && d.KEY !== undefined).map((d) => [new Date(d.date + 'T12:00:00').getTime(), d.KEY]);"""
+
+
+def _heading(text: str, icon: str, style: str = "title") -> dict[str, Any]:
+    return {"type": f"{CARD}heading-card", "heading": text, "icon": icon, "heading_style": style}
 
 
 def _read_more(texts: dict[str, str], key: str) -> dict[str, Any]:
-    return {
-        "type": "markdown",
-        "content": f"<details><summary>{texts['read_more']}</summary>\n\n{texts[key]}\n\n</details>",
-        "grid_options": {"columns": "full"},
-    }
+    return _markdown(f"<details><summary>{texts['read_more']}</summary>\n\n{texts[key]}\n\n</details>")
 
 
-def _tile(entity_id: str) -> dict[str, Any]:
-    card: dict[str, Any] = {"type": "tile", "entity": entity_id}
-    if entity_id.startswith("button."):
-        card["tap_action"] = {"action": "perform-action", "perform_action": "button.press", "target": {"entity_id": entity_id}}
-    elif entity_id.startswith("switch."):
-        card["tap_action"] = {"action": "toggle"}
-    return card
-
-
-def _tiles(entity_ids: list[str | None]) -> list[dict[str, Any]]:
-    return [_tile(entity_id) for entity_id in entity_ids if entity_id]
+def _status(entity_ids: list[str | None], own: bool = False, insights: bool = False) -> list[dict[str, Any]]:
+    """A status card with a row per entity (none without entities); own: Degree Dealer's, named without the device;
+    insights: the card's tiles for tonight's setback and the advice (only the status section's card)."""
+    rows = [{"entity": entity_id, **({"name": {"type": "entity"}} if own else {})} for entity_id in entity_ids if entity_id]
+    return [{"type": f"{CARD}status-card", "entities": rows, "insights": insights}] if rows else []
 
 
 def _markdown(content: str) -> dict[str, Any]:
-    return {"type": "markdown", "content": content, "grid_options": {"columns": "full"}}
+    return {"type": f"{CARD}markdown-card", "content": content, "grid_options": {"columns": "full"}}
+
+
+def _series(entity_id: str, axis: str, color: str, name: str, unit: str, **extra: Any) -> dict[str, Any]:
+    """A series of the entity's recorded history (unless it has its own data_generator)."""
+    series = {"entity": entity_id, "name": name, "unit": f" {unit}" if unit else "", "yaxis_id": axis, "color": color, "float_precision": 1}
+    if "data_generator" not in extra:
+        series["history"] = True
+    return {**series, **extra}
+
+
+def _chart(graph_span: str, series: list[dict[str, Any]], yaxis: list[dict[str, Any]], height: int = 280, title: str | None = None, **extra: Any) -> dict[str, Any]:
+    return {
+        "type": f"{CARD}chart-card",
+        "header": {"show": title is not None, "title": title or "", "show_states": False},
+        "graph_span": graph_span,
+        "now": {"show": False},
+        "yaxis": yaxis,
+        "all_series_config": {"stroke_width": 2, "show": {"legend_value": False, "in_header": False}},
+        "apex_config": {"chart": {"height": f"{height}px"}, "dataLabels": {"enabled": False}},
+        "series": series,
+        "grid_options": {"columns": "full"},
+        **extra,
+    }
+
+
+TEMPERATURE_AXIS = {"id": "temperature", "decimals": 0}
+PERCENT_AXIS = {"id": "percent", "min": 0, "max": 100, "decimals": 0, "opposite": True}
+
+
+def _house_chart(
+    texts: dict[str, str], sensors: dict[str, str | None], plant: dict[str, str | None], advice: str | None, controlled: str | None, control_mode: str, unit: str
+) -> dict[str, Any] | None:
+    """The last 4 days: outdoor, indoor, supply, return, the advice and what it controls, the heat demand and the nights."""
+    series = []
+    if sensors.get("night_setback"):
+        series.append(_night_series(texts, sensors["night_setback"]))
+    if plant.get("outdoor"):
+        series.append(_series(plant["outdoor"], "temperature", COLORS["outdoor"], texts["chart_outdoor"], unit))
+    elif plant.get("weather"):
+        # without an outdoor sensor the weather entity's temperature is the outdoor temperature (as Degree Dealer reads it)
+        series.append(_series(plant["weather"], "temperature", COLORS["outdoor"], texts["chart_outdoor"], unit, data_generator=ATTRIBUTE_JS.replace("KEY", "temperature")))
+    for key, entity_id in (("indoor", sensors.get("indoor_temperature")), ("supply", plant.get("supply")), ("return", plant.get("return"))):
+        if entity_id:
+            series.append(_series(entity_id, "temperature", COLORS[key], texts[f"chart_{key}"], unit))
+    if advice:
+        series.append(_series(advice, "temperature", COLORS["advice"], texts["advice"], unit, curve="stepline", stroke_dash=4))
+    if controlled:
+        series.append(_series(controlled, "temperature", COLORS["controlled"], texts[f"chart_controlled_{control_mode}"], unit, curve="stepline"))
+    if sensors.get("heat_demand"):
+        series.append(_series(sensors["heat_demand"], "percent", COLORS["demand"], texts["chart_demand"], "%", type="area", opacity=0.15, stroke_width=1, float_precision=0))
+    if not any(item["yaxis_id"] == "temperature" for item in series):
+        return None
+    return _chart("4d", series, [TEMPERATURE_AXIS, PERCENT_AXIS], height=320)
+
+
+def _night_series(texts: dict[str, str], setback: str) -> dict[str, Any]:
+    """The night windows as blocks on the percent axis."""
+    return _series(setback, "percent", COLORS["night"], texts["chart_night"], "", type="area", curve="stepline", opacity=0.12, stroke_width=0, float_precision=0, data_generator=NIGHTS_JS)
+
+
+def _night_chart(texts: dict[str, str], sensors: dict[str, str | None], unit: str) -> dict[str, Any] | None:
+    """Last night and tonight: the indoor temperature measured and the plan's predicted room temperature."""
+    setback, indoor = sensors.get("night_setback"), sensors.get("indoor_temperature")
+    if not setback or not indoor:
+        return None
+    fahrenheit = "true" if unit == "°F" else "false"
+
+    def curve(key: str) -> str:
+        return CURVE_JS.replace("KEY", key).replace("FAHRENHEIT", fahrenheit)
+
+    series = [
+        _night_series(texts, setback),
+        _series(indoor, "temperature", COLORS["indoor"], texts["chart_indoor"], unit),
+        _series(setback, "temperature", COLORS["setpoint"], texts["chart_last_night_curve"], unit, stroke_dash=4, data_generator=curve("last_night_curve")),
+        _series(setback, "temperature", COLORS["advice"], texts["chart_plan_curve"], unit, stroke_dash=4, data_generator=curve("plan_curve")),
+    ]
+    # from yesterday morning to tomorrow morning: last night measured and predicted, tonight's prediction
+    return _chart("48h", series, [TEMPERATURE_AXIS, {**PERCENT_AXIS, "show": False}], height=240, title=texts["chart_night_curve"], span={"end": "day", "offset": "+8h"})
+
+
+def _year_return_chart(texts: dict[str, str], return_excess: str, unit: str) -> dict[str, Any]:
+    """The return by month from the measured days, year to date, against the tariff's penalty temperature."""
+    fahrenheit = "true" if unit == "°F" else "false"
+
+    def months(key: str) -> str:
+        return MONTHS_JS.replace("KEY", key).replace("FAHRENHEIT", fahrenheit)
+
+    series = [
+        _series(return_excess, "temperature", COLORS["return"], texts["chart_year_return"], unit, data_generator=months("year_return")),
+        _series(return_excess, "temperature", COLORS["measured"], texts["chart_month_return"], unit, type="column", opacity=0.5, data_generator=months("return")),
+        _series(return_excess, "temperature", COLORS["supply"], texts["penalty_temperature"], unit, stroke_dash=4, data_generator=months("penalty_temperature")),
+    ]
+    # the last 24 months, starting at the first month with data
+    return _chart("730d", series, [TEMPERATURE_AXIS], height=240, title=texts["chart_return_months"], span={"end": "month", "trim_to": True})
+
+
+def _energy_chart(texts: dict[str, str], heat_loss: str) -> dict[str, Any]:
+    """The heat of the last 30 days the heat loss fit uses: measured (columns) and the model's prediction (line)."""
+    series = [
+        _series(heat_loss, "energy", COLORS["measured"], texts["energy_measured"], "kWh", type="column", data_generator=ENERGY_JS.replace("KEY", "measured")),
+        _series(heat_loss, "energy", COLORS["predicted"], texts["energy_predicted"], "kWh", type="line", data_generator=ENERGY_JS.replace("KEY", "predicted")),
+    ]
+    # the 30 heating days end today in winter and further back outside the heating season: the year, from the first day
+    return _chart("365d", series, [{"id": "energy", "min": 0, "decimals": 0}], height=240, title=texts["chart_energy"], span={"end": "day", "trim_to": True})
+
+
+def _room_chart(texts: dict[str, str], room: dict[str, Any], unit: str) -> dict[str, Any] | None:
+    """The room's last 3 days: its temperature (the sensors, else the thermostats), the setpoints and the valves."""
+    climates, sensors, valves = room.get(ROOM_CLIMATES, []), room.get(ROOM_TEMPERATURES, []), room.get(ROOM_VALVES, [])
+    humidity = room.get(ROOM_HUMIDITY, [])
+
+    def number(items: list[str], index: int) -> str:
+        return f" {index}" if len(items) > 1 else ""
+
+    series = []
+    for index, entity_id in enumerate(sensors, 1):
+        series.append(_series(entity_id, "temperature", COLORS["indoor"], f"{texts['room_temperature']}{number(sensors, index)}", unit))
+    for index, entity_id in enumerate(climates, 1):
+        if not sensors:
+            series.append(_series(entity_id, "temperature", COLORS["indoor"], f"{texts['room_temperature']}{number(climates, index)}", unit, data_generator=ATTRIBUTE_JS.replace("KEY", "current_temperature")))
+        series.append(
+            _series(entity_id, "temperature", COLORS["setpoint"], f"{texts['room_setpoint']}{number(climates, index)}", unit, curve="stepline", stroke_dash=4, data_generator=ATTRIBUTE_JS.replace("KEY", "temperature"))
+        )
+    for index, entity_id in enumerate(valves, 1):
+        series.append(_series(entity_id, "percent", COLORS["demand"], f"{texts['room_demand']}{number(valves, index)}", "%", type="area", opacity=0.15, stroke_width=1, float_precision=0))
+    for index, entity_id in enumerate(humidity, 1):
+        series.append(_series(entity_id, "percent", COLORS["humidity"], f"{texts['room_humidity']}{number(humidity, index)}", "%", float_precision=0))
+    if not series:
+        return None
+    return _chart("72h", series, [TEMPERATURE_AXIS, PERCENT_AXIS] if valves or humidity else [TEMPERATURE_AXIS], height=220, title=texts["chart_room"])
 
 
 REASONS = (
@@ -138,6 +315,9 @@ REASONS = (
     "at_target",
     "at_limit",
 )
+# the setback's unit (f): dk shows a difference in K or °F, dc a temperature in °C or °F; - for none
+UNITS = """{% set f = is_state_attr(e, 'unit_of_measurement', '°F') %}{% macro dk(v, f, s='') %}{% if v is not defined or v is none %}-{% elif f %}{{ (v | float * 1.8) | round(1) }} °F{{ s }}{% else %}{{ v }} K{{ s }}{% endif %}{% endmacro %}{% macro dc(v, f) %}{% if v is not defined or v is none %}-{% elif f %}{{ (v | float * 1.8 + 32) | round(1) }} °F{% else %}{{ v }} °C{% endif %}{% endmacro %}"""
+
 ADVICE = (
     """\
 {% set e = '<<advice>>' %}{% set f = is_state_attr(e, 'unit_of_measurement', '°F') %}{% set cur = state_attr(e, 'current') %}
@@ -152,8 +332,10 @@ ADVICE = (
 [[key_room]]: {{ state_attr(e, 'key_room') }} ({{ state_attr(e, 'key_demand') }} %){% endif %}"""
 )
 
-SETBACK = """\
-{% set e = '<<setback>>' %}{% set f = is_state_attr(e, 'unit_of_measurement', '°F') %}{% macro dk(v, f, s='') %}{% if v is not defined or v is none %}-{% elif f %}{{ (v | float * 1.8) | round(1) }} °F{{ s }}{% else %}{{ v }} K{{ s }}{% endif %}{% endmacro %}{% macro dc(v, f) %}{% if v is not defined or v is none %}-{% elif f %}{{ (v | float * 1.8 + 32) | round(1) }} °F{% else %}{{ v }} °C{% endif %}{% endmacro %}{% set mode = state_attr(e, 'mode') %}{% set pm = state_attr(e, 'preview_mode') %}{% set m = state_attr(e, 'missing') or [] %}
+SETBACK = (
+    """{% set e = '<<setback>>' %}"""
+    + UNITS
+    + """{% set mode = state_attr(e, 'mode') %}{% set pm = state_attr(e, 'preview_mode') %}{% set m = state_attr(e, 'missing') or [] %}
 {% if states(e) in ['unknown', 'unavailable'] %}{% if not m and states(e) == 'unknown' and state_attr(e, 'window_start') is not none %}**[[setback_no_plan]]**{% endif %}
 {% elif mode == 'test' or pm == 'test' %}**[[setback_test]]: {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or 'K' }}**
 {% elif states(e) | float(0) > 0 %}**[[setback_worth_it]]: {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or 'K' }}**
@@ -196,6 +378,7 @@ SETBACK = """\
 |---|---|---|---|
 {% for o in options %}| {{ dk(o.depth, f) }} | {{ o.saving_kwh }} kWh / {{ o.saving_cost }} <<currency>> | {{ o.penalty_cost }} <<currency>> | {{ o.net }} <<currency>> |
 {% endfor %}{% endif %}"""
+)
 
 MODEL = """\
 {% set e = '<<heat_loss>>' %}{% set source = state_attr(e, 'source') %}
@@ -208,6 +391,7 @@ MODEL = """\
 | [[days_rejected]] | {{ state_attr(e, 'days_rejected') or 0 }} |
 | [[base_load]] | {{ state_attr(e, 'base_load_kwh_per_day') if state_attr(e, 'base_load_kwh_per_day') is not none else '-' }} kWh |
 | [[r2]] | {{ state_attr(e, 'r2') if state_attr(e, 'r2') is not none else '-' }} |
+| [[kwh_per_degree_day]] | {{ state_attr(e, 'kwh_per_degree_day') if state_attr(e, 'kwh_per_degree_day') is not none else '-' }} kWh |
 {% set c = state_attr(e, 'energy_check') %}| [[check_energy]] | {% if c %}[[predicted]] {{ c.predicted }} kWh, [[measured]] {{ c.measured }} kWh, ± {{ c.median_abs_error }} kWh ({{ c.days }} [[days]]){% else %}-{% endif %} |
 {% set s = state_attr(e, 'sun') %}| [[sun_fit]] | {% if s %}{{ s.learnt_value }} W/K, {% if s.sun_kind == 'power' %}{{ s.sun_gain }} kWh [[sun_per_kwh_pv]]{% else %}{{ s.sun_gain }} m²{% endif %}, {{ s.days_used }} [[days]] ({% if s.in_use %}[[sun_in_use]]{% else %}[[sun_shadow]]{% endif %}){% else %}-{% endif %} |
 {% set k = c.sun if c else none %}| [[check_sun]] | {% if k %}± {{ k.median_abs_error }} kWh; [[sun_without]] ± {{ k.plain_median_abs_error }} kWh ({{ k.days }} [[days]]){% else %}-{% endif %} |
@@ -248,6 +432,34 @@ ROOM = """\
 ROOM = ROOM.replace("%d h)", f"{OFFSET_MIN_SAMPLES} h)")
 
 
+NIGHTS = (
+    """{% set e = '<<setback>>' %}"""
+    + UNITS
+    + """{% set ns = state_attr(e, 'nights') or [] %}
+{% if ns %}| [[night_date]] | [[depth]] | [[night_lowest]] | [[warm_again]] | [[return_rise]] | [[night_used]] |
+|---|---|---|---|---|---|
+{% for n in ns %}| {{ n.date }} | {{ dk(n.depth, f) }} | {{ dc(n.lowest, f) }} | {% if n.comfort_reached is none %}-{% elif n.comfort_reached %}{{ as_timestamp(n.comfort_at) | timestamp_custom('%H:%M') if n.comfort_at else '✓' }}{% else %}[[comfort_missed]]{% endif %} | {{ dk(n.return_rise, f) }} | {% if n.valid %}[[yes]]{% else %}[[no]]{% endif %} |
+{% endfor %}{% else %}[[nights_none]]{% endif %}"""
+)
+
+RETURN = (
+    """{% set e = '<<return_excess>>' %}"""
+    + UNITS
+    + """{% set a = state_attr(e, 'annual_return') %}{% set p = state_attr(e, 'penalty_temperature') %}{% set kwh = state_attr(e, 'year_kwh') %}
+| | |
+|---|---|
+| [[annual_return]] | {{ dc(a, f) }} |
+| [[penalty_temperature]] | {{ dc(p, f) }}{% if a is not none and p is not none %} ({% if a > p %}{{ dk((a - p) | round(1), f) }} [[above]]{% else %}{{ dk((p - a) | round(1), f) }} [[below]]{% endif %}){% endif %} |
+| [[year_kwh]] | {{ kwh if kwh is not none else '-' }} kWh |
+{% macro money(v) %}{% if v is not defined or v is none %}-{% else %}{{ '%.2f' | format(v | float) }} <<currency>>{% endif %}{% endmacro %}{% set t = state_attr(e, 'year_tariff_cost') %}| [[year_heat_cost]] | {{ money(state_attr(e, 'year_heat_cost')) }} |
+| [[year_tariff_cost]] | {% if t is none %}-{% elif t < 0 %}{{ money(-t) }} ([[tariff_bonus]]){% else %}{{ money(t) }}{% endif %} |
+| [[year_projected]] | {% set pk = state_attr(e, 'year_projected_kwh') %}{% if pk is none %}-{% else %}{{ pk }} kWh, {{ money(state_attr(e, 'year_projected_cost')) }}{% endif %} |
+{% set ap = state_attr(e, 'aconto_paid') %}{% if ap is not none %}| [[aconto_paid]] | {{ money(ap) }} ([[aconto_year]] {{ money(state_attr(e, 'aconto_year')) }}) |
+| [[settlement]] | {% set st = state_attr(e, 'settlement') %}{% if st is none %}-{% elif st >= 0 %}{{ money(st) }} [[settlement_back]]{% else %}{{ money(-st) }} [[settlement_pay]]{% endif %} |
+{% endif %}"""
+)
+
+
 MOULD = """\
 {% set e = '<<mould>>' %}{% set level = state_attr(e, 'level') %}
 {% if level == 'high' %}**[[mould_status_high]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_high]]{% elif level == 'elevated' %}**[[mould_status_elevated]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_elevated]]{% elif level == 'ok' %}[[mould_status_ok]]{% else %}[[mould_status_unknown]]{% endif %}"""
@@ -260,12 +472,16 @@ def build_dashboard(
     rooms: list[dict[str, Any]],
     currency: str,
     control_mode: str = CONTROL_RETURN,
+    debug: bool = False,
+    temperature_unit: str = "°C",
 ) -> dict[str, Any]:
-    """Lovelace config of the dashboard (pure, no Home Assistant needed).
+    """Lovelace config of the dashboard (pure, no Home Assistant needed), with Degree Dealer's own cards.
 
     sensors: Degree Dealer entity key -> entity id (sensors and the learn_from_history button),
     plant: supply/return/outdoor/reference/return_limit entity ids, rooms: the configured rooms
-    with their area name under "name", control_mode: what the controller can control.
+    with their area name under "name", control_mode: what the controller can control,
+    debug: add the cards' debug tab (only while input_boolean.dezito_show_debug_button exists),
+    temperature_unit: Home Assistant's, in which the graphs' temperatures are (their states and attributes are).
     """
     advice = {CONTROL_SUPPLY: sensors.get("supply_advice"), CONTROL_RETURN: sensors.get("return_limit_advice")}.get(control_mode)
     controlled = {CONTROL_SUPPLY: plant.get("reference"), CONTROL_RETURN: plant.get("return_limit")}.get(control_mode)
@@ -279,57 +495,58 @@ def build_dashboard(
         "heat_up": sensors.get("heat_up_rate") or "",
         "indoor": sensors.get("indoor_temperature") or "",
         "mould": sensors.get("mould_risk") or "",
+        "return_excess": sensors.get("return_excess") or "",
         "currency": currency,
     }
     status = [
         _heading(texts["section_status"], "mdi:radiator"),
         _read_more(texts, "help_status"),
-        *_tiles([sensors.get("indoor_temperature"), advice, sensors.get("heat_demand"), sensors.get("return_excess"), sensors.get("supply_return_difference")]),
-        *_tiles([plant.get("supply"), plant.get("return"), plant.get("outdoor")]),
+        *_status([sensors.get("indoor_temperature"), advice, sensors.get("heat_demand"), sensors.get("return_excess"), sensors.get("supply_return_difference"), sensors.get("night_setback")], own=True, insights=True),
+        *_status([plant.get("supply"), plant.get("return"), plant.get("outdoor")]),
     ]
     if advice:
         status.append(_markdown(_fill(ADVICE, texts, **values)))
-    graph_entities = [
-        entity_id
-        for entity_id in (plant.get("supply"), plant.get("return"), advice, controlled, plant.get("outdoor"))
-        if entity_id
-    ]
-    supply_return = [
-        _heading(texts["section_supply_return"], "mdi:chart-line"),
-        _read_more(texts, "help_supply_return"),
-        {"type": "history-graph", "hours_to_show": 48, "entities": graph_entities, "grid_options": {"columns": "full"}},
-    ]
+    if sensors.get("return_excess"):
+        status += [_markdown(_fill(RETURN, texts, **values)), _year_return_chart(texts, sensors["return_excess"], temperature_unit)]
+    house = [_heading(texts["section_supply_return"], "mdi:chart-line"), _read_more(texts, "help_supply_return")]
+    if chart := _house_chart(texts, sensors, plant, advice, controlled, control_mode, temperature_unit):
+        house.append(chart)
     setback = [
         _heading(texts["section_setback"], "mdi:weather-night"),
         _read_more(texts, "help_setback"),
-        *_tiles([sensors.get("night_setback"), sensors.get("explore_setback")]),
+        *_status([sensors.get("night_setback"), sensors.get("explore_setback")], own=True),
         _markdown(_fill(SETBACK, texts, **values)),
     ]
+    if chart := _night_chart(texts, sensors, temperature_unit):
+        setback.append(chart)
+    if sensors.get("night_setback"):
+        setback += [_heading(texts["section_nights"], "mdi:calendar-month", "subtitle"), _markdown(_fill(NIGHTS, texts, **values))]
     model = [
         _heading(texts["section_model"], "mdi:home-analytics"),
         _read_more(texts, "help_model"),
-        *_tiles([sensors.get(key) for key in ("heat_loss_coefficient", "time_constant", "heat_up_rate", "learning_days", "learn_from_history")]),
+        *_status([sensors.get(key) for key in ("heat_loss_coefficient", "time_constant", "heat_up_rate", "learning_days", "learn_from_history")], own=True),
         _markdown(_fill(MODEL, texts, **values)),
     ]
+    if sensors.get("heat_loss_coefficient"):
+        model.append(_energy_chart(texts, sensors["heat_loss_coefficient"]))
     overview = {
         "type": "sections",
         "title": texts["view_overview"],
         "path": "overview",
         "icon": "mdi:view-dashboard",
         "max_columns": 4,
-        "sections": [{"type": "grid", "cards": cards} for cards in (status, supply_return, setback, model)],
+        "sections": [{"type": "grid", "cards": cards} for cards in (status, house, setback, model)],
     }
 
     rooms_cards = [_heading(texts["section_rooms"], "mdi:floor-plan"), _read_more(texts, "help_rooms")]
     if sensors.get("mould_risk"):
-        rooms_cards += [*_tiles([sensors["mould_risk"]]), _markdown(_fill(MOULD, texts, **values))]
+        rooms_cards += [*_status([sensors["mould_risk"]], own=True), _markdown(_fill(MOULD, texts, **values))]
     room_sections = [{"type": "grid", "cards": rooms_cards}]
     for room in rooms:
-        cards = [
-            _heading(room["name"], "mdi:door"),
-            _markdown(_fill(ROOM, texts, **values, area=room[ROOM_AREA])),
-            *_tiles([*room.get(ROOM_CLIMATES, []), *room.get(ROOM_TEMPERATURES, []), *room.get(ROOM_OPENINGS, []), *room.get(ROOM_MOTION, [])]),
-        ]
+        cards = [_heading(room["name"], "mdi:door"), _markdown(_fill(ROOM, texts, **values, area=room[ROOM_AREA]))]
+        if chart := _room_chart(texts, room, temperature_unit):
+            cards.append(chart)
+        cards += _status([*room.get(ROOM_CLIMATES, []), *room.get(ROOM_TEMPERATURES, []), *room.get(ROOM_OPENINGS, []), *room.get(ROOM_MOTION, [])])
         room_sections.append({"type": "grid", "cards": cards})
     rooms_view = {
         "type": "sections",
@@ -339,7 +556,10 @@ def build_dashboard(
         "max_columns": 4,
         "sections": room_sections,
     }
-    return {"views": [overview, rooms_view]}
+    views = [overview, rooms_view]
+    if debug:
+        views.append(dict(DEBUG_VIEW))
+    return {"views": views}
 
 
 # -- serving --------------------------------------------------------------------------------
@@ -356,8 +576,10 @@ class DegreeDealerDashboard(lovelace_dashboard.LovelaceConfig):
         generated: dict[str, Any],
         store: Store[dict[str, Any]],
         custom: dict[str, Any] | None,
+        entry_id: str,
     ) -> None:
         super().__init__(hass, url_path, config)
+        self._entry_id = entry_id
         self._generated = generated
         self._store = store
         self._custom = custom
@@ -390,6 +612,7 @@ class DegreeDealerDashboard(lovelace_dashboard.LovelaceConfig):
         self._custom = config
         self._json = None
         await self._store.async_save({"config": config})
+        async_check_saved_copy(self.hass, self._entry_id, config)
         self._config_updated()
 
     async def async_delete(self) -> None:
@@ -397,6 +620,7 @@ class DegreeDealerDashboard(lovelace_dashboard.LovelaceConfig):
         self._custom = None
         self._json = None
         await self._store.async_remove()
+        async_clear_saved_copy_issue(self.hass, self._entry_id)
         self._config_updated()
 
 
@@ -422,6 +646,7 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
         "outdoor": options.get(CONF_OUTDOOR),
         "reference": options.get(CONF_SUPPLY_REFERENCE),
         "return_limit": options.get(CONF_RETURN_LIMIT),
+        "weather": options.get(CONF_WEATHER),
     }
     areas = ar.async_get(hass)
     rooms = []
@@ -429,7 +654,8 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
         area = areas.async_get_area(room[ROOM_AREA])
         rooms.append({**room, "name": area.name if area else room[ROOM_AREA]})
     texts = await hass.async_add_executor_job(load_texts, dashboard_language(hass.config.language))
-    generated = build_dashboard(texts, sensors, plant, rooms, hass.config.currency, options[CONF_CONTROL_MODE])
+    debug = hass.states.get(DEBUG_BUTTON_SWITCH) is not None
+    generated = build_dashboard(texts, sensors, plant, rooms, hass.config.currency, options[CONF_CONTROL_MODE], debug, hass.config.units.temperature_unit)
 
     store = custom_store(hass, entry.entry_id)
     stored = await store.async_load()
@@ -440,7 +666,10 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
         generated,
         store,
         stored["config"] if stored else None,
+        entry.entry_id,
     )
+    # a copy saved before the dashboard had its own cards keeps the old ones: the repair says how to reset it
+    async_check_saved_copy(hass, entry.entry_id, stored["config"] if stored else None)
     lovelace.dashboards[url_path] = dashboard
     frontend.async_register_built_in_panel(
         hass,
@@ -465,4 +694,5 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
 
 async def async_remove_dashboard(hass: HomeAssistant, entry_id: str) -> None:
     """Delete the user's edited copy together with the entry."""
+    async_clear_saved_copy_issue(hass, entry_id)
     await custom_store(hass, entry_id).async_remove()

@@ -113,7 +113,15 @@ TWO_STAGE_START = 0.3  # K
 # that no longer sets back (no prediction to check) must not keep them for good
 TWO_STAGE_MAX_AGE = timedelta(days=30)
 # what a night record takes over from the night's plan (also when the history is replayed again)
-PLAN_FIELDS = ("plan", "planned_recovery", "rate_learnt", "predicted", "outdoor_planned", "outdoor_planned_source")
+PLAN_FIELDS = (
+    "plan",
+    "planned_recovery",
+    "rate_learnt",
+    "predicted",
+    "curve",
+    "outdoor_planned",
+    "outdoor_planned_source",
+)
 
 
 def _time(value: str | None) -> datetime | None:
@@ -131,11 +139,14 @@ def new_night(
     predicted: dict[str, Any] | None = None,
     outdoor_planned: float | None = None,
     outdoor_planned_source: str | None = None,
+    curve: list[list[Any]] | None = None,
 ) -> dict[str, Any]:
     """A record for the night from start to end; indoor is the house before it cooled.
 
     predicted: what the model said the plan's depth would do (night_prediction), and
     outdoor_planned: the outdoor temperature the plan was worked out with, for the model check.
+    curve: the room temperature the plan's depth was predicted to follow ([[time, °C]]); kept on
+    the newest night only (learning.HouseLearner._finish_night).
     """
     return {
         "start": start.isoformat(),
@@ -147,6 +158,7 @@ def new_night(
         # whether the plan's recovery start rested on a learnt heat-up rate
         "rate_learnt": rate_learnt,
         "predicted": predicted,
+        "curve": curve,
         "outdoor_planned": outdoor_planned,
         "outdoor_planned_source": outdoor_planned_source,
         "setpoint_min": None,
@@ -578,6 +590,8 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         "start": night["start"],
         "end": night["end"],
         "plan": night["plan"],
+        # the room temperature the plan's depth was predicted to follow (kept on the newest night)
+        "curve": night.get("curve"),
         "depth": depth,
         "lowest": round(lowest, 2) if lowest is not None else None,
         "drop": round(night["indoor_start"] - lowest, 2) if lowest is not None else None,

@@ -101,7 +101,9 @@
           "night_start": "Yö alkaa",
           "night_end": "Yö päättyy",
           "manual_heat_loss_coefficient": "Lämpöhäviökerroin (W/K)",
-          "setpoint_margin": "Asetusarvon marginaali"
+          "setpoint_margin": "Asetusarvon marginaali",
+          "aconto_per_month": "Ennakkomaksu kuukaudessa",
+          "fixed_charges_per_year": "Kiinteät maksut vuodessa"
         },
         "data_description": {
           "heat_price": "Oma muuttuva hinta per kWh lämmölle veroineen.",
@@ -113,7 +115,9 @@
           "max_setback": "Suurin alennus K:na mukavuuslämpötilan alapuolella.",
           "night_end": "Huoneiden on oltava takaisin mukavuuslämpötilassa tähän aikaan.",
           "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
-          "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi."
+          "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi.",
+          "aconto_per_month": "Se, mitä maksat toimittajalle kuukausittain vuoden lämmön ennakkona. 0, jos et maksa ennakkoa; silloin tasausta ei näytetä.",
+          "fixed_charges_per_year": "Perusmaksu, tehomaksu ja muut kiinteät maksut vuodessa, jotka ennakko kattaa. Ne lisätään vuoden arvioituun kustannukseen. 0, jos niitä ei ole."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "Yö alkaa",
           "night_end": "Yö päättyy",
           "manual_heat_loss_coefficient": "Lämpöhäviökerroin (W/K)",
-          "setpoint_margin": "Asetusarvon marginaali"
+          "setpoint_margin": "Asetusarvon marginaali",
+          "aconto_per_month": "Ennakkomaksu kuukaudessa",
+          "fixed_charges_per_year": "Kiinteät maksut vuodessa"
         },
         "data_description": {
           "heat_price": "Oma muuttuva hinta per kWh lämmölle veroineen.",
@@ -240,7 +246,9 @@
           "max_setback": "Suurin alennus K:na mukavuuslämpötilan alapuolella.",
           "night_end": "Huoneiden on oltava takaisin mukavuuslämpötilassa tähän aikaan.",
           "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
-          "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi."
+          "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi.",
+          "aconto_per_month": "Se, mitä maksat toimittajalle kuukausittain vuoden lämmön ennakkona. 0, jos et maksa ennakkoa; silloin tasausta ei näytetä.",
+          "fixed_charges_per_year": "Perusmaksu, tehomaksu ja muut kiinteät maksut vuodessa, jotka ennakko kattaa. Ne lisätään vuoden arvioituun kustannukseen. 0, jos niitä ei ole."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Kokeile alennuksia"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "Tallennettu Degree Dealer -kojelauta käyttää vanhoja kortteja",
+      "description": "Degree Dealer -kojelauta käyttää nyt omia kortteitaan. Home Assistantiin tallentamasi kojelauta käyttää yhä vanhoja sisäänrakennettuja kortteja, ja tallennettu kopio näytetään uuden kojelaudan sijaan. Uuden kojelaudan saat avaamalla Degree Dealer -kojelaudan, valitsemalla **Muokkaa**, sitten kolme pistettä (⋮) ja **Raakakokoonpanon editori**. Poista kaikki ja tallenna: luotu kojelauta näytetään taas. Korjaus poistuu, kun tallennettu kopio käyttää uusia kortteja."
     }
   }
 }

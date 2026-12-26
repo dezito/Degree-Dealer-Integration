@@ -10,6 +10,7 @@ from .model import cooling_time_constant, fit_cooling_curve
 from .mould import MAX_AGE_HOURS, MEAN_HOURS, MIN_HOURS, plausible_humidity, vapour_pressure
 from .nights import (
     NIGHT_START_GRACE,
+    PLAN_LEAD,
     RoomSample,
     finish_night,
     house_sample,
@@ -118,6 +119,17 @@ SUN_MISSING_MAX = 0.1
 SAMPLES_PER_DAY = 288  # 5 minute samples in 24 hours
 
 
+# a room's day setpoint stands in for the window mode of an open window or a thermostat that does
+# not answer for this long (RoomLearner.day_value): an airing or a dropped radio link
+DAY_SETPOINT_KEEP = timedelta(hours=1)
+
+
+def day_setpoint(values: list[float | None]) -> float | None:
+    """The mean of the rooms' day setpoints (RoomLearner.day_value)."""
+    known = [value for value in values if value is not None]
+    return sum(known) / len(known) if known else None
+
+
 def _time(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
 
@@ -172,6 +184,31 @@ class RoomLearner:
     # how warm a room without a thermostat usually is (track_level): [ISO hour, °C] of the last
     # OFFSET_DAYS; its lower quartile stands in for the setpoint in detect_drop
     level_samples: list[list[Any]] = field(default_factory=list)
+    # the thermostat's last setpoint of at least DROP_SETPOINT_MIN outside the night and when
+    day_setpoint: float | None = None
+    day_setpoint_at: str | None = None
+
+    def track_day_setpoint(self, now: datetime, setpoint: float | None, night: bool) -> None:
+        """The last setpoint of at least DROP_SETPOINT_MIN outside the night (day_value)."""
+        if not night and setpoint is not None and setpoint >= DROP_SETPOINT_MIN:
+            self.day_setpoint, self.day_setpoint_at = setpoint, now.isoformat()
+
+    def day_value(self, now: datetime, setpoint: float | None, window_open: bool = False) -> float | None:
+        """What the room counts with in the comfort: its setpoint, or for one below
+        DROP_SETPOINT_MIN while its window is open (a contact or a fall: the thermostat's window
+        mode) or none (the thermostat does not answer) its day setpoint of at most
+        DAY_SETPOINT_KEEP before, else the setpoint itself. A room put to frost counts at it, as in
+        the night's own setpoint (nights.start_rooms), so it does not make the nights look deeper by
+        its distance below the others; an airing at the plan's time does not move the night's
+        comfort."""
+        if setpoint is not None and (setpoint >= DROP_SETPOINT_MIN or not window_open):
+            return setpoint
+        try:
+            at = _time(self.day_setpoint_at)
+            kept = float(self.day_setpoint) if at is not None and now - DAY_SETPOINT_KEEP <= at <= now else None
+        except (TypeError, ValueError):
+            kept = None  # stored by another version
+        return kept if kept is not None else setpoint
 
     def detect_drop(
         self,
@@ -608,6 +645,8 @@ class RoomLearner:
             "offset_setpoint": self.offset_setpoint,
             "offset_changed": self.offset_changed,
             "level_samples": self.level_samples,
+            "day_setpoint": self.day_setpoint,
+            "day_setpoint_at": self.day_setpoint_at,
         }
 
     @classmethod
@@ -648,6 +687,9 @@ class HouseLearner:
     # the mean setpoint last seen and when it last changed (for the comfort temperature)
     setpoint_last: float | None = None
     setpoint_changed: str | None = None
+    # the mean day setpoint at the last sample outside the night and when (night_comfort)
+    day_setpoint: float | None = None
+    day_setpoint_at: str | None = None
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
@@ -729,13 +771,14 @@ class HouseLearner:
         start, end = window
         if night is None:
             # only from the start of the night: the house must still be at its day temperature
-            if now >= end or now - start > NIGHT_START_GRACE or indoor is None or self.comfort is None:
+            comfort = self.night_comfort(start)
+            if now >= end or now - start > NIGHT_START_GRACE or indoor is None or comfort is None:
                 return
             plan = self.night_plan if self.night_plan and self.night_plan.get("start") == start.isoformat() else None
             night = self.night = new_night(
                 start,
                 end,
-                self.comfort,
+                comfort,
                 indoor,
                 plan.get("mode") if plan else None,
                 plan.get("recovery_start") if plan else None,
@@ -781,6 +824,31 @@ class HouseLearner:
         except (TypeError, ValueError):
             return True  # stored by another version
         return changed is None or now - changed >= COMFORT_STEADY
+
+    def track_day_setpoint(self, now: datetime, setpoint: float | None, night: bool) -> None:
+        """The mean day setpoint of each sample outside the night (day_setpoint of learn())."""
+        if not night and setpoint is not None:
+            self.day_setpoint, self.day_setpoint_at = setpoint, now.isoformat()
+
+    def night_comfort(self, start: datetime) -> float | None:
+        """The temperature a night starting at start sets back from: the mean day setpoint of the last
+        sample before it, at most PLAN_LEAD before it (what the owner's automation lowers), and not
+        below the comfort the night's plan was fixed with (setpoints lowered before the night window
+        must not lower the morning's target), else the learnt comfort. The learnt comfort lags the
+        setpoints by hours: an evening raised from 22 to 23 °C at 20:00 still had about 22 °C, so a
+        night set back to 21 °C counted as 1 K deep. The replay has no plan for a past night: the
+        day setpoint alone."""
+        try:
+            at = _time(self.day_setpoint_at)
+        except (TypeError, ValueError):
+            at = None  # stored by another version
+        known = []
+        if self.day_setpoint is not None and at is not None and start - PLAN_LEAD <= at < start:
+            known.append(self.day_setpoint)
+        plan = self.night_plan
+        if plan is not None and plan.get("start") == start.isoformat() and isinstance(plan.get("comfort"), int | float):
+            known.append(float(plan["comfort"]))
+        return max(known) if known else self.comfort
 
     def update_comfort(self, setpoint: float) -> None:
         self.comfort = _blend(self.comfort, setpoint, COMFORT_SMOOTHING)
@@ -885,6 +953,8 @@ class HouseLearner:
             "nights": self.nights,
             "setpoint_last": self.setpoint_last,
             "setpoint_changed": self.setpoint_changed,
+            "day_setpoint": self.day_setpoint,
+            "day_setpoint_at": self.day_setpoint_at,
         }
 
     @classmethod
@@ -909,4 +979,6 @@ class HouseLearner:
             nights=[night for night in data.get("nights") or [] if isinstance(night, dict)],
             setpoint_last=data["setpoint_last"] if isinstance(data.get("setpoint_last"), (int, float)) else None,
             setpoint_changed=data["setpoint_changed"] if isinstance(data.get("setpoint_changed"), str) else None,
+            day_setpoint=data["day_setpoint"] if isinstance(data.get("day_setpoint"), (int, float)) else None,
+            day_setpoint_at=data["day_setpoint_at"] if isinstance(data.get("day_setpoint_at"), str) else None,
         )

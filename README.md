@@ -166,8 +166,16 @@ window in Degree Dealer's settings must match your automation's.
 The heat-up rate is learnt from these nights as your automation really runs them, so a
 gradual heat-up (raising the setpoints in 0.5 K steps as the rooms catch up, which keeps the
 valves from opening fully and the return low) is fine: `recovery_start` moves earlier to
-match. The comfort temperature is only learnt from setpoints unchanged for three hours, so
-the steps do not lower it.
+match. The comfort temperature (attribute `comfort_temperature`) the night sets back from is the
+mean day setpoint when the plan is fixed, kept through the night, and the night is recorded from
+the mean day setpoint just before it, so a setpoint raised in the evening counts that night.
+The recorded night is never set back from less than the plan's comfort, so setpoints lowered
+before the night window do not hide a morning that missed comfort. A thermostat in window mode
+(below 10 °C while the room's window is open, by a contact or a temperature fall) or one that
+does not answer counts with its day setpoint from the last hour, so airing a room as the plan is
+fixed does not move it; one put to frost counts at frost, as in the night. Only without any
+setpoint (or in a night whose plan has none and no day setpoint from the hour before it) is it the
+one learnt from setpoints unchanged for three hours.
 
 The setback is for the house mean comfort temperature: a room with a lower day setpoint can go
 below the lowest room temperature, so clamp each room in the automation if that matters

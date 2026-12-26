@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, DEFAULT_HEAT_UP_RATE
-from custom_components.degree_dealer.learning import HouseLearner
+from custom_components.degree_dealer.learning import HouseLearner, RoomLearner, day_setpoint
 from custom_components.degree_dealer.nights import HeatUp, new_night
 
 from .conftest import set_climate, set_plant
@@ -298,3 +298,128 @@ async def test_a_gradual_heat_up_does_not_move_the_comfort(hass: HomeAssistant, 
     assert learner.comfort == 22.0
     await _refresh(hass, entry, freezer, _at(10, 18, 5))
     assert learner.comfort > 22.0
+
+
+async def test_the_night_sets_back_from_the_day_setpoint_of_its_plan(hass: HomeAssistant, entry, freezer) -> None:
+    """The comfort is the mean day setpoint now, not the learnt one that lags it by hours; once the
+    plan is fixed the one it was fixed with, and the night is recorded from the one before it."""
+    await _setup(hass, entry, freezer, _at(10, 18))
+    coordinator = entry.runtime_data
+    learner = coordinator.learner
+    learner.comfort = 21.0  # learnt from the afternoon
+    await _switch(hass, True)  # a test night: a plan without a learnt model
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    assert coordinator.data.comfort == 22.0
+    # the evening raised to 23 °C
+    set_climate(hass, "climate.living_trv", 22.0, 23.0, "heating")
+    await _refresh(hass, entry, freezer, _at(10, 20))
+    assert coordinator.data.comfort == 22.5
+    # the living room aired as the plan is fixed (its window open, its thermostat in window mode
+    # at 7 °C): it counts with its day setpoint
+    hass.states.async_set("binary_sensor.living_window", "on")
+    set_climate(hass, "climate.living_trv", 22.0, 7.0, "idle")
+    await _refresh(hass, entry, freezer, _at(10, 20, 5))
+    assert coordinator.data.comfort == 22.5
+    assert learner.night_plan["comfort"] == 22.5
+    # fixed: a setpoint changed before the night does not move it
+    hass.states.async_set("binary_sensor.living_window", "off")
+    set_climate(hass, "climate.living_trv", 22.0, 24.0, "heating")
+    await _refresh(hass, entry, freezer, _at(10, 20, 30))
+    assert coordinator.data.comfort == 22.5
+    set_climate(hass, "climate.living_trv", 22.0, 23.0, "heating")
+    await _refresh(hass, entry, freezer, _at(10, 20, 55))
+    assert learner.day_setpoint == 22.5
+    # the night: the setpoints down to 21 °C, the comfort stays the plan's
+    set_climate(hass, "climate.living_trv", 22.5, 21.0, "idle")
+    set_climate(hass, "climate.bath_trv", 22.5, 21.0, "idle")
+    await _refresh(hass, entry, freezer, _at(10, 21, 5))
+    assert coordinator.data.comfort == 22.5
+    assert learner.night["comfort"] == 22.5
+    await _refresh(hass, entry, freezer, _at(10, 23))
+    assert coordinator.data.comfort == 22.5
+    # a plan stored by an earlier version has no comfort: the day setpoint before the night
+    learner.night_plan = {key: value for key, value in learner.night_plan.items() if key != "comfort"}
+    learner.day_setpoint = 22.0
+    await _refresh(hass, entry, freezer, _at(10, 23, 5))
+    assert coordinator.data.comfort == 22.0
+
+
+async def test_a_room_kept_at_frost_counts_at_frost(hass: HomeAssistant, entry, freezer) -> None:
+    """A room kept at frost counts in the comfort as in the night's own setpoint: a night without a
+    setback is recorded as one (the comfort is the night's start)."""
+    await _setup(hass, entry, freezer, _at(10, 18))
+    coordinator = entry.runtime_data
+    learner = coordinator.learner
+    learner.comfort = 21.0
+    # put to frost without an open window: at once (also less than an hour before the night)
+    set_climate(hass, "climate.bath_trv", 15.0, 7.0, "idle")
+    await _refresh(hass, entry, freezer, _at(10, 18, 30))
+    assert coordinator.data.comfort == 14.5
+    await _refresh(hass, entry, freezer, _at(10, 20, 55))
+    await _refresh(hass, entry, freezer, _at(10, 21, 5))
+    assert learner.night["comfort"] == learner.night["setpoint_start"] == 14.5
+    # every thermostat at frost: the house is kept at frost, no setback (not the learnt comfort)
+    set_climate(hass, "climate.living_trv", 15.0, 7.0, "idle")
+    await _refresh(hass, entry, freezer, _at(11, 9))
+    await _refresh(hass, entry, freezer, _at(11, 10, 5))
+    assert coordinator.data.comfort == 7.0
+    assert coordinator.data.depth_cap in (None, 0.0)
+
+
+def test_a_room_counts_with_its_day_setpoint_for_an_hour() -> None:
+    room = RoomLearner()
+    room.track_day_setpoint(_at(10, 20), 22.0, False)
+    # one in the night, or below DROP_SETPOINT_MIN, is no day setpoint
+    room.track_day_setpoint(_at(10, 20, 1), 21.0, True)
+    room.track_day_setpoint(_at(10, 20, 2), 7.0, False)
+    room = RoomLearner.from_dict(room.to_dict())
+    assert room.day_value(_at(10, 20, 5), 23.0) == 23.0
+    assert room.day_value(_at(10, 20, 5), 7.0, window_open=True) == 22.0  # window mode
+    assert room.day_value(_at(10, 20, 5), 7.0) == 7.0  # put to frost
+    assert room.day_value(_at(10, 20, 5), None) == 22.0  # the thermostat does not answer
+    assert room.day_value(_at(10, 21, 1), 7.0, window_open=True) == 7.0  # open for over an hour
+    assert room.day_value(_at(10, 21, 1), None) is None
+    assert room.day_value(_at(10, 19, 55), 7.0, window_open=True) == 7.0  # stored after now
+    assert RoomLearner(day_setpoint="x", day_setpoint_at=_at(10, 20).isoformat()).day_value(_at(10, 20, 5), 7.0, True) == 7.0
+    assert RoomLearner(day_setpoint=22.0, day_setpoint_at="x").day_value(_at(10, 20, 5), None) is None
+    assert day_setpoint([23.0, 22.0, None]) == 22.5
+    assert day_setpoint([None]) is None
+
+
+def test_the_night_is_recorded_from_the_day_setpoint_before_it() -> None:
+    learner = HouseLearner(comfort=22.0)
+    window = (_at(10, 21), _at(11, 7))
+    learner.track_day_setpoint(_at(10, 20, 55), 23.0, False)
+    # a sample in the night, or one without a day setpoint, does not move it
+    learner.track_day_setpoint(_at(10, 21), 21.0, True)
+    learner.track_day_setpoint(_at(10, 21), None, False)
+    learner = HouseLearner.from_dict(learner.to_dict())
+    assert (learner.day_setpoint, learner.night_comfort(window[0])) == (23.0, 23.0)
+    learner.observe_night(_at(10, 21, 10), window, 22.5, 21.0, 30.0, 0.0, False, 0.3)
+    assert learner.night["comfort"] == 23.0
+    learner.observe_night(_at(11, 11), None, 23.0, 23.0, 30.0, 0.0, False, 0.3)
+    assert learner.nights[0]["depth"] == 2.0
+
+
+def test_setpoints_lowered_before_the_night_do_not_lower_its_comfort() -> None:
+    """An automation that lowers the setpoints before the night window: not below the plan's."""
+    start = _at(10, 21)
+    learner = HouseLearner(comfort=21.5, day_setpoint=21.0, day_setpoint_at=_at(10, 20, 55).isoformat())
+    learner.night_plan = {"start": start.isoformat(), "comfort": 22.0}
+    assert learner.night_comfort(start) == 22.0
+    learner.day_setpoint = 23.0  # raised after the plan was fixed
+    assert learner.night_comfort(start) == 23.0
+    learner.night_plan = {"start": _at(9, 21).isoformat(), "comfort": 25.0}  # an earlier night's
+    assert learner.night_comfort(start) == 23.0
+
+
+def test_an_old_or_unreadable_day_setpoint_is_not_the_night_comfort() -> None:
+    start = _at(10, 21)
+    # more than an hour before the night (the house was off, or the update stopped): the learnt comfort
+    learner = HouseLearner(comfort=22.0, day_setpoint=23.0, day_setpoint_at=_at(10, 19, 55).isoformat())
+    assert learner.night_comfort(start) == 22.0
+    learner.day_setpoint_at = _at(10, 21, 5).isoformat()  # after the start
+    assert learner.night_comfort(start) == 22.0
+    assert HouseLearner.from_dict({"comfort": 22.0, "day_setpoint": "23", "day_setpoint_at": 5}).night_comfort(start) == 22.0
+    learner = HouseLearner.from_dict({"comfort": 22.0, "day_setpoint": 23.0, "day_setpoint_at": "not a time"})
+    assert learner.night_comfort(start) == 22.0

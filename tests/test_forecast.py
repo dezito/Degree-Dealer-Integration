@@ -14,9 +14,9 @@ from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.degree_dealer import coordinator as coordinator_module
 from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, CONF_OUTDOOR, CONF_WEATHER
-from custom_components.degree_dealer.coordinator import parse_forecast
+from custom_components.degree_dealer.coordinator import _celsius, parse_forecast
 
-from .conftest import set_climate, set_plant
+from .conftest import OUTDOOR, RETURN, SUPPLY, set_climate, set_plant
 
 SETBACK = "sensor.degree_dealer_night_setback"
 WEATHER = "weather.home"
@@ -332,3 +332,51 @@ def test_parse_forecast_keeps_one_value_per_hour_with_a_time_zone() -> None:
         (dt_util.as_utc(first + timedelta(hours=1)), pytest.approx(-18.889, abs=0.001)),
     ]
     assert parse_forecast({"forecast": []}, "°C") == []
+
+
+def test_a_temperature_is_read_in_its_unit() -> None:
+    from homeassistant.core import State
+
+    states = {
+        "sensor.f": State("sensor.f", "69.8", {"unit_of_measurement": "°F"}),
+        "sensor.k": State("sensor.k", "294.15", {"unit_of_measurement": "K"}),
+        "sensor.c": State("sensor.c", "21.0", {"unit_of_measurement": "°C"}),
+        "sensor.plain": State("sensor.plain", "21.0"),
+        "sensor.other": State("sensor.other", "21.0", {"unit_of_measurement": "%"}),
+        "sensor.gone": State("sensor.gone", "unavailable", {"unit_of_measurement": "°F"}),
+        "climate.trv": State("climate.trv", "heat", {"temperature": 71.6, "unit_of_measurement": "°C"}),
+    }
+    get = states.get
+    assert _celsius(get, "sensor.f") == pytest.approx(21.0)
+    assert _celsius(get, "sensor.k") == pytest.approx(21.0)
+    # a value without a temperature unit is taken as °C, as before
+    assert _celsius(get, "sensor.c") == _celsius(get, "sensor.plain") == _celsius(get, "sensor.other") == 21.0
+    assert _celsius(get, "sensor.gone") is None and _celsius(get, "sensor.missing") is None and _celsius(get, None) is None
+    # an attribute is in the unit given (a climate entity's: the system's), not the state's
+    assert _celsius(get, "climate.trv", "temperature", "°F") == pytest.approx(22.0)
+    assert _celsius(get, "climate.trv", "temperature", "°C") == 71.6
+
+
+async def test_a_house_in_fahrenheit_is_read_in_celsius(hass: HomeAssistant, entry) -> None:
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    fahrenheit = {"unit_of_measurement": "°F", "device_class": "temperature"}
+    hass.states.async_set(SUPPLY, "113.0", fahrenheit)
+    hass.states.async_set(RETURN, "86.0", fahrenheit)
+    hass.states.async_set(OUTDOOR, "23.0", fahrenheit)
+    hass.states.async_set("sensor.living_temperature", "69.8", fahrenheit)
+    # a climate entity's temperatures are in the system's unit
+    set_climate(hass, "climate.living_trv", 69.8, 71.6)
+    set_climate(hass, "climate.bath_trv", 71.6, 75.2)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    snapshot = entry.runtime_data.snapshot(hass.states.get, dt_util.now())
+    assert (snapshot.supply, snapshot.return_temperature, snapshot.outdoor) == (
+        pytest.approx(45.0),
+        pytest.approx(30.0),
+        pytest.approx(-5.0),
+    )
+    (_, living), (_, bath) = snapshot.rooms
+    assert (living.temperature, living.setpoint) == (pytest.approx(21.0), pytest.approx(22.0))
+    assert (bath.temperature, bath.setpoint) == (pytest.approx(22.0), pytest.approx(24.0))

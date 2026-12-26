@@ -89,7 +89,7 @@ from .const import (
     UPDATE_INTERVAL,
     default_options,
 )
-from .learning import HouseLearner, day_setpoint
+from .learning import DROP_SETPOINT_MIN, HouseLearner, day_setpoint
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, room_mould
 from .solar import (
     SENSOR_STUCK,
@@ -232,6 +232,23 @@ def weather_celsius(value: Any, unit: Any) -> float | None:
         return None
 
 
+def _celsius(get: StateGetter, entity_id: str | None, attribute: str | None = None, unit: str | None = None) -> float | None:
+    """A temperature in °C: a state in the unit it gives (its unit_of_measurement), an attribute in
+    unit (a climate entity's are in the system's unit).
+
+    The house model is in °C: a sensor in °F would be read as a far warmer room or outdoors. A
+    value without a temperature unit is taken as °C, as before units were read.
+    """
+    value = _number(get, entity_id, attribute)
+    if value is None:
+        return None
+    if attribute is None and (state := get(entity_id or "")) is not None:
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    if not _temperature_unit(unit) or unit == UnitOfTemperature.CELSIUS:
+        return value
+    return TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+
+
 def parse_forecast(items: Any, unit: str) -> list[tuple[datetime, float]]:
     """(start of the hour, temperature in °C) pairs of a weather.get_forecasts answer, oldest first.
 
@@ -324,8 +341,10 @@ class RoomStatus:
     window_drop: bool = False
     # how much warmer than its setpoint the room is kept (RoomLearner.setpoint_offset)
     setpoint_offset: float | None = None
-    # how warm a room without a thermostat usually is (RoomLearner.typical_level)
+    # how warm a room without a thermostat or kept unheated usually is (RoomLearner.typical_level),
+    # and the hourly samples it has of the OFFSET_DAYS (None: the room counts from its setpoint)
     typical_level: float | None = None
+    level_samples: int | None = None
     occupied: bool | None = None
     last_motion: datetime | None = None
     humidity: float | None = None
@@ -352,6 +371,7 @@ class RoomStatus:
             "window_drop": self.window_drop,
             "setpoint_offset": _round(self.setpoint_offset, 2),
             "typical_level": _round(self.typical_level, 2),
+            "level_samples": self.level_samples,
             "occupied": self.occupied,
             "last_motion": self.last_motion.isoformat() if self.last_motion else None,
             "humidity": _round(self.humidity),
@@ -731,17 +751,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         heating = [state for state in climates if state.state != "off"]
         reading.heating_off = bool(climates) and not heating
 
-        sensors = [(entity_id, value) for entity_id in room.get(ROOM_TEMPERATURES, []) if (value := _number(get, entity_id)) is not None]
+        unit = self.hass.config.units.temperature_unit  # a climate entity's temperatures
+        sensors = [(entity_id, value) for entity_id in room.get(ROOM_TEMPERATURES, []) if (value := _celsius(get, entity_id)) is not None]
         if not sensors:
             sensors = [
                 (state.entity_id, value)
                 for state in climates
-                if (value := _number(get, state.entity_id, "current_temperature")) is not None
+                if (value := _celsius(get, state.entity_id, "current_temperature", unit)) is not None
             ]
         reading.temperature = _mean([value for _, value in sensors])
         reading.temperature_sources = [entity_id for entity_id, _ in sensors]
         reading.setpoint = _mean(
-            [value for state in heating if (value := _number(get, state.entity_id, "temperature")) is not None]
+            [value for state in heating if (value := _celsius(get, state.entity_id, "temperature", unit)) is not None]
         )
 
         valves = [value for entity_id in room.get(ROOM_VALVES, []) if (value := _number(get, entity_id)) is not None]
@@ -770,7 +791,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
     def snapshot(self, get: StateGetter, now: datetime) -> Snapshot:
         options = self.options
-        outdoor = _number(get, options.get(CONF_OUTDOOR))
+        outdoor = _celsius(get, options.get(CONF_OUTDOOR))
         if outdoor is None and (weather_id := options.get(CONF_WEATHER)):
             weather = get(weather_id)
             # a weather entity that stopped keeps its last temperature: that is no outdoor temperature
@@ -783,8 +804,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         meter_days = day_energy_kwh(meter_state) if per_day and not self.statistic_available else {}
         return Snapshot(
             outdoor=outdoor,
-            supply=_number(get, options.get(CONF_SUPPLY)),
-            return_temperature=_number(get, options.get(CONF_RETURN)),
+            supply=_celsius(get, options.get(CONF_SUPPLY)),
+            return_temperature=_celsius(get, options.get(CONF_RETURN)),
             # a sensor with dated amounts per day is not a meter reading: its state must not be diffed
             meter_kwh=None if per_day else _energy_kwh(get, meter),
             rooms=[(room, self._room(get, room, now)) for room in options[CONF_ROOMS]],
@@ -857,12 +878,24 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         # contact): the room is handled the same way
         opened: dict[str, bool] = {}
         dropped: dict[str, bool] = {}
+        unheated: dict[str, bool] = {}
+        # a gap in the outdoor temperature does not stop the detection at once
+        drop_outdoor = learner.drop_outdoor(now, snapshot.outdoor)
         for room, reading in snapshot.rooms:
             room_learner = learner.room(room[ROOM_AREA])
-            # a room without a thermostat has no setpoint: how warm it usually is stands in for it
-            level = None if room.get(ROOM_CLIMATES) else room_learner.typical_level(now)
+            if room.get(ROOM_CLIMATES):
+                # off or at frost, not behind a window or door that is open
+                room_learner.track_unheated(
+                    now,
+                    not reading.opening_on
+                    and (reading.heating_off or (reading.setpoint is not None and reading.setpoint < DROP_SETPOINT_MIN)),
+                )
+            # a room without a thermostat, or one kept unheated, has no setpoint to count from: how
+            # warm it usually is stands in for it
+            unheated[room[ROOM_AREA]] = not room.get(ROOM_CLIMATES) or room_learner.kept_unheated(now)
+            level = room_learner.typical_level(now) if unheated[room[ROOM_AREA]] else None
             dropped[room[ROOM_AREA]] = room_learner.detect_drop(
-                now, reading.temperature, reading.temperature_sources, snapshot.outdoor, reading.setpoint, level
+                now, reading.temperature, reading.temperature_sources, drop_outdoor, reading.setpoint, level
             )
             opened[room[ROOM_AREA]] = reading.window_open or dropped[room[ROOM_AREA]]
         for room, reading in snapshot.rooms:
@@ -881,7 +914,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 now, reading.temperature, reading.humidity, snapshot.outdoor, paused=window_open
             )
             learner.room(room[ROOM_AREA]).track_offset(now, reading.temperature, reading.setpoint, night, paused=window_open)
-            if not room.get(ROOM_CLIMATES):
+            if unheated[room[ROOM_AREA]]:
                 learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open)
             learner.room(room[ROOM_AREA]).track_day_setpoint(now, reading.setpoint, night, reading.heating_off)
             day_values.append(learner.room(room[ROOM_AREA]).day_value(now, reading.setpoint, window_open))
@@ -1005,6 +1038,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
             day_values.append(room_learner.day_value(now, reading.setpoint, window_open))
+            levelled = not room.get(ROOM_CLIMATES) or room_learner.kept_unheated(now)
             occupied = reading.last_motion is not None and (now - reading.last_motion).total_seconds() < OCCUPIED_MINUTES * 60
             data.rooms.append(
                 RoomStatus(
@@ -1021,8 +1055,10 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     window_open=window_open,
                     window_drop=dropped,
                     setpoint_offset=room_learner.setpoint_offset(now),
-                    # a room without a thermostat: how warm it usually is (the window-drop's reference)
-                    typical_level=None if room.get(ROOM_CLIMATES) else room_learner.typical_level(now),
+                    # a room without a thermostat or kept unheated: how warm it usually is (the
+                    # window-drop's reference)
+                    typical_level=room_learner.typical_level(now) if levelled else None,
+                    level_samples=room_learner.level_count(now) if levelled else None,
                     occupied=occupied if room.get(ROOM_MOTION) else None,
                     last_motion=reading.last_motion,
                     humidity=reading.humidity,
@@ -1045,7 +1081,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
         # return temperature target
         # 0.0 is how utilities show a missing value: it must not become the target
-        expected = plausible_temperature(_number(self.hass.states.get, options.get(CONF_EXPECTED_RETURN)))
+        expected = plausible_temperature(_celsius(self.hass.states.get, options.get(CONF_EXPECTED_RETURN)))
         if expected is not None:
             data.return_target, data.return_target_source = expected, "expected_return"
         else:
@@ -1056,13 +1092,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         data.control_mode = options[CONF_CONTROL_MODE]
         demands = [RoomDemand(room.name, room.demand, room.cold_minutes, room.exclude) for room in data.rooms]
         if data.control_mode == CONTROL_SUPPLY:
-            reference = _number(self.hass.states.get, options.get(CONF_SUPPLY_REFERENCE))
+            reference = _celsius(self.hass.states.get, options.get(CONF_SUPPLY_REFERENCE))
             data.advice_base = reference if reference is not None else data.supply
             data.advice = advise_supply(
                 data.advice_base, demands, float(options[CONF_SUPPLY_MIN]), float(options[CONF_SUPPLY_MAX])
             )
         elif data.control_mode == CONTROL_RETURN:
-            limit = _number(self.hass.states.get, options.get(CONF_RETURN_LIMIT))
+            limit = _celsius(self.hass.states.get, options.get(CONF_RETURN_LIMIT))
             data.advice_base = limit if limit is not None else data.return_temperature
             data.advice = advise_return_limit(
                 data.advice_base,

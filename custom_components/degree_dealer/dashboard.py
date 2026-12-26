@@ -40,6 +40,7 @@ from .const import (
     ROOM_OPENINGS,
     ROOM_TEMPERATURES,
 )
+from .learning import OFFSET_MIN_SAMPLES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -229,7 +230,8 @@ ROOM = """\
 | [[room_temperature]] | {{ r.temperature if r.temperature is not none else '-' }} °C |
 | [[room_setpoint]] | {{ r.setpoint if r.setpoint is not none else '-' }} °C |
 | [[room_setpoint_offset]] | {% if r.setpoint_offset is not none %}+{{ r.setpoint_offset }} K{% else %}-{% endif %} |
-| [[room_demand]] | {{ r.demand if r.demand is not none else '-' }} % |
+{% if r.level_samples is not none %}| [[room_typical_level]] | {% if r.typical_level is not none %}{{ r.typical_level }} °C{% else %}[[not_learnt]] ({{ r.level_samples }}/%d h){% endif %} |
+{% endif %}| [[room_demand]] | {{ r.demand if r.demand is not none else '-' }} % |
 | [[room_window]] | {% if r.window_open %}{% if r.window_drop %}[[open_drop]]{% else %}[[open]]{% endif %}{% else %}[[closed]]{% endif %} |
 | [[room_occupied]] | {% if r.occupied is none %}-{% elif r.occupied %}[[yes]]{% else %}[[no]]{% endif %} |
 | [[room_humidity]] | {{ r.humidity if r.humidity is not none else '-' }} % |
@@ -242,6 +244,8 @@ ROOM = """\
 | [[room_heat_up_rate]] | {{ r.heat_up_rate if r.heat_up_rate is not none else '-' }} K/h |
 | [[room_supply]] | {% if r.exclude_from_supply %}[[ignored]]{% else %}[[used]]{% endif %} |
 {% else %}[[no_data]]{% endif %}"""
+# a room counted from its typical level shows the hourly samples it has of those it needs
+ROOM = ROOM.replace("%d h)", f"{OFFSET_MIN_SAMPLES} h)")
 
 
 MOULD = """\

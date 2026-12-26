@@ -5,14 +5,23 @@ from datetime import datetime, timedelta
 import math
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.template import Template
 
 from custom_components.degree_dealer import dashboard as dd
 from custom_components.degree_dealer.const import ROOM_CLIMATES
-from custom_components.degree_dealer.learning import COMFORT_STEADY, DROP_HOLD, OFFSET_MIN_SAMPLES, RoomLearner
+from custom_components.degree_dealer.learning import (
+    COMFORT_STEADY,
+    DROP_HOLD,
+    DROP_OUTDOOR_KEEP,
+    OFFSET_MIN_SAMPLES,
+    HouseLearner,
+    RoomLearner,
+)
 
-from .conftest import set_climate, set_plant
+from .conftest import OUTDOOR, set_climate, set_plant
 from .test_night_plan import _at
 
 TZ = ZoneInfo("Europe/Copenhagen")
@@ -450,7 +459,10 @@ async def test_a_room_without_a_thermostat_sees_its_window(hass: HomeAssistant, 
     # learnt from the evening by learn() (one sample an hour outside the night)
     assert [value for _, value in room_learner.level_samples] == [21.0]
     room = hass.states.get(INDOOR).attributes["rooms"][0]
-    assert (room["setpoint"], room["typical_level"]) == (None, None)
+    assert (room["setpoint"], room["typical_level"], room["level_samples"]) == (None, None, 1)
+    # the dashboard shows how far it has come
+    room_text = dd._fill(dd.ROOM, dd.load_texts("en"), indoor=INDOOR, area=living)
+    assert f"Usual temperature | Not learnt yet (1/{OFFSET_MIN_SAMPLES} h)" in Template(room_text, hass).async_render(parse_result=False)
     # without a usual level the fall is not seen
     assert (await _fall(hass, coordinator, freezer))["window_drop"] is False
 
@@ -469,8 +481,12 @@ async def test_a_room_without_a_thermostat_sees_its_window(hass: HomeAssistant, 
         await hass.async_block_till_done()
     room = hass.states.get(INDOOR).attributes["rooms"][0]
     assert (room["window_drop"], room["window_open"], room["typical_level"]) == (True, True, 21.0)
+    assert "Usual temperature | 21.0 °C" in Template(room_text, hass).async_render(parse_result=False)
     # a room with a thermostat has no usual level, and learns none
     assert hass.states.get(INDOOR).attributes["rooms"][1]["typical_level"] is None
+    assert hass.states.get(INDOOR).attributes["rooms"][1]["level_samples"] is None
+    bath_text = dd._fill(dd.ROOM, dd.load_texts("en"), indoor=INDOOR, area=rooms[1]["area_id"])
+    assert "Usual temperature" not in Template(bath_text, hass).async_render(parse_result=False)
     assert coordinator.learner.room(rooms[1]["area_id"]).level_samples == []
     # while it counts as open by the fall no level is learnt (the day after, outside the night)
     count = len(room_learner.level_samples)
@@ -483,3 +499,96 @@ async def test_a_room_without_a_thermostat_sees_its_window(hass: HomeAssistant, 
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert len(room_learner.level_samples) == count + 1
+
+
+def test_the_last_outdoor_temperature_counts_for_an_hour() -> None:
+    learner = HouseLearner()
+    assert learner.drop_outdoor(START, None) is None
+    assert learner.drop_outdoor(START, 2.0) == 2.0
+    assert learner.drop_outdoor(START + DROP_OUTDOOR_KEEP, None) == 2.0
+    assert learner.drop_outdoor(START + DROP_OUTDOOR_KEEP + STEP, None) is None
+    # not one of a later time (a clock set back)
+    assert learner.drop_outdoor(START - STEP, None) is None
+    # it survives a restart; stored by another version it is none
+    assert HouseLearner.from_dict(learner.to_dict()).drop_outdoor(START + STEP, None) == 2.0
+    assert HouseLearner.from_dict({"outdoor_last": "cold", "outdoor_last_at": START.isoformat()}).drop_outdoor(START, None) is None
+    assert HouseLearner(outdoor_last=2.0, outdoor_last_at="yesterday").drop_outdoor(START, None) is None
+
+
+@pytest.mark.parametrize(("age", "seen"), [(timedelta(minutes=30), True), (DROP_OUTDOOR_KEEP + STEP, False)])
+async def test_a_gap_in_the_outdoor_temperature_does_not_hide_a_window(
+    hass: HomeAssistant, entry, freezer, age: timedelta, seen: bool
+) -> None:
+    coordinator = await _setup(hass, entry, freezer)
+    hass.states.async_set(OUTDOOR, "unavailable")
+    coordinator.learner.outdoor_last_at = (_at(10, 21, 15) - age).isoformat()
+    room = await _fall(hass, coordinator, freezer)
+    assert (room["window_drop"], room["window_open"]) == (seen, seen)
+    # the kept outdoor temperature is only for the fall: the night and the advice see none
+    assert coordinator.data.outdoor is None
+
+
+@pytest.mark.parametrize(
+    ("state", "hours", "seen"), [("frost", 1, False), ("frost", 3, True), ("off", 3, True)]
+)
+async def test_a_room_kept_unheated_counts_from_how_warm_it_usually_is(
+    hass: HomeAssistant, entry, freezer, state: str, hours: int, seen: bool
+) -> None:
+    """A thermostat kept at frost (or off) for 3 hours: the neighbours heat the room, not its
+    thermostat, so a fall counts from how warm it usually is, as in a stairwell."""
+    coordinator = await _setup(hass, entry, freezer, setpoint=7.0)
+    if state == "off":
+        hass.states.async_set("climate.living_trv", "off", {"current_temperature": 21.0, "temperature": 7.0, "hvac_action": "off"})
+    living = coordinator.options["rooms"][0]["area_id"]
+    room_learner = coordinator.learner.room(living)
+    room_learner.unheated_since = (_at(10, 21, 15) - timedelta(hours=hours)).isoformat()
+    room_learner.level_samples = [[(_at(10, 21) - timedelta(hours=hour)).isoformat(), 21.0] for hour in range(1, 25)]
+    room = await _fall(hass, coordinator, freezer)
+    assert (room["window_drop"], room["typical_level"]) == (seen, 21.0 if seen else None)
+    # its offset to the frost setpoint is not learnt
+    assert room_learner.offset_samples == [] and room["setpoint_offset"] is None
+    rendered = Template(dd._fill(dd.ROOM, dd.load_texts("en"), indoor=INDOOR, area=living), hass).async_render(parse_result=False)
+    assert ("Usual temperature | 21.0 °C" in rendered) is seen
+    # heated again: it counts from its setpoint at once
+    set_climate(hass, "climate.living_trv", 21.0, 21.0, "heating")
+    freezer.move_to(_at(10, 21, 20))
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert room_learner.unheated_since is None
+    assert hass.states.get(INDOOR).attributes["rooms"][0]["typical_level"] is None
+
+
+def test_a_room_unheated_for_a_while_is_noted() -> None:
+    room = RoomLearner()
+    room.track_unheated(START, True)
+    room.track_unheated(START + STEP, True)
+    assert room.unheated_since == START.isoformat()
+    assert not room.kept_unheated(START + timedelta(hours=3) - STEP)
+    assert room.kept_unheated(START + timedelta(hours=3))
+    assert RoomLearner.from_dict(room.to_dict()).kept_unheated(START + timedelta(hours=3))
+    # not of a later time, nor stored by another version
+    assert not room.kept_unheated(START - STEP)
+    assert not RoomLearner(unheated_since="yesterday").kept_unheated(START)
+    room.track_unheated(START + timedelta(hours=4), False)
+    assert room.unheated_since is None
+
+
+async def test_a_contact_or_a_thermostat_that_does_not_answer_starts_the_wait_again(hass: HomeAssistant, entry, freezer) -> None:
+    coordinator = await _setup(hass, entry, freezer, setpoint=7.0)
+    room_learner = coordinator.learner.room(coordinator.options["rooms"][0]["area_id"])
+    assert room_learner.unheated_since is not None
+
+    async def refresh(minute: int) -> None:
+        freezer.move_to(_at(10, 22, minute))
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+    hass.states.async_set(WINDOW, "on")
+    await refresh(0)
+    assert room_learner.unheated_since is None
+    hass.states.async_set(WINDOW, "off")
+    await refresh(5)
+    assert room_learner.unheated_since == _at(10, 22, 5).isoformat()
+    hass.states.async_set("climate.living_trv", "unavailable")
+    await refresh(10)
+    assert room_learner.unheated_since is None

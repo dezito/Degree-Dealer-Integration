@@ -176,6 +176,10 @@ def new_night(
     }
 
 
+# observe_night without the setpoint of the thermostats that answer: the setpoint stands in
+_SAME = object()
+
+
 def observe_night(
     night: dict[str, Any],
     now: datetime,
@@ -187,6 +191,7 @@ def observe_night(
     margin: float,
     setpoint_median: float | None = None,
     invalidating: bool | None = None,
+    setpoint_live: Any = _SAME,
 ) -> None:
     """One sample (house means) during the night or the watch after it.
 
@@ -195,6 +200,8 @@ def observe_night(
     (the median) even while the mean is still less than a step up. window_open: a window or
     door open anywhere (the valves open for it: the return peak is cut); invalidating: whether
     it makes the night invalid (house_sample: only when too many rooms had one), else the same.
+    setpoint_live: the setpoint of only the thermostats that answer now (house_sample), for the
+    setpoint the house went back to where it is higher than setpoint.
     """
     end = datetime.fromisoformat(night["end"])
     in_night = now < end
@@ -240,13 +247,17 @@ def observe_night(
     if not recovering and low is not None and night["comfort"] - low >= RECOVERY_STEP and rose:
         night["recovery_start"] = now.isoformat()
         recovering = True
-    if recovering and setpoint is not None:
-        # the setpoint the house went back to: the highest of the heat-up and the watch after the
-        # night. A gradual heat-up passes lower steps on its way: warm at one of them is not warm
-        # again, so a step up after it waits for the house again
+    # the setpoint the house went back to: the highest of the heat-up and the watch after the
+    # night. A gradual heat-up passes lower steps on its way: warm at one of them is not warm
+    # again, so a step up after it waits for the house again. A thermostat gone keeps its night
+    # setpoint in the night's setpoint, so the one of the thermostats that answer counts when it
+    # is higher; never lower (one gone may have gone back higher than the others)
+    known = [value for value in (setpoint, None if setpoint_live is _SAME else setpoint_live) if value is not None]
+    live = max(known) if known else None
+    if recovering and live is not None:
         morning = night.get("setpoint_morning")
-        if morning is None or setpoint > morning:
-            night["setpoint_morning"] = setpoint
+        if morning is None or live > morning:
+            night["setpoint_morning"] = live
             if night["comfort_at"] is not None and night["indoor_comfort"] < _comfort_target(night, margin):
                 night["comfort_at"] = night["indoor_comfort"] = None
     if recovering and night["comfort_at"] is None and indoor is not None:
@@ -405,10 +416,10 @@ def _mean_change(values: dict[str, list[float | None]], start: dict[str, list[fl
 
 def house_sample(
     night: dict[str, Any], now: datetime, rooms: dict[str, RoomSample]
-) -> tuple[float | None, float | None, float | None, bool, bool]:
+) -> tuple[float | None, float | None, float | None, bool, bool, float | None]:
     """The house's indoor temperature, setpoint and median setpoint for observe_night, without
-    the rooms that had a window or door open, and whether one is open and whether that makes the
-    night invalid.
+    the rooms that had a window or door open, whether one is open, whether that makes the night
+    invalid, and the setpoint of only the rooms whose thermostat answers now (None without one).
 
     A room whose window or door opens before the comfort verdict is left out for the rest of the
     night (it was cooled by outdoor air, its thermostat may have shut). The house is the mean at
@@ -435,6 +446,7 @@ def house_sample(
             median(setpoints) if setpoints else None,
             any_open,
             any_open,
+            sum(setpoints) / len(setpoints) if setpoints else None,
         )
     last: dict[str, list[float | None]] = night.setdefault("room_last", {})
     offsets: list[float] = night.setdefault("offsets", [0.0, 0.0, 0.0])
@@ -457,6 +469,9 @@ def house_sample(
         for index, value in enumerate(now_values[area]):
             if start[area][index] is None and value is not None:
                 start[area][index] = value  # no value when the night started: from its first one
+                if index == 1:
+                    # its setpoint starts from a night value: not where the house went back to
+                    night["setpoint_late"] = sorted({*night.get("setpoint_late", []), area})
     if night.get("setpoint_start") is None:
         begins = [values[1] for values in start.values() if values[1] is not None]
         night["setpoint_start"] = sum(begins) / len(begins) if begins else None
@@ -484,7 +499,20 @@ def house_sample(
     setpoints = [now_values[area][1] for area in (members[1] or []) if area in kept and now_values[area][1] is not None]
     middle = median(setpoints) + offsets[2] if setpoints else None
     invalid = 2 * len(night["opened"]) > len(start) or bool(newly and night["recovery_start"] is not None)
-    return results[0], results[1], middle, any_open, invalid
+    # the rooms whose thermostat answers now (not one gone or behind a contact), from where they
+    # started: the change of these rooms from the start, without the rebasing of the rooms that
+    # count (a room that left or joined shifts it, and one that started from a night value is
+    # not back where it started when it is back at that)
+    late = set(night.get("setpoint_late", []))
+    answering = [
+        area
+        for area in kept
+        if area not in late and (sample := samples.get(area)) is not None and not sample[3] and sample[1] is not None
+    ]
+    change = _mean_change(now_values, start, answering, 1)
+    base = night.get("setpoint_start")
+    live = base + change if change is not None and base is not None else None
+    return results[0], results[1], middle, any_open, invalid, live
 
 
 def finish_night(night: dict[str, Any]) -> dict[str, Any]:

@@ -24,7 +24,9 @@ Degree Dealer aims to get as much heat as possible out of every litre of distric
 
 Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for:
 
-1. **Heating plant**: supply and return temperature, outdoor temperature (sensor or weather
+1. **Heating plant**: supply and return temperature (every temperature sensor, also a room's, is
+   converted to °C from the unit it gives, a thermostat's from Home Assistant's unit system),
+   outdoor temperature (sensor or weather
    entity, whose temperature counts only while it has been updated within three hours and is
    converted to °C from the unit it gives; with a weather entity that has an hourly forecast,
    the night setback adds the forecast's change from now to the night to the outdoor
@@ -158,7 +160,8 @@ actions:
 
 Every night is recorded (the setback the thermostats had, the lowest temperature, whether the
 house was warm again at the end of the night (within the setpoint margin of where it started, or
-of the setpoint it went back to if that is lower, `setpoint_morning`; with a heat-up in steps the
+of the setpoint it went back to if that is lower, `setpoint_morning`, which a thermostat gone
+in the morning does not lower; with a heat-up in steps the
 house is warm again only at its last step), and the return rise), so a setback that leaves
 the house cold in the morning is not used again (judged only when heating started at
 `recovery_start` and the heat-up rate was learnt), and the return rise measured replaces the configured one after five nights
@@ -208,12 +211,16 @@ room's table shows it as *Kept above setpoint*). It counts only once the setpoin
 45 minutes, and not while the thermostat has none (missing, or its own window mode), so the start of a setback stays above the lowered setpoint, and a room falling back from a short peak (a shower, the sun) ends where it was, so
 neither counts. When the thermostat sees the window itself and goes off or to a frost
 setpoint, the setpoint before counts. A room without a thermostat (a stairwell with only a
-temperature sensor) counts from how warm it usually is instead of a setpoint: the lower quartile
+temperature sensor), or one whose thermostat has been off or below 10 °C for 3 hours (a guest
+room kept at frost and heated by its neighbours; its offset to the frost setpoint is not learnt),
+counts from how warm it usually is instead of a setpoint: the lower quartile
 over the last 7 days of one measurement an hour outside the night and without an open window,
-used from 24 measurements (the room's attribute `typical_level`), and its fall must reach a new
+used from 24 measurements (the room's table shows it as *Usual temperature*, until then how many
+measurements it has; attribute `typical_level`), and its fall must reach a new
 low at least twice within the 15 minutes (a sensor that reads in whole degrees steps 1 K at once
 while the room only crept across it, or flaps across that step). Without the outdoor
-temperature or the setpoint (or that level) nothing is detected. A window opened during a setback is seen only once the room is 1 K below the
+temperature (the last one counts for an hour, for this check only) or the setpoint (or that
+level) nothing is detected. A window opened during a setback is seen only once the room is 1 K below the
 lowered setpoint (plus how much warmer it is kept, once that setpoint has stood 45 minutes), and a window left open long counts as closed again once the room stops
 falling.
 

@@ -113,7 +113,10 @@ the entity is registered and when it updates the units of a changed unit system)
 automation's night setpoint = day setpoint − the setback works in the house's unit. An entity
 registered before keeps K until °F is chosen in its settings; until then an automation in °F
 must scale it by 1.8. Their
-attributes stay in K, and the dashboard names the unit of the state it shows. Without the outdoor value there is no
+attributes stay in K and °C. The dashboard names the unit of the state it shows; its advice line
+shows the current supply in the advice's unit, and its night setback section shows every
+temperature and difference in the setback's unit (Jinja macros `dk` and `dc` in
+`dashboard.SETBACK`). The other sections stay in °C and K. Without the outdoor value there is no
 setback, and the learning that needs it pauses:
 the rooms' cooling, their humidity, the window-drop check after an hour (a room without a
 window contact is not watched for a fall), the day's and the night's outdoor mean. A day is a heat-loss day only
@@ -604,14 +607,22 @@ windows/doors, motion/presence and humidity sensors.
   open (the room levels out). A room without a thermostat (a stairwell with only a temperature
   sensor) never has a setpoint: how warm it usually is stands in for it (`typical_level`, the
   room's attribute of that name): `track_level` (through `learn()`, only for a room without
-  thermostats in its options or one kept unheated, below; and only while a room with
-  thermostats is heated, not off and at a mean setpoint of `DROP_SETPOINT_MIN` or more, or the
-  house has no thermostats: a holiday or summer with
-  every thermostat off or at frost would teach a colder level that hides a window for the 7
-  days after) stores one sample of its temperature an hour, outside the night
-  and without an open window (contact or drop), for `OFFSET_DAYS` (7); their lower quartile
-  counts once there are `OFFSET_MIN_SAMPLES` (24), the lower quartile for the same reason as
-  `setpoint_offset` (hours of sun on the stairs or a warm neighbour do not raise it). Such a
+  thermostats in its options or one kept unheated, below) stores one sample of its temperature
+  an hour, outside the night and without an open window (contact or drop), for `OFFSET_DAYS`
+  (7); their lower quartile counts once there are `OFFSET_MIN_SAMPLES` (24), the lower quartile
+  for the same reason as `setpoint_offset` (hours of sun on the stairs or a warm neighbour do
+  not raise it). It learns only while the house is heated: a thermostat that heats is set to
+  `DROP_SETPOINT_MIN` or more (`RoomReading.setpoint_max`: of two in a room one may heat while
+  the other is at frost, a mean below it), or the house has no thermostats. A holiday or summer
+  with every thermostat off or at frost would teach a colder level that hides a window for the 7
+  days after. Meanwhile `HouseLearner.hold_levels` moves every room's level samples later by the
+  time since the sample before (at most `LEVEL_HOLD_GAP`, 1 h: a longer gap, Home Assistant
+  stopped, is not known to be unheated), so the 7 days count heated time only and a holiday or
+  summer longer than that keeps the level learnt before it instead of leaving the room without
+  one until 24 new samples. The history cannot hold a level over a holiday longer than the
+  recorder keeps: after a replay a room still counted from its level, without one from the
+  history, keeps the live learner's
+  (`HouseLearner.keep_levels`). Such a
   room has no setback of its own, so no fast stage to keep out; the level keeps out a room
   warmer than usual falling back, and the level before a short peak. Its fall must come in
   `DROP_LEVEL_STEPS` (2) readings of the 15 minutes that each fell below all before them: the

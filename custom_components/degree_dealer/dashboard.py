@@ -140,10 +140,10 @@ REASONS = (
 )
 ADVICE = (
     """\
-{% set e = '<<advice>>' %}
+{% set e = '<<advice>>' %}{% set f = is_state_attr(e, 'unit_of_measurement', '°F') %}{% set cur = state_attr(e, 'current') %}
 {% set action = state_attr(e, 'action') %}
 {% if action is none %}[[no_advice]]{% else %}
-**[[advice]]:** {% if action == 'raise' %}[[action_raise_<<mode>>]]{% elif action == 'lower' %}[[action_lower_<<mode>>]]{% else %}[[action_hold_<<mode>>]]{% endif %} ({{ state_attr(e, 'current') }} °C → {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or '°C' }})
+**[[advice]]:** {% if action == 'raise' %}[[action_raise_<<mode>>]]{% elif action == 'lower' %}[[action_lower_<<mode>>]]{% else %}[[action_hold_<<mode>>]]{% endif %} ({% if f and cur is not none %}{{ (cur | float * 1.8 + 32) | round(1) }} °F{% else %}{{ cur }} °C{% endif %} → {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or '°C' }})
 
 {% set reason = state_attr(e, 'reason') %}"""
     + "".join(f"{{% {'if' if i == 0 else 'elif'} reason == '{reason}' %}}[[reason_{reason}]]" for i, reason in enumerate(REASONS))
@@ -153,7 +153,7 @@ ADVICE = (
 )
 
 SETBACK = """\
-{% set e = '<<setback>>' %}{% set mode = state_attr(e, 'mode') %}{% set pm = state_attr(e, 'preview_mode') %}{% set m = state_attr(e, 'missing') or [] %}
+{% set e = '<<setback>>' %}{% set f = is_state_attr(e, 'unit_of_measurement', '°F') %}{% macro dk(v, f, s='') %}{% if v is not defined or v is none %}-{% elif f %}{{ (v | float * 1.8) | round(1) }} °F{{ s }}{% else %}{{ v }} K{{ s }}{% endif %}{% endmacro %}{% macro dc(v, f) %}{% if v is not defined or v is none %}-{% elif f %}{{ (v | float * 1.8 + 32) | round(1) }} °F{% else %}{{ v }} °C{% endif %}{% endmacro %}{% set mode = state_attr(e, 'mode') %}{% set pm = state_attr(e, 'preview_mode') %}{% set m = state_attr(e, 'missing') or [] %}
 {% if states(e) in ['unknown', 'unavailable'] %}{% if not m and states(e) == 'unknown' and state_attr(e, 'window_start') is not none %}**[[setback_no_plan]]**{% endif %}
 {% elif mode == 'test' or pm == 'test' %}**[[setback_test]]: {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or 'K' }}**
 {% elif states(e) | float(0) > 0 %}**[[setback_worth_it]]: {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or 'K' }}**
@@ -172,29 +172,29 @@ SETBACK = """\
 |---|---|
 | [[setback_mode]] | {% if mode == 'test' %}[[mode_test]]{% elif mode == 'advice' %}[[mode_advice]]{% elif mode == 'preview' %}[[mode_preview]]{% if pm == 'test' %} ([[mode_test]]){% endif %}{% else %}-{% endif %} |
 | [[setback_window]] | {% if state_attr(e, 'window_start') and state_attr(e, 'window_end') %}{{ as_timestamp(state_attr(e, 'window_start')) | timestamp_custom('%H:%M') }} - {{ as_timestamp(state_attr(e, 'window_end')) | timestamp_custom('%H:%M') }}{% else %}-{% endif %} |
-| [[comfort]] | {{ state_attr(e, 'comfort_temperature') }} °C |
-| [[outdoor]] | {{ state_attr(e, 'outdoor_temperature') }} °C{% if state_attr(e, 'outdoor_source') == 'forecast' %} ([[outdoor_forecast]]){% elif state_attr(e, 'outdoor_source') == 'current' %} ([[outdoor_now]]){% endif %} |
+| [[comfort]] | {{ dc(state_attr(e, 'comfort_temperature'), f) }} |
+| [[outdoor]] | {{ dc(state_attr(e, 'outdoor_temperature'), f) }}{% if state_attr(e, 'outdoor_source') == 'forecast' %} ([[outdoor_forecast]]){% elif state_attr(e, 'outdoor_source') == 'current' %} ([[outdoor_now]]){% endif %} |
 | [[recovery_start]] | {{ as_timestamp(state_attr(e, 'recovery_start')) | timestamp_custom('%H:%M') if state_attr(e, 'recovery_start') else '-' }} |
-| [[model_best]] | {{ state_attr(e, 'model_best') if state_attr(e, 'model_best') is not none else '-' }} K |
+| [[model_best]] | {{ dk(state_attr(e, 'model_best'), f) }} |
 | [[explore]] | {% if state_attr(e, 'exploring') %}[[explore_on]]{% else %}[[explore_off]]{% endif %} |
-| [[test_nights]] | {% for depth, count in (state_attr(e, 'test_nights') or {}).items() %}{{ depth }} K: {{ count }}/{{ state_attr(e, 'test_nights_wanted') }}{% if not loop.last %}, {% endif %}{% endfor %} |
-| [[return_rise]] | {{ state_attr(e, 'return_rise') }} K ({% if state_attr(e, 'return_rise_learnt') %}[[learnt]]{% else %}[[configured]]{% endif %}) |
+| [[test_nights]] | {% for depth, count in (state_attr(e, 'test_nights') or {}).items() %}{{ dk(depth, f) }}: {{ count }}/{{ state_attr(e, 'test_nights_wanted') }}{% if not loop.last %}, {% endif %}{% endfor %} |
+| [[return_rise]] | {{ dk(state_attr(e, 'return_rise'), f) }} ({% if state_attr(e, 'return_rise_learnt') %}[[learnt]]{% else %}[[configured]]{% endif %}) |
 | [[cooling_model]] | {% if state_attr(e, 'cooling_model') == 'two_stage' %}[[cooling_two_stage]]{% else %}[[cooling_single]]{% if state_attr(e, 'two_stage_learnt') %} ([[two_stage_shadow]]){% endif %}{% endif %} |
-{% set low = state_attr(e, 'min_room_temperature') %}{% if low is not none %}| [[min_room]] | {{ low }} °C{% if state_attr(e, 'mould_no_outdoor') %} ([[mould_no_outdoor]]){% elif state_attr(e, 'mould_raised') %} ([[mould_min_set_by]] {{ state_attr(e, 'mould_room') }}: {{ state_attr(e, 'mould_min_temperature') }} °C){% endif %} |
-{% endif %}{% set n = state_attr(e, 'last_night') %}{% if n %}| [[last_night]] | {{ n.date }}: {{ n.depth if n.depth is not none else '-' }} K, [[lowest_temperature]] {{ n.lowest if n.lowest is not none else '-' }} °C, {% if n.comfort_reached is none %}[[comfort_unknown]]{% elif n.comfort_reached %}[[comfort_ok]]{% else %}[[comfort_missed]]{% endif %}{% if n.return_rise is not none %}, [[return_rise]] {{ n.return_rise }} K{% endif %}{% if not n.valid %} ([[night_invalid]]){% endif %} |
-{% endif %}{% set c = state_attr(e, 'model_check') or {} %}{% if c.drop or c.saving_kwh or c.recovery_hours or c.outdoor %}{% set s = c.drop %}{% if s %}| [[check_drop]] | [[predicted]] {{ s.predicted }} K, [[measured]] {{ s.measured }} K, ± {{ s.mean_abs_error }} K ({{ s.nights }} [[nights]]) |
+{% set low = state_attr(e, 'min_room_temperature') %}{% if low is not none %}| [[min_room]] | {{ dc(low, f) }}{% if state_attr(e, 'mould_no_outdoor') %} ([[mould_no_outdoor]]){% elif state_attr(e, 'mould_raised') %} ([[mould_min_set_by]] {{ state_attr(e, 'mould_room') }}: {{ dc(state_attr(e, 'mould_min_temperature'), f) }}){% endif %} |
+{% endif %}{% set n = state_attr(e, 'last_night') %}{% if n %}| [[last_night]] | {{ n.date }}: {{ dk(n.depth, f) }}, [[lowest_temperature]] {{ dc(n.lowest, f) }}, {% if n.comfort_reached is none %}[[comfort_unknown]]{% elif n.comfort_reached %}[[comfort_ok]]{% else %}[[comfort_missed]]{% endif %}{% if n.return_rise is not none %}, [[return_rise]] {{ dk(n.return_rise, f) }}{% endif %}{% if not n.valid %} ([[night_invalid]]){% endif %} |
+{% endif %}{% set c = state_attr(e, 'model_check') or {} %}{% if c.drop or c.saving_kwh or c.recovery_hours or c.outdoor %}{% set s = c.drop %}{% if s %}| [[check_drop]] | [[predicted]] {{ dk(s.predicted, f) }}, [[measured]] {{ dk(s.measured, f) }}, ± {{ dk(s.mean_abs_error, f) }} ({{ s.nights }} [[nights]]) |
 {% endif %}{% set s = c.saving_kwh %}{% if s %}| [[check_saving]] | [[predicted]] {{ s.predicted }} kWh, [[measured]] {{ s.measured }} kWh, ± {{ s.mean_abs_error }} kWh ({{ s.nights }} [[nights]]) |
 {% endif %}{% set s = c.recovery_hours %}{% if s %}| [[check_recovery]] | [[predicted]] {{ s.predicted }} h, [[measured]] {{ s.measured }} h, ± {{ s.mean_abs_error }} h ({{ s.nights }} [[nights]]{% if s.unfinished %}, {{ s.unfinished }} [[check_unfinished]]{% endif %}) |
-{% endif %}{% set s = c.outdoor %}{% if s %}| [[check_outdoor]] | [[predicted]] {{ s.predicted }} °C, [[measured]] {{ s.measured }} °C, ± {{ s.mean_abs_error }} K ({{ s.nights }} [[nights]]) |
-{% endif %}{% set s = c.two_stage %}{% if s %}| [[check_two_stage]] | ± {{ s.drop_error }} K, ± {{ s.kelvin_hours_error }} K·h; [[cooling_single]] ± {{ s.single_drop_error }} K, ± {{ s.single_kelvin_hours_error }} K·h ({{ s.distinct_nights }}/{{ s.nights }} [[nights]]) |
+{% endif %}{% set s = c.outdoor %}{% if s %}| [[check_outdoor]] | [[predicted]] {{ dc(s.predicted, f) }}, [[measured]] {{ dc(s.measured, f) }}, ± {{ dk(s.mean_abs_error, f) }} ({{ s.nights }} [[nights]]) |
+{% endif %}{% set s = c.two_stage %}{% if s %}| [[check_two_stage]] | ± {{ dk(s.drop_error, f) }}, ± {{ dk(s.kelvin_hours_error, f, '·h') }}; [[cooling_single]] ± {{ dk(s.single_drop_error, f) }}, ± {{ dk(s.single_kelvin_hours_error, f, '·h') }} ({{ s.distinct_nights }}/{{ s.nights }} [[nights]]) |
 {% endif %}{% else %}| [[model_check]] | [[check_none]] |
-{% endif %}{% if state_attr(e, 'worth_it') %}| [[lowest_temperature]] | {{ state_attr(e, 'best_lowest_temperature') }} °C |
+{% endif %}{% if state_attr(e, 'worth_it') %}| [[lowest_temperature]] | {{ dc(state_attr(e, 'best_lowest_temperature'), f) }} |
 | [[net]] | {{ state_attr(e, 'best_net') }} <<currency>> |
 {% endif %}
 {% set options = state_attr(e, 'options') or [] %}{% if options %}
 | [[depth]] | [[saving]] | [[penalty]] | [[net]] |
 |---|---|---|---|
-{% for o in options %}| {{ o.depth }} K | {{ o.saving_kwh }} kWh / {{ o.saving_cost }} <<currency>> | {{ o.penalty_cost }} <<currency>> | {{ o.net }} <<currency>> |
+{% for o in options %}| {{ dk(o.depth, f) }} | {{ o.saving_kwh }} kWh / {{ o.saving_cost }} <<currency>> | {{ o.penalty_cost }} <<currency>> | {{ o.net }} <<currency>> |
 {% endfor %}{% endif %}"""
 
 MODEL = """\

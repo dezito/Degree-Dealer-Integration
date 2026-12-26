@@ -154,10 +154,18 @@ async def test_learning_again_keeps_the_nights_and_the_plan(hass: HomeAssistant,
     coordinator.learner.nights = [record]
     coordinator.learner.exploring = True
     coordinator.learner.night_plan = plan
+    # the living room kept unheated with a level held over a holiday longer than the recorder
+    # keeps; the bath counts from its setpoint
+    living, bath = (room["area_id"] for room in entry.options["rooms"])
+    samples = [[(now - timedelta(hours=hour)).isoformat(), 18.0] for hour in range(1, 25)]
+    coordinator.learner.room(living).unheated_since = (now - timedelta(days=30)).isoformat()
+    coordinator.learner.room(living).level_samples = list(samples)
+    coordinator.learner.room(bath).level_samples = list(samples)
     await coordinator.async_learn_from_history()
     learner = coordinator.learner
     assert learner.history["status"] == "done"
     assert (learner.exploring, learner.night_plan) == (True, plan)
+    assert (learner.room(living).typical_level(now), learner.room(bath).typical_level(now)) == (18.0, None)
     # the recorded night once, with its verdict
     assert [night for night in learner.nights if night["date"] == record["date"]] == [record]
 

@@ -87,6 +87,10 @@ CONF_NIGHT_END = "night_end"
 CONF_MANUAL_UA = "manual_heat_loss_coefficient"
 # a room within this margin below its setpoint has reached it; further below it is cold
 CONF_SETPOINT_MARGIN = "setpoint_margin"
+# the year's aconto (money per month, 0: none) and the fixed charges per year it covers (the
+# subscription, the power charge, ...), for the settlement of the year (return_excess sensor)
+CONF_ACONTO_PER_MONTH = "aconto_per_month"
+CONF_FIXED_CHARGES_PER_YEAR = "fixed_charges_per_year"
 
 PLANT_KEYS = (
     CONF_SUPPLY,
@@ -115,6 +119,8 @@ ECONOMY_KEYS = (
     CONF_NIGHT_END,
     CONF_MANUAL_UA,
     CONF_SETPOINT_MARGIN,
+    CONF_ACONTO_PER_MONTH,
+    CONF_FIXED_CHARGES_PER_YEAR,
 )
 
 # Sidebar dashboard
@@ -146,5 +152,7 @@ def default_options() -> dict[str, Any]:
         CONF_NIGHT_END: "06:00:00",
         CONF_MANUAL_UA: 0.0,
         CONF_SETPOINT_MARGIN: 0.3,
+        CONF_ACONTO_PER_MONTH: 0.0,
+        CONF_FIXED_CHARGES_PER_YEAR: 0.0,
         CONF_DASHBOARD: True,
     }

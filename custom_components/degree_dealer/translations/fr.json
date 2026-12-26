@@ -101,7 +101,9 @@
           "night_start": "La nuit commence",
           "night_end": "La nuit se termine",
           "manual_heat_loss_coefficient": "Coefficient de perte thermique (W/K)",
-          "setpoint_margin": "Marge de consigne"
+          "setpoint_margin": "Marge de consigne",
+          "aconto_per_month": "Acompte mensuel",
+          "fixed_charges_per_year": "Frais fixes par an"
         },
         "data_description": {
           "heat_price": "Votre prix variable par kWh de chaleur, taxes incluses.",
@@ -113,7 +115,9 @@
           "max_setback": "Abaissement maximal en K sous la température de confort.",
           "night_end": "Les pièces doivent être de nouveau à la température de confort à cette heure.",
           "manual_heat_loss_coefficient": "0 pour l’apprendre à partir des données du compteur. Indiquez-la si vous n’avez pas de données de compteur ou si vous connaissez la valeur.",
-          "setpoint_margin": "Une pièce qui est au plus à ce nombre de K sous sa consigne l’a atteinte; plus bas, elle compte comme froide."
+          "setpoint_margin": "Une pièce qui est au plus à ce nombre de K sous sa consigne l’a atteinte; plus bas, elle compte comme froide.",
+          "aconto_per_month": "Ce que vous versez chaque mois au fournisseur en acompte pour la chaleur de l'année. 0 si vous ne payez pas d'acompte ; aucun décompte n'est alors affiché.",
+          "fixed_charges_per_year": "Abonnement, part puissance et autres frais fixes par an couverts par l'acompte. Ils sont ajoutés au coût prévu de l'année. 0 s'il n'y en a pas."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "La nuit commence",
           "night_end": "La nuit se termine",
           "manual_heat_loss_coefficient": "Coefficient de perte thermique (W/K)",
-          "setpoint_margin": "Marge de consigne"
+          "setpoint_margin": "Marge de consigne",
+          "aconto_per_month": "Acompte mensuel",
+          "fixed_charges_per_year": "Frais fixes par an"
         },
         "data_description": {
           "heat_price": "Votre prix variable par kWh de chaleur, taxes incluses.",
@@ -240,7 +246,9 @@
           "max_setback": "Abaissement maximal en K sous la température de confort.",
           "night_end": "Les pièces doivent être de nouveau à la température de confort à cette heure.",
           "manual_heat_loss_coefficient": "0 pour l’apprendre à partir des données du compteur. Indiquez-la si vous n’avez pas de données de compteur ou si vous connaissez la valeur.",
-          "setpoint_margin": "Une pièce qui est au plus à ce nombre de K sous sa consigne l’a atteinte; plus bas, elle compte comme froide."
+          "setpoint_margin": "Une pièce qui est au plus à ce nombre de K sous sa consigne l’a atteinte; plus bas, elle compte comme froide.",
+          "aconto_per_month": "Ce que vous versez chaque mois au fournisseur en acompte pour la chaleur de l'année. 0 si vous ne payez pas d'acompte ; aucun décompte n'est alors affiché.",
+          "fixed_charges_per_year": "Abonnement, part puissance et autres frais fixes par an couverts par l'acompte. Ils sont ajoutés au coût prévu de l'année. 0 s'il n'y en a pas."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Tester les abaissements"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "Le tableau de bord Degree Dealer enregistré utilise d'anciennes cartes",
+      "description": "Le tableau de bord Degree Dealer utilise désormais ses propres cartes. Le tableau de bord que vous avez enregistré dans Home Assistant utilise toujours les anciennes cartes intégrées, et cette copie enregistrée est affichée à la place du nouveau tableau de bord. Pour obtenir le nouveau : ouvrez le tableau de bord Degree Dealer, choisissez **Modifier**, puis les trois points (⋮) et **Éditeur de configuration brute**. Supprimez tout et enregistrez : le tableau de bord généré s'affiche à nouveau. La réparation disparaît lorsque la copie enregistrée utilise les nouvelles cartes."
     }
   }
 }

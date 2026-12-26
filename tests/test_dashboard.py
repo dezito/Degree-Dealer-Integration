@@ -14,6 +14,8 @@ from custom_components.degree_dealer.dashboard import (
     ADVICE,
     LANGUAGES,
     MODEL,
+    NIGHTS,
+    RETURN,
     ROOM,
     SETBACK,
     TEXTS_DIR,
@@ -30,12 +32,24 @@ SOURCE = Path(dd.__file__).read_text(encoding="utf-8")
 
 
 def _cards(config: dict) -> list[dict]:
-    return [card for view in config["views"] for section in view["sections"] for card in section["cards"]]
+    return [card for view in config["views"] for section in view.get("sections", []) for card in section["cards"]]
+
+
+def _rows(config: dict) -> list[str]:
+    return [row["entity"] for card in _cards(config) if card["type"] == "custom:degree-dealer-status-card" for row in card["entities"]]
+
+
+def _charts(config: dict) -> list[dict]:
+    return [card for card in _cards(config) if card["type"] == "custom:degree-dealer-chart-card"]
+
+
+def _chart(config: dict, span: str) -> dict:
+    return next(chart for chart in _charts(config) if chart["graph_span"] == span)
 
 
 def test_every_language_has_the_same_texts_and_all_used_keys() -> None:
     english = set(json.loads((TEXTS_DIR / "en.json").read_text(encoding="utf-8"))["dashboard"])
-    templates = [SETBACK, MODEL, ROOM, dd.MOULD] + [ADVICE.replace("<<mode>>", mode) for mode in ("supply", "return")]
+    templates = [SETBACK, MODEL, ROOM, dd.MOULD, NIGHTS, RETURN] + [ADVICE.replace("<<mode>>", mode) for mode in ("supply", "return")]
     used = {key for template in templates for key in re.findall(r"\[\[(\w+)\]\]", template)}
     used |= {f"reason_{reason}" for reason in dd.REASONS}
     used |= set(re.findall(r'texts\["(\w+)"\]', SOURCE))
@@ -70,19 +84,46 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     assert overview["title"] == "Overblik"
     assert len(overview["sections"]) == 4
     assert len(rooms_view["sections"]) == 3
-    tiles = [card for card in _cards(config) if card["type"] == "tile"]
-    entities = [card["entity"] for card in tiles]
+    # only Degree Dealer's own cards
+    assert {card["type"] for card in _cards(config)} == {f"custom:degree-dealer-{kind}-card" for kind in ("heading", "markdown", "status", "chart")}
+    entities = _rows(config)
     assert "sensor.dd_supply_advice" in entities and "binary_sensor.stue_vindue" in entities
     assert "sensor.dd_return_limit_advice" not in entities
-    button = next(card for card in tiles if card["entity"] == "button.dd_learn_from_history")
-    assert button["tap_action"]["perform_action"] == "button.press"
-    switch = next(card for card in tiles if card["entity"] == "switch.dd_explore_setback")
-    assert switch["tap_action"]["action"] == "toggle"
-    graph = next(card for card in _cards(config) if card["type"] == "history-graph")
-    # the outdoor sensor is not configured, so it is left out
-    assert graph["entities"] == ["sensor.supply", "sensor.return", "sensor.dd_supply_advice"]
+    assert {"button.dd_learn_from_history", "switch.dd_explore_setback"} <= set(entities)
+    # Degree Dealer's own rows are named without the device, the plant's and the rooms' keep their names
+    own = next(card for card in _cards(config) if card["type"].endswith("status-card"))
+    assert own["entities"][0] == {"entity": "sensor.dd_indoor_temperature", "name": {"type": "entity"}}
+    assert {"entity": "sensor.supply"} in next(card for card in _cards(config) if {"entity": "sensor.supply"} in card.get("entities", []))["entities"]
+    # the house's last 4 days: the nights, outdoor (not configured, so left out), indoor, supply, return, advice, demand
+    house = _chart(config, "4d")
+    assert [series["entity"] for series in house["series"]] == [
+        "sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.supply", "sensor.return", "sensor.dd_supply_advice", "sensor.dd_heat_demand"
+    ]
+    assert "nights" in house["series"][0]["data_generator"] and house["series"][0]["yaxis_id"] == "percent"
+    # the heat per day of the model check: measured columns and the predicted line
+    energy = _chart(config, "365d")
+    assert energy["span"] == {"end": "day", "trim_to": True}
+    assert [(series["type"], series["entity"]) for series in energy["series"]] == [("column", "sensor.dd_heat_loss_coefficient"), ("line", "sensor.dd_heat_loss_coefficient")]
+    assert "d.measured" in energy["series"][0]["data_generator"] and "d.predicted" in energy["series"][1]["data_generator"]
+    # a room's last 3 days: no temperature sensor, so the thermostat's temperature, and its setpoint
+    room = _chart(config, "72h")
+    assert [series["entity"] for series in room["series"]] == ["climate.stue", "climate.stue"]
+    # a thermostat attribute's history comes from the compressed history (the series' own history is the state only)
+    assert ["(p.a || {}).current_temperature" in series["data_generator"] for series in room["series"]] == [True, False]
+    assert "(p.a || {}).temperature" in room["series"][1]["data_generator"] and "history" not in room["series"][1]
+    # every series is named and has its unit; the entity series draw their recorded history
+    for chart in _charts(config):
+        assert all(series["name"] and "unit" in series for series in chart["series"])
+        assert all(series.get("history") is True for series in chart["series"] if "data_generator" not in series)
+    assert [series["unit"] for series in house["series"]] == ["", " °C", " °C", " °C", " °C", " %"]
+    # the nights table and the year's return
+    assert any("state_attr(e, 'nights')" in card.get("content", "") for card in _cards(config))
+    assert any("annual_return" in card.get("content", "") for card in _cards(config))
+    # no debug tab without the switch
+    assert len(config["views"]) == 2
     text = json.dumps(config, ensure_ascii=False)
-    assert "[[" not in text and "<<" not in text
+    # every text and value filled in (the graphs' JavaScript has its own [[ ]])
+    assert not re.search(r"\[\[\w+\]\]", text) and "<<" not in text
     assert "'stue'" in text and "Læs mere" in text and "DKK" in text and "Sænk fremløbet" in text
 
 
@@ -91,8 +132,9 @@ def test_dashboard_for_return_limit_and_without_control() -> None:
     sensors = {key: f"sensor.dd_{key}" for key in dd.SENSOR_KEYS}
     plant = {"supply": "sensor.supply", "return": "sensor.return", "outdoor": None, "reference": None, "return_limit": "number.limit"}
     config = build_dashboard(texts, sensors, plant, [], "DKK", "return")
-    graph = next(card for card in _cards(config) if card["type"] == "history-graph")
-    assert graph["entities"] == ["sensor.supply", "sensor.return", "sensor.dd_return_limit_advice", "number.limit"]
+    house = _chart(config, "4d")
+    assert [series["entity"] for series in house["series"]][2:5] == ["sensor.supply", "sensor.return", "sensor.dd_return_limit_advice"]
+    assert house["series"][5]["entity"] == "number.limit" and house["series"][5]["curve"] == "stepline"
     assert "Lower the return limit" in json.dumps(config)
     config = build_dashboard(texts, sensors, plant, [], "DKK", "none")
     text = json.dumps(config)
@@ -204,3 +246,162 @@ async def test_no_dashboard_when_turned_off(hass: HomeAssistant, entry) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert "degree-dealer" not in hass.data[LOVELACE_DATA].dashboards
+
+
+def test_room_graph_uses_the_sensors_and_shows_every_setpoint_and_valve() -> None:
+    texts = load_texts("en")
+    room = {
+        "area_id": "stue",
+        "name": "Stue",
+        "climate_entity_ids": ["climate.stue", "climate.kokken"],
+        "temperature_entity_ids": ["sensor.stue_temperature"],
+        "valve_entity_ids": ["sensor.stue_valve"],
+    }
+    config = build_dashboard(texts, {}, {}, [room], "DKK")
+    chart = _chart(config, "72h")
+    # the room's temperature is the sensor's (as Degree Dealer reads it), the thermostats only give their setpoints
+    assert [(series["entity"], series.get("attribute"), series.get("name")) for series in chart["series"]] == [
+        ("sensor.stue_temperature", None, "Temperature"),
+        ("climate.stue", None, "Setpoint 1"),
+        ("climate.kokken", None, "Setpoint 2"),
+        ("sensor.stue_valve", None, "Valve demand"),
+    ]
+    # in °F, as Home Assistant gives the states and attributes
+    config = build_dashboard(texts, {}, {}, [room], "DKK", temperature_unit="°F")
+    assert [series["unit"] for series in _chart(config, "72h")["series"]] == [" °F", " °F", " °F", " %"]
+    # the humidity sensors on the percent axis
+    config = build_dashboard(texts, {}, {}, [{**room, "humidity_entity_ids": ["sensor.stue_humidity"]}], "DKK")
+    humidity = _chart(config, "72h")["series"][-1]
+    assert (humidity["entity"], humidity["yaxis_id"], humidity["name"]) == ("sensor.stue_humidity", "percent", "Humidity")
+    assert [axis["id"] for axis in chart["yaxis"]] == ["temperature", "percent"]
+    # a room without any entity has no graph; without sensors or valves the overview has no house graph
+    config = build_dashboard(texts, {}, {}, [{"area_id": "loft", "name": "Loft"}], "DKK")
+    assert _charts(config) == []
+
+
+def test_debug_tab_only_with_the_switch() -> None:
+    config = build_dashboard(load_texts("en"), {}, {}, [], "DKK", "none", debug=True)
+    assert config["views"][-1]["strategy"] == {"type": "custom:degree-dealer-effects"}
+
+
+async def test_nights_table_and_the_years_return_render(hass: HomeAssistant) -> None:
+    texts = load_texts("en")
+    nights = [
+        {"date": "2026-01-10", "start": "2026-01-10T22:00:00+01:00", "end": "2026-01-11T06:00:00+01:00", "depth": 2.0, "lowest": 20.1,
+         "comfort_reached": True, "comfort_at": "2026-01-11T05:40:00+01:00", "return_rise": 3.5, "valid": True},
+        {"date": "2026-01-09", "start": "2026-01-09T22:00:00+01:00", "end": "2026-01-10T06:00:00+01:00", "depth": 1.0, "lowest": None,
+         "comfort_reached": False, "comfort_at": None, "return_rise": None, "valid": False},
+        {"date": "2026-01-08", "start": "2026-01-08T22:00:00+01:00", "end": "2026-01-09T06:00:00+01:00", "depth": 0.0, "lowest": 21.5,
+         "comfort_reached": None, "comfort_at": None, "return_rise": None, "valid": True},
+    ]
+    hass.states.async_set("sensor.setback", "1.0", {"unit_of_measurement": "K", "nights": nights})
+    content = dd._fill(NIGHTS, texts, setback="sensor.setback")
+    rendered = Template(content, hass).async_render(parse_result=False)
+    lines = [line for line in rendered.splitlines() if line.startswith("| 2026")]
+    assert lines[1] == "| 2026-01-09 | 1.0 K | - | cold morning | - | No |"
+    assert lines[2] == "| 2026-01-08 | 0.0 K | 21.5 °C | - | - | Yes |"
+    assert lines[0].startswith("| 2026-01-10 | 2.0 K | 20.1 °C | ") and lines[0].endswith(" | 3.5 K | Yes |")
+    # in °F: the setback in °F degrees, the temperatures in °F
+    hass.states.async_set("sensor.setback", "1.8", {"unit_of_measurement": "°F", "nights": nights[:1]})
+    rendered = Template(content, hass).async_render(parse_result=False)
+    assert "| 3.6 °F | 68.2 °F |" in rendered and "| 6.3 °F | Yes |" in rendered
+    # no nights yet
+    hass.states.async_set("sensor.setback", "unknown", {})
+    assert texts["nights_none"] in Template(content, hass).async_render(parse_result=False)
+
+    hass.states.async_set("sensor.excess", "-2.0", {"unit_of_measurement": "K", "annual_return": 33.0, "penalty_temperature": 35.0, "year_kwh": 4200})
+    content = dd._fill(RETURN, texts, return_excess="sensor.excess")
+    rendered = Template(content, hass).async_render(parse_result=False)
+    assert "| This year's return | 33.0 °C |" in rendered and "35.0 °C (2.0 K below)" in rendered and "| Heat this year | 4200 kWh |" in rendered
+    hass.states.async_set("sensor.excess", "1.0", {"unit_of_measurement": "°F", "annual_return": 36.0, "penalty_temperature": 35.0, "year_kwh": None})
+    rendered = Template(content, hass).async_render(parse_result=False)
+    assert "96.8 °F" in rendered and "(1.8 °F above)" in rendered and "| Heat this year | - kWh |" in rendered
+    # without a usable tariff
+    hass.states.async_set("sensor.excess", "1.0", {"unit_of_measurement": "K", "annual_return": None, "penalty_temperature": None, "year_kwh": None})
+    rendered = Template(content, hass).async_render(parse_result=False)
+    assert "| This year's return | - |" in rendered and "below" not in rendered and "above" not in rendered
+
+
+async def test_a_copy_saved_with_the_old_cards_raises_the_repair_until_reset(hass: HomeAssistant, entry, hass_storage) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.degree_dealer.dashboard_repair import saved_copy_issue
+
+    hass_storage[f"degree_dealer.{entry.entry_id}.dashboard_custom"] = {
+        "version": 1,
+        "key": f"degree_dealer.{entry.entry_id}.dashboard_custom",
+        "data": {"config": {"views": [{"sections": [{"type": "grid", "cards": [{"type": "tile", "entity": "sensor.x"}]}]}]}},
+    }
+    set_plant(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    issues = ir.async_get(hass)
+    assert issues.async_get_issue("degree_dealer", saved_copy_issue(entry.entry_id)) is not None
+    dashboard = hass.data[LOVELACE_DATA].dashboards["degree-dealer"]
+    # saving a copy with the new cards clears it, an old one raises it again, a reset clears it
+    await dashboard.async_save({"views": [{"cards": [{"type": "custom:degree-dealer-status-card", "entities": []}]}]})
+    assert issues.async_get_issue("degree_dealer", saved_copy_issue(entry.entry_id)) is None
+    await dashboard.async_save({"views": [{"cards": [{"type": "history-graph", "entities": []}]}]})
+    assert issues.async_get_issue("degree_dealer", saved_copy_issue(entry.entry_id)) is not None
+    await dashboard.async_delete()
+    assert issues.async_get_issue("degree_dealer", saved_copy_issue(entry.entry_id)) is None
+
+
+def test_the_js_smoke_test_renders_the_dashboards_charts() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_cards", Path(__file__).parent / "frontend" / "gen_cards.py")
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    assert gen.CARDS.read_text(encoding="utf-8") == gen.text(), "run: python tests/frontend/gen_cards.py"
+    # the smoke test's made-up history must also be in Home Assistant's compressed format
+    assert "a: { current_temperature" in (Path(__file__).parent / "frontend" / "smoke_test.js").read_text(encoding="utf-8")
+
+
+def test_insights_only_on_the_status_card_and_the_new_charts() -> None:
+    texts = load_texts("en")
+    sensors = {key: f"sensor.dd_{key}" for key in dd.SENSOR_KEYS}
+    config = build_dashboard(texts, sensors, {"supply": "sensor.supply", "weather": "weather.home"}, [], "DKK", "supply", temperature_unit="°F")
+    statuses = [card for card in _cards(config) if card["type"].endswith("status-card")]
+    # the tiles for tonight and the advice only on the status section's card, which has both sensors as rows
+    assert [card["insights"] for card in statuses] == [True, False, False, False, False]
+    assert {"entity": "sensor.dd_night_setback", "name": {"type": "entity"}} in statuses[0]["entities"]
+    # without an outdoor sensor the weather entity's temperature, from its attribute history (cached)
+    outdoor = _chart(config, "4d")["series"][1]
+    assert outdoor["entity"] == "weather.home" and "(p.a || {}).temperature" in outdoor["data_generator"]
+    assert "__degreeDealerHistory" in outdoor["data_generator"] and "300000" in outdoor["data_generator"]
+    # last night and tonight: measured indoor, the two predicted curves in °F
+    night = _chart(config, "48h")
+    assert night["span"] == {"end": "day", "offset": "+8h"}
+    assert [series.get("data_generator", "").count(key) > 0 for series, key in zip(night["series"][2:], ("last_night_curve", "plan_curve"))] == [True, True]
+    assert "const F = true" in night["series"][3]["data_generator"]
+    # the return by month: year to date, each month and the penalty temperature
+    months = _chart(config, "730d")
+    assert ["m.year_return" in months["series"][0]["data_generator"], "m.return" in months["series"][1]["data_generator"]] == [True, True]
+    assert "'penalty_temperature' === 'penalty_temperature'" in months["series"][2]["data_generator"]
+    # without the setback sensor no night chart
+    config = build_dashboard(texts, {**sensors, "night_setback": None}, {}, [], "DKK", "none")
+    assert all(chart["graph_span"] != "48h" for chart in _charts(config))
+
+
+async def test_the_years_cost_and_aconto_render(hass: HomeAssistant) -> None:
+    texts = load_texts("en")
+    content = dd._fill(RETURN, texts, return_excess="sensor.excess", currency="DKK")
+    base = {"unit_of_measurement": "K", "annual_return": 33.0, "penalty_temperature": 35.0, "year_kwh": 4200}
+    hass.states.async_set("sensor.excess", "-2.0", {**base, "year_heat_cost": 3150.0, "year_tariff_cost": -84.0, "year_projected_kwh": 11800, "year_projected_cost": 9500.0,
+                                                    "aconto_paid": 9000.0, "aconto_year": 9600.0, "settlement": 100.0})
+    rendered = Template(content, hass).async_render(parse_result=False)
+    for expected in ("| Heat this year, cost | 3150.00 DKK |", "| Return tariff this year | 84.00 DKK (bonus) |", "| Whole year (expected) | 11800 kWh, 9500.00 DKK |",
+                     "| Aconto paid | 9000.00 DKK (of 9600.00 DKK) |", "| Expected settlement | 100.00 DKK back |"):
+        assert expected in rendered, expected
+    hass.states.async_set("sensor.excess", "-2.0", {**base, "year_heat_cost": 3150.0, "year_tariff_cost": 12.5, "year_projected_kwh": None, "year_projected_cost": None,
+                                                    "aconto_paid": 9000.0, "aconto_year": 9600.0, "settlement": None})
+    rendered = Template(content, hass).async_render(parse_result=False)
+    assert "| Return tariff this year | 12.50 DKK |" in rendered and "| Whole year (expected) | - |" in rendered and "| Expected settlement | - |" in rendered
+    # a settlement to pay
+    hass.states.async_set("sensor.excess", "-2.0", {**base, "aconto_paid": 900.0, "aconto_year": 3600.0, "settlement": -29610.31})
+    assert "| Expected settlement | 29610.31 DKK to pay |" in Template(content, hass).async_render(parse_result=False)
+    # without an aconto no aconto rows; without a tariff no tariff cost
+    hass.states.async_set("sensor.excess", "-2.0", {**base, "year_heat_cost": None, "year_tariff_cost": None, "aconto_paid": None})
+    rendered = Template(content, hass).async_render(parse_result=False)
+    assert "| Return tariff this year | - |" in rendered and "| Heat this year, cost | - |" in rendered and "Aconto" not in rendered and "settlement" not in rendered

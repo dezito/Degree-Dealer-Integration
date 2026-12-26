@@ -101,7 +101,9 @@
           "night_start": "Natten starter",
           "night_end": "Natten slutter",
           "manual_heat_loss_coefficient": "Varmetapskoeffisient (W/K)",
-          "setpoint_margin": "Settpunktmargin"
+          "setpoint_margin": "Settpunktmargin",
+          "aconto_per_month": "Forskuddsbetaling per måned",
+          "fixed_charges_per_year": "Faste avgifter per år"
         },
         "data_description": {
           "heat_price": "Din variable pris per kWh varme inkl. avgifter.",
@@ -113,7 +115,9 @@
           "max_setback": "Største senking i K under komforttemperaturen.",
           "night_end": "Rommene må være tilbake på komforttemperatur til dette tidspunktet.",
           "manual_heat_loss_coefficient": "0 for å lære den fra målerdataene. Sett den hvis du ikke har målerdata eller kjenner verdien.",
-          "setpoint_margin": "Et rom som er høyst så mange K under settpunktet sitt, har nådd det; lenger under telles som kaldt."
+          "setpoint_margin": "Et rom som er høyst så mange K under settpunktet sitt, har nådd det; lenger under telles som kaldt.",
+          "aconto_per_month": "Det du betaler til leverandøren hver måned som forskudd på årets varme. 0 hvis du ikke betaler forskudd; da vises ingen oppgjør.",
+          "fixed_charges_per_year": "Abonnement, effektavgift og andre faste avgifter per år som forskuddet dekker. De legges til årets beregnede kostnad. 0 hvis det ikke finnes noen."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "Natten starter",
           "night_end": "Natten slutter",
           "manual_heat_loss_coefficient": "Varmetapskoeffisient (W/K)",
-          "setpoint_margin": "Settpunktmargin"
+          "setpoint_margin": "Settpunktmargin",
+          "aconto_per_month": "Forskuddsbetaling per måned",
+          "fixed_charges_per_year": "Faste avgifter per år"
         },
         "data_description": {
           "heat_price": "Din variable pris per kWh varme inkl. avgifter.",
@@ -240,7 +246,9 @@
           "max_setback": "Største senking i K under komforttemperaturen.",
           "night_end": "Rommene må være tilbake på komforttemperatur til dette tidspunktet.",
           "manual_heat_loss_coefficient": "0 for å lære den fra målerdataene. Sett den hvis du ikke har målerdata eller kjenner verdien.",
-          "setpoint_margin": "Et rom som er høyst så mange K under settpunktet sitt, har nådd det; lenger under telles som kaldt."
+          "setpoint_margin": "Et rom som er høyst så mange K under settpunktet sitt, har nådd det; lenger under telles som kaldt.",
+          "aconto_per_month": "Det du betaler til leverandøren hver måned som forskudd på årets varme. 0 hvis du ikke betaler forskudd; da vises ingen oppgjør.",
+          "fixed_charges_per_year": "Abonnement, effektavgift og andre faste avgifter per år som forskuddet dekker. De legges til årets beregnede kostnad. 0 hvis det ikke finnes noen."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Prøv senkinger"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "Den lagrede Degree Dealer-dashbordet bruker gamle kort",
+      "description": "Degree Dealer-dashbordet bruker nå egne kort. Dashbordet du har lagret i Home Assistant, bruker fortsatt de gamle innebygde kortene, og den lagrede kopien vises i stedet for det nye dashbordet. For å få det nye dashbordet: åpne Degree Dealer-dashbordet, velg **Rediger**, deretter de tre prikkene (⋮) og **Editor for råkonfigurasjon**. Slett alt og lagre: det genererte dashbordet vises igjen. Reparasjonen forsvinner når den lagrede kopien bruker de nye kortene."
     }
   }
 }

@@ -38,8 +38,10 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
+    CONF_ACONTO_PER_MONTH,
     CONF_CONTROL_MODE,
     CONF_EXPECTED_RETURN,
+    CONF_FIXED_CHARGES_PER_YEAR,
     CONF_HEAT_ENERGY,
     CONF_HEAT_PRICE,
     CONF_MANUAL_UA,
@@ -126,7 +128,11 @@ from .model import (
     next_window,
     night_outdoor,
     plan_setback,
+    project_year_kwh,
     recent_window,
+    return_by_month,
+    simulate_setback,
+    tariff_charge,
 )
 from .nights import (
     NIGHT_TAIL,
@@ -163,6 +169,34 @@ FORECAST_TIMEOUT = 30  # seconds
 
 def _mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
+
+
+def _plain(value: Any) -> float | None:
+    """A stored number, else None (a record of an older version may lack it)."""
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+def _same_day_last_year(day: date) -> date:
+    """The same calendar day last year (28 February for a 29 February)."""
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:
+        return day.replace(year=day.year - 1, day=28)
+
+
+def _night_curve(inputs: SetbackInputs | None, window: tuple[datetime, datetime], depth: float) -> list[list[Any]] | None:
+    """The room temperature the night at this depth is predicted to follow, for the plan: [[time
+    with offset, °C]] at the window's start, every half hour and at its end (simulate_setback).
+    Worked out in real time (UTC) and shown in local time. None without a depth or the model."""
+    if not depth or inputs is None:
+        return None
+    points: list[tuple[float, float]] = []
+    simulate_setback(inputs, depth, points)
+    start = window[0].astimezone(dt_util.UTC)
+    return [
+        [dt_util.as_local(start + timedelta(hours=hours)).isoformat(), round(temperature, 2)]
+        for hours, temperature in points
+    ]
 
 
 def _round(value: float | None, digits: int = 1) -> float | None:
@@ -414,6 +448,19 @@ class DegreeDealerData:
     # the utility's tariff and the heat used so far in the calendar year it is settled on
     tariff: ReturnTariff | None = None
     year_kwh: float | None = None
+    year_kwh_until: str | None = None  # ISO date of the newest meter day in year_kwh
+    # the year's cost so far (heat, return tariff charge; a negative tariff charge is a bonus), the
+    # heat of the whole year projected from last year's weather (kWh), its cost, and the aconto
+    # settlement (money paid so far, the aconto of the year, and what it leaves: + back, - to pay)
+    year_heat_cost: float | None = None
+    year_tariff_cost: float | None = None
+    year_projected_kwh: float | None = None
+    year_projected_cost: float | None = None
+    aconto_paid: float | None = None
+    aconto_year: float | None = None
+    settlement: float | None = None
+    # the plant's return by month (model.return_by_month), oldest first
+    return_months: list[dict[str, Any]] = field(default_factory=list)
     heat_loss: HeatLossFit | None = None
     # the fit with the sun (model.fit_heat_loss_sun) and whether the heat loss coefficient is its
     # own: only once the energy check shows it predicted the meter's days better
@@ -464,6 +511,8 @@ class DegreeDealerData:
     two_stage_learnt: bool = False
     setback_shadow: list[SetbackOption] = field(default_factory=list)
     setback_missing: list[str] = field(default_factory=list)
+    # the inputs the plan's model is worked out with (the night's curve is simulated from them)
+    setback_inputs: SetbackInputs | None = None
     # the depth fixed for the coming night (nights.py), what the model alone would pick, the
     # deepest setback allowed, the valid nights per test depth and the return rise learnt
     night_plan: dict[str, Any] | None = None
@@ -476,6 +525,8 @@ class DegreeDealerData:
     return_rise_learnt: bool = False
     exploring: bool = False
     last_night: dict[str, Any] | None = None
+    # every night kept (learning.nights, oldest first): the sensor shows the last few
+    nights: list[dict[str, Any]] = field(default_factory=list)
     # shadow mode: what the plans predicted against what the nights measured (nights.model_check),
     # and the heat loss fit against the meter's days it had not seen (model.energy_check)
     model_check: dict[str, Any] | None = None
@@ -1028,12 +1079,22 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         year = str(now.year)
         year_kwh = sum(value for day, value in meter_days.items() if day.startswith(year) and day <= today)
         data.year_kwh = year_kwh if year_kwh > 0 else None
+        # the last day year_kwh holds: the projection predicts the days after it (meter lag, today)
+        data.year_kwh_until = max((day for day in meter_days if day.startswith(year) and day <= today), default=None)
         if data.tariff is not None:
             data.return_excess = round(data.tariff.annual_return - data.tariff.penalty_temperature, 1)
             data.return_excess_basis = "annual"
         elif data.return_temperature is not None and data.return_target is not None:
             data.return_excess = round(data.return_temperature - data.return_target, 1)
             data.return_excess_basis = "measured"
+        # the plant's return by month: the learnt days' mean return, weighted by the meter's kWh of the day
+        data.return_months = return_by_month(
+            [
+                (date.fromisoformat(day["date"]), day["return"], meter_days[day["date"]])
+                for day in learner.days
+                if isinstance(day.get("return"), int | float) and day["date"] in meter_days
+            ]
+        )
 
     def calculate(self, now: datetime) -> DegreeDealerData:
         options = self.options
@@ -1048,6 +1109,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             return_temperature=snapshot.return_temperature,
             learning_days=len(learner.days),
             history=dict(learner.history or {}),
+            nights=list(learner.nights),
         )
         temperatures: list[float] = []
         setpoints: list[float] = []
@@ -1174,6 +1236,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         data.fast_drop = learner.fast_drop()
         data.fast_time_constant = learner.fast_time_constant()
         data.slow_time_constant = learner.slow_time_constant()
+        self._year_costs(data, now)
 
         # night setback economics
         data.window = next_window(now, _parse_time(options[CONF_NIGHT_START]), _parse_time(options[CONF_NIGHT_END]))
@@ -1261,12 +1324,89 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 else None
             )
             used, shadow = (two_stage, inputs) if data.cooling_model == "two_stage" else (inputs, two_stage)
+            data.setback_inputs = used
             max_setback, min_saving = float(options[CONF_MAX_SETBACK]), float(options[CONF_MIN_SAVING])
             data.setback, data.setback_options = plan_setback(used, max_setback, min_saving)  # type: ignore[arg-type]
             if shadow is not None:
                 data.setback_shadow = plan_setback(shadow, max_setback, min_saving)[1]
         self._plan_night(data, now)
         return data
+
+    def _year_costs(self, data: DegreeDealerData, now: datetime) -> None:
+        """The year's cost so far, its projection to the year's end and the aconto settlement.
+
+        Money is rounded to 2 decimals, the projected kWh to whole kWh. The tariff's charge is
+        taken only from the tariff in use (data.tariff: a stale one gives None), so a missing
+        tariff never makes the year look cheaper. The projection needs the year's heat so far,
+        the heat loss fit in use and last year's weather for the days left (see _rest_of_year).
+        """
+        options = self.options
+        heat_price = float(options[CONF_HEAT_PRICE])
+        tariff, year_kwh = data.tariff, data.year_kwh
+        if year_kwh is not None:
+            data.year_heat_cost = round(year_kwh * heat_price, 2)
+        if tariff is not None and year_kwh is not None:
+            data.year_tariff_cost = round(tariff_charge(tariff, year_kwh), 2)
+        fit, sun_source = self._projection_fit(data)
+        projected = None
+        if fit is not None and year_kwh is not None:
+            start = date.fromisoformat(data.year_kwh_until) + timedelta(days=1) if data.year_kwh_until else date(now.year, 1, 1)
+            projected = project_year_kwh(year_kwh, self._rest_of_year(now, sun_source, start), fit)
+        if projected is not None:
+            data.year_projected_kwh = round(projected)
+        projected_cost = None
+        if projected is not None and tariff is not None:
+            fixed = float(options[CONF_FIXED_CHARGES_PER_YEAR])
+            projected_cost = projected * heat_price + tariff_charge(tariff, projected) + fixed
+            data.year_projected_cost = round(projected_cost, 2)
+        aconto = float(options[CONF_ACONTO_PER_MONTH])
+        if aconto > 0:
+            # the months of the calendar year begun so far, in local time (now)
+            data.aconto_paid = round(aconto * now.month, 2)
+            data.aconto_year = round(12 * aconto, 2)
+            # the aconto covers the fixed charges too: without them the settlement would look too good
+            if projected_cost is not None and float(options[CONF_FIXED_CHARGES_PER_YEAR]) > 0:
+                data.settlement = round(data.aconto_year - projected_cost, 2)
+
+    def _projection_fit(self, data: DegreeDealerData) -> tuple[HeatLossFit | None, str | None]:
+        """The heat loss fit the year is projected with, and the sun's source for a fit with the sun.
+
+        The coefficient in use: the learnt one, the learnt one with the sun, or the manual one with
+        the learnt base load. None without a fit (the base load is needed too).
+        """
+        if data.ua_source == "manual":
+            if data.heat_loss is None or data.ua is None:
+                return None, None
+            manual = HeatLossFit(
+                ua=data.ua, base_kwh_per_day=data.heat_loss.base_kwh_per_day, days=data.heat_loss.days, r2=data.heat_loss.r2
+            )
+            return manual, None
+        if data.ua_source == "learnt_sun" and data.heat_loss_sun is not None:
+            return data.heat_loss_sun, _sun_source(self.options)
+        if data.ua_source == "learnt" and data.heat_loss is not None:
+            return data.heat_loss, None
+        return None, None
+
+    def _rest_of_year(
+        self, now: datetime, sun_source: str | None, start: date | None = None
+    ) -> list[tuple[float | None, float | None, float | None]]:
+        """The days of the calendar year from start (default: after today; the day after the newest
+        meter day, so the meter's lag and today are predicted too) to its end, each as last year's (outdoor mean, indoor mean,
+        sun in kWh/m²) of the same date (a 29 February is 28 February last year). A value the learnt
+        days do not have is None; the sun only from the same source as the fit's (sun_source)."""
+        by_date = {day["date"]: day for day in self.learner.days}
+        day = start or now.date() + timedelta(days=1)
+        rows: list[tuple[float | None, float | None, float | None]] = []
+        while day.year == now.year:
+            last = _same_day_last_year(day)
+            record = by_date.get(last.isoformat(), {})
+            # the day's sun as heat_loss_sun_days reads it: kWh/m², of the source the fit uses only
+            sun = _plain(record.get("sun"))
+            same_source = sun_source is not None and record.get("sun_source") == sun_source
+            sun_kwh = sun * 24 / 1000 if same_source and sun is not None and sun >= 0 else None
+            rows.append((_plain(record.get("outdoor")), _plain(record.get("indoor")), sun_kwh))
+            day += timedelta(days=1)
+        return rows
 
     def _mould_limit(
         self, data: DegreeDealerData, humid: list[HumidRoom], factor: float, now: datetime
@@ -1431,6 +1571,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     # the day setpoint the night sets back from, kept through the night
                     "comfort": data.comfort,
                     "predicted": predicted,
+                    # the room temperature the depth is predicted to follow (sensor plan_curve)
+                    "curve": _night_curve(data.setback_inputs, data.window, depth),
                     # the mould limit the night was fixed with, kept through the night
                     "mould": {
                         "min_room_temperature": data.min_room_temperature,

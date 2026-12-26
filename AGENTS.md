@@ -114,13 +114,47 @@ alongside implementing the request. Point out assumptions that look wrong.
   fit without the sun (`energy_check.sun.better`); a fit that makes a setback pay more must
   never be used without measured days.
 
+## Dashboard cards (bundled frontend)
+
+- The cards ship in `custom_components/degree_dealer/frontend/degree-dealer-cards.js` (one file, no
+  build step), served by `cards.py` with `hass.http.async_register_static_paths` and
+  `frontend.add_extra_js_url` (the url carries a hash of the content), registered once per Home
+  Assistant and removed when the last entry unloads. Never write Lovelace resources and never
+  publish the cards as a separate HACS card. The cards load also without the dashboard option.
+- The file follows BattMind's cards: general code between `/* ---- general ---- */` and
+  `/* ---- end general ---- */` (no integration name in it; `tests/test_frontend_cards.py`),
+  Degree Dealer's part (`SPEC`, prefix `degree-dealer`, status card insights, debug demo) in the
+  integration region. In-card texts are tables for all 12 dashboard languages with the same keys.
+- The generated dashboard uses only `custom:degree-dealer-heading-card` (`heading_style: title` for
+  a section, `subtitle` within it), `-markdown-card`, `-status-card` and `-chart-card`. No
+  third-party cards, no `card_mod`. The debug tab (`custom:degree-dealer-effects`) is added only
+  while `input_boolean.dezito_show_debug_button` exists; its texts may be Danish only.
+- Chart series: an entity series needs `history: true`, a name and a unit (the builder passes
+  Home Assistant's temperature unit). `attribute` with history is not supported: a thermostat
+  attribute's history comes from a `data_generator` reading Home Assistant's compressed websocket
+  history (attributes under `a`, time `lu`, else `lc`).
+- Card-picker presets (`house`, `heat_per_day`, `room`, `year_return`) are hand-written in the
+  integration region; their Degree Dealer sensors are found through the entity registry
+  (`SPEC.anchorOf`, translation keys), never by entity id, and the plant's and rooms' entities are
+  editor options.
+- A user's saved copy is never rewritten: `dashboard_repair.py` raises a repair while it has no
+  `custom:degree-dealer-` card, re-checked on save, cleared by a reset, the dashboard option off or
+  removing the entry.
+- JS tests: `tests/frontend/` via `tests/test_frontend_js.py` (Node, or `CARDS_JS_RUNTIME`;
+  `tests/frontend/run_tests.ps1` uses VS Code's Electron without Node). `tests/frontend/cards.json`
+  is generated from the dashboard builder by `tests/frontend/gen_cards.py`; regenerate it after
+  changing a chart (`tests/test_dashboard.py` checks it).
+
 ## Code map
 
 ```text
 custom_components/degree_dealer/
 ├── __init__.py      Entry setup/unload, stored learning removed with the entry
 ├── config_flow.py   Plant, rooms (areas), one page per room, meter, economy, dashboard
-├── dashboard.py     Generated sidebar dashboard (built-in cards only), editable in the UI
+├── dashboard.py     Generated sidebar dashboard (Degree Dealer's own cards), editable in the UI
+├── dashboard_repair.py  Repair for a saved dashboard copy that still has the old built-in cards
+├── cards.py         Serves frontend/degree-dealer-cards.js (static path + extra JS url)
+├── frontend/        degree-dealer-cards.js: the bundled cards (heading, markdown, status, chart)
 ├── texts/           Dashboard texts per language ([[key]] in the templates)
 ├── discovery.py     Finds the usable entities of an area
 ├── coordinator.py   snapshot() reads states (live or history), learn() feeds learning,

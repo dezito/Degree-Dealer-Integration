@@ -5,9 +5,11 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import Event, HomeAssistant, callback
 
+from .cards import async_load_cards, async_unload_cards
 from .const import CONF_DASHBOARD, PLATFORMS
 from .coordinator import DegreeDealerCoordinator
 from .dashboard import async_remove_dashboard, async_setup_dashboard
+from .dashboard_repair import async_clear_saved_copy_issue
 
 type DegreeDealerConfigEntry = ConfigEntry[DegreeDealerCoordinator]
 
@@ -22,9 +24,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # registered before the cards are loaded: Home Assistant also runs it when a later setup step fails
+    entry.async_on_unload(lambda: async_unload_cards(hass, entry.entry_id))
+    # the dashboard cards are for every dashboard, not only the generated one: independent of the dashboard option
+    await async_load_cards(hass, entry.entry_id)
     if coordinator.options[CONF_DASHBOARD]:
         # after the platforms, so the sensors' entity ids are in the registry
         await async_setup_dashboard(hass, entry, coordinator.options)
+    else:
+        # no dashboard, so no saved copy of it to reset
+        async_clear_saved_copy_issue(hass, entry.entry_id)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
 
     @callback

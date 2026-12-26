@@ -101,7 +101,9 @@
           "night_start": "Natten börjar",
           "night_end": "Natten slutar",
           "manual_heat_loss_coefficient": "Värmeförlustkoefficient (W/K)",
-          "setpoint_margin": "Börvärdesmarginal"
+          "setpoint_margin": "Börvärdesmarginal",
+          "aconto_per_month": "Akontobetalning per månad",
+          "fixed_charges_per_year": "Fasta avgifter per år"
         },
         "data_description": {
           "heat_price": "Ditt rörliga pris per kWh värme inklusive skatter.",
@@ -113,7 +115,9 @@
           "max_setback": "Största sänkning i K under komforttemperaturen.",
           "night_end": "Rummen måste vara tillbaka på komforttemperatur vid denna tid.",
           "manual_heat_loss_coefficient": "0 för att lära sig den från mätardata. Ange den om du inte har mätardata eller känner till värdet.",
-          "setpoint_margin": "Ett rum som högst så här många K under sitt börvärde har nått det; längre ner räknas det som kallt."
+          "setpoint_margin": "Ett rum som högst så här många K under sitt börvärde har nått det; längre ner räknas det som kallt.",
+          "aconto_per_month": "Vad du betalar leverantören varje månad som akonto för årets värme. 0 om du inte betalar akonto; då visas ingen avräkning.",
+          "fixed_charges_per_year": "Abonnemang, effektavgift och andra fasta avgifter per år som akontot täcker. De läggs till årets beräknade kostnad. 0 om det inte finns några."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "Natten börjar",
           "night_end": "Natten slutar",
           "manual_heat_loss_coefficient": "Värmeförlustkoefficient (W/K)",
-          "setpoint_margin": "Börvärdesmarginal"
+          "setpoint_margin": "Börvärdesmarginal",
+          "aconto_per_month": "Akontobetalning per månad",
+          "fixed_charges_per_year": "Fasta avgifter per år"
         },
         "data_description": {
           "heat_price": "Ditt rörliga pris per kWh värme inklusive skatter.",
@@ -240,7 +246,9 @@
           "max_setback": "Största sänkning i K under komforttemperaturen.",
           "night_end": "Rummen måste vara tillbaka på komforttemperatur vid denna tid.",
           "manual_heat_loss_coefficient": "0 för att lära sig den från mätardata. Ange den om du inte har mätardata eller känner till värdet.",
-          "setpoint_margin": "Ett rum som högst så här många K under sitt börvärde har nått det; längre ner räknas det som kallt."
+          "setpoint_margin": "Ett rum som högst så här många K under sitt börvärde har nått det; längre ner räknas det som kallt.",
+          "aconto_per_month": "Vad du betalar leverantören varje månad som akonto för årets värme. 0 om du inte betalar akonto; då visas ingen avräkning.",
+          "fixed_charges_per_year": "Abonnemang, effektavgift och andra fasta avgifter per år som akontot täcker. De läggs till årets beräknade kostnad. 0 om det inte finns några."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Testa sänkningar"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "Den sparade Degree Dealer-instrumentpanelen använder gamla kort",
+      "description": "Degree Dealer-instrumentpanelen använder nu egna kort. Instrumentpanelen du sparade i Home Assistant använder fortfarande de gamla inbyggda korten, och den sparade kopian visas i stället för den nya instrumentpanelen. För att få den nya instrumentpanelen: öppna Degree Dealer-instrumentpanelen, välj **Redigera**, sedan de tre prickarna (⋮) och **Råkonfigurationsredigeraren**. Ta bort allt och spara: den genererade instrumentpanelen visas igen. Åtgärdspunkten försvinner när den sparade kopian använder de nya korten."
     }
   }
 }

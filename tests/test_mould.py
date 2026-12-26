@@ -355,13 +355,14 @@ async def test_an_open_window_and_a_mean_hours_old_still_limit_the_night(hass: H
     assert (data.mould_min_temperature, data.mould_raised) == (19.1, True)
 
 
-def test_the_rooms_view_has_the_mould_tile_and_advice() -> None:
+def test_the_rooms_view_has_the_mould_row_and_advice() -> None:
     sensors = {key: f"sensor.dd_{key}" for key in dd.SENSOR_KEYS}
     config = dd.build_dashboard(load_texts("en"), sensors, {}, [], "DKK")
     rooms = config["views"][1]["sections"][0]["cards"]
-    assert {"type": "tile", "entity": "sensor.dd_mould_risk"}.items() <= next(card for card in rooms if card["type"] == "tile").items()
-    assert any(card["type"] == "markdown" and "sensor.dd_mould_risk" in card["content"] for card in rooms)
-    # without the sensor (not created yet): no tile, no advice
+    status = next(card for card in rooms if card["type"] == "custom:degree-dealer-status-card")
+    assert status["entities"] == [{"entity": "sensor.dd_mould_risk", "name": {"type": "entity"}}]
+    assert any(card["type"] == "custom:degree-dealer-markdown-card" and "sensor.dd_mould_risk" in card["content"] for card in rooms)
+    # without the sensor (not created yet): no row, no advice
     sensors["mould_risk"] = None
     rooms = dd.build_dashboard(load_texts("en"), sensors, {}, [], "DKK")["views"][1]["sections"][0]["cards"]
-    assert [card["type"] for card in rooms] == ["heading", "markdown"]
+    assert [card["type"] for card in rooms] == ["custom:degree-dealer-heading-card", "custom:degree-dealer-markdown-card"]

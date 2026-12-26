@@ -101,7 +101,9 @@
           "night_start": "Początek nocy",
           "night_end": "Koniec nocy",
           "manual_heat_loss_coefficient": "Współczynnik strat ciepła (W/K)",
-          "setpoint_margin": "Margines wartości zadanej"
+          "setpoint_margin": "Margines wartości zadanej",
+          "aconto_per_month": "Zaliczka miesięczna",
+          "fixed_charges_per_year": "Opłaty stałe w roku"
         },
         "data_description": {
           "heat_price": "Twoja zmienna cena za kWh ciepła wraz z podatkami.",
@@ -113,7 +115,9 @@
           "max_setback": "Największe obniżenie w K poniżej temperatury komfortowej.",
           "night_end": "O tej godzinie pomieszczenia muszą wrócić do temperatury komfortowej.",
           "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość.",
-          "setpoint_margin": "Pomieszczenie, które jest najwyżej tyle K poniżej wartości zadanej, osiągnęło ją; dalej poniżej uznaje się je za zimne."
+          "setpoint_margin": "Pomieszczenie, które jest najwyżej tyle K poniżej wartości zadanej, osiągnęło ją; dalej poniżej uznaje się je za zimne.",
+          "aconto_per_month": "Kwota, którą co miesiąc płacisz dostawcy jako zaliczkę na ciepło w roku. 0, jeśli nie płacisz zaliczki; wtedy nie pokazuje się rozliczenie.",
+          "fixed_charges_per_year": "Abonament, opłata mocowa i inne opłaty stałe w roku, które pokrywa zaliczka. Dolicza się je do przewidywanego kosztu roku. 0, jeśli nie ma żadnych."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "Początek nocy",
           "night_end": "Koniec nocy",
           "manual_heat_loss_coefficient": "Współczynnik strat ciepła (W/K)",
-          "setpoint_margin": "Margines wartości zadanej"
+          "setpoint_margin": "Margines wartości zadanej",
+          "aconto_per_month": "Zaliczka miesięczna",
+          "fixed_charges_per_year": "Opłaty stałe w roku"
         },
         "data_description": {
           "heat_price": "Twoja zmienna cena za kWh ciepła wraz z podatkami.",
@@ -240,7 +246,9 @@
           "max_setback": "Największe obniżenie w K poniżej temperatury komfortowej.",
           "night_end": "O tej godzinie pomieszczenia muszą wrócić do temperatury komfortowej.",
           "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość.",
-          "setpoint_margin": "Pomieszczenie, które jest najwyżej tyle K poniżej wartości zadanej, osiągnęło ją; dalej poniżej uznaje się je za zimne."
+          "setpoint_margin": "Pomieszczenie, które jest najwyżej tyle K poniżej wartości zadanej, osiągnęło ją; dalej poniżej uznaje się je za zimne.",
+          "aconto_per_month": "Kwota, którą co miesiąc płacisz dostawcy jako zaliczkę na ciepło w roku. 0, jeśli nie płacisz zaliczki; wtedy nie pokazuje się rozliczenie.",
+          "fixed_charges_per_year": "Abonament, opłata mocowa i inne opłaty stałe w roku, które pokrywa zaliczka. Dolicza się je do przewidywanego kosztu roku. 0, jeśli nie ma żadnych."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Próbuj obniżeń"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "Zapisany pulpit Degree Dealer używa starych kart",
+      "description": "Pulpit Degree Dealer używa teraz własnych kart. Pulpit zapisany w Home Assistant nadal używa starych wbudowanych kart i ta zapisana kopia jest pokazywana zamiast nowego pulpitu. Aby otrzymać nowy pulpit: otwórz pulpit Degree Dealer, wybierz **Edytuj**, następnie trzy kropki (⋮) i **Edytor surowej konfiguracji**. Usuń wszystko i zapisz: ponownie pokaże się wygenerowany pulpit. Naprawa zniknie, gdy zapisana kopia będzie używać nowych kart."
     }
   }
 }

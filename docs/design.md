@@ -116,7 +116,8 @@ must scale it by 1.8. Their
 attributes stay in K and °C. The dashboard names the unit of the state it shows; its advice line
 shows the current supply in the advice's unit, and its night setback section shows every
 temperature and difference in the setback's unit (Jinja macros `dk` and `dc` in
-`dashboard.SETBACK`). The other sections stay in °C and K. Without the outdoor value there is no
+`dashboard.SETBACK`, shared as `dashboard.UNITS` by the nights table and the year's return).
+The other sections stay in °C and K. Without the outdoor value there is no
 setback, and the learning that needs it pauses:
 the rooms' cooling, their humidity, the window-drop check after an hour (a room without a
 window contact is not watched for a fall), the day's and the night's outdoor mean. A day is a heat-loss day only
@@ -508,6 +509,24 @@ or outage in the night leaves a gap.
   only drops the check. A heat-up that did not rise at all before the record ended counts
   too (predicted 0 h, the worst case). Nights learnt from the history have no plan and so no
   prediction.
+
+## Dashboard data
+
+Shown only, never used by the advice or the plan:
+- The year's money (`return_excess`): the heat to date × the heat price, the tariff's charge at the
+  year's return as it is (the utility's weighted value; `model.tariff_charge`, not the marginal
+  `return_tariff_cost`), and the whole calendar year expected: the rest predicted by the heat loss
+  fit in use from last year's daily outdoor and indoor means (and sun with the sun fit) of the same
+  dates from the day after the meter's newest day (its lag and today are predicted too), only with
+  at least 90 % of those days covered; the sun is needed only on the days below the fit's cutoff. Without a usable tariff there is no
+  tariff charge and no expected cost: a missing tariff never makes the year look cheaper. The
+  settlement is the year's aconto minus the expected cost, only with an aconto and the fixed
+  charges set (the aconto covers them: without them the settlement would look too good).
+- The return by month (`model.return_by_month`): the plant's return sensor's daily means weighted
+  by each day's meter kWh, per month and year to date. Measured, not the utility's volume weighting.
+- The night curve: `simulate_setback(..., curve=[])` fills the predicted room temperature of the
+  planned depth; the plan keeps it every 30 minutes over the night, and only the newest finished
+  night keeps its curve (storage does not grow with the nights).
 
 ## Design rules
 

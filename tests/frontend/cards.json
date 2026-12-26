@@ -1,0 +1,438 @@
+[
+  {
+    "src": "dashboard 730d",
+    "card": {
+      "type": "custom:degree-dealer-chart-card",
+      "header": {
+        "show": true,
+        "title": "Retur pr. måned",
+        "show_states": false
+      },
+      "graph_span": "730d",
+      "now": {
+        "show": false
+      },
+      "yaxis": [
+        {
+          "id": "temperature",
+          "decimals": 0
+        }
+      ],
+      "all_series_config": {
+        "stroke_width": 2,
+        "show": {
+          "legend_value": false,
+          "in_header": false
+        }
+      },
+      "apex_config": {
+        "chart": {
+          "height": "240px"
+        },
+        "dataLabels": {
+          "enabled": false
+        }
+      },
+      "series": [
+        {
+          "entity": "sensor.degree_dealer_demo_return_excess",
+          "name": "År til dato",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#2a78d6",
+          "float_precision": 1,
+          "data_generator": "const F = false, a = entity.attributes || {}, ms = a.months || [], c = (v) => (v === null || v === undefined ? null : F ? Number(v) * 1.8 + 32 : Number(v));\nconst at = (m) => new Date(m.month + '-15T12:00:00').getTime();\nif ('year_return' === 'penalty_temperature') return ms.length && a.penalty_temperature !== null && a.penalty_temperature !== undefined ? [[at(ms[0]), c(a.penalty_temperature)], [at(ms[ms.length - 1]), c(a.penalty_temperature)]] : [];\nreturn ms.map((m) => [at(m), c(m.year_return)]).filter((x) => x[1] !== null && isFinite(x[1]));"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_return_excess",
+          "name": "Måned",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#14b8a6",
+          "float_precision": 1,
+          "type": "column",
+          "opacity": 0.5,
+          "data_generator": "const F = false, a = entity.attributes || {}, ms = a.months || [], c = (v) => (v === null || v === undefined ? null : F ? Number(v) * 1.8 + 32 : Number(v));\nconst at = (m) => new Date(m.month + '-15T12:00:00').getTime();\nif ('return' === 'penalty_temperature') return ms.length && a.penalty_temperature !== null && a.penalty_temperature !== undefined ? [[at(ms[0]), c(a.penalty_temperature)], [at(ms[ms.length - 1]), c(a.penalty_temperature)]] : [];\nreturn ms.map((m) => [at(m), c(m.return)]).filter((x) => x[1] !== null && isFinite(x[1]));"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_return_excess",
+          "name": "Straftemperatur",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#ef4444",
+          "float_precision": 1,
+          "stroke_dash": 4,
+          "data_generator": "const F = false, a = entity.attributes || {}, ms = a.months || [], c = (v) => (v === null || v === undefined ? null : F ? Number(v) * 1.8 + 32 : Number(v));\nconst at = (m) => new Date(m.month + '-15T12:00:00').getTime();\nif ('penalty_temperature' === 'penalty_temperature') return ms.length && a.penalty_temperature !== null && a.penalty_temperature !== undefined ? [[at(ms[0]), c(a.penalty_temperature)], [at(ms[ms.length - 1]), c(a.penalty_temperature)]] : [];\nreturn ms.map((m) => [at(m), c(m.penalty_temperature)]).filter((x) => x[1] !== null && isFinite(x[1]));"
+        }
+      ],
+      "grid_options": {
+        "columns": "full"
+      },
+      "span": {
+        "end": "month",
+        "trim_to": true
+      }
+    }
+  },
+  {
+    "src": "dashboard 4d",
+    "card": {
+      "type": "custom:degree-dealer-chart-card",
+      "header": {
+        "show": false,
+        "title": "",
+        "show_states": false
+      },
+      "graph_span": "4d",
+      "now": {
+        "show": false
+      },
+      "yaxis": [
+        {
+          "id": "temperature",
+          "decimals": 0
+        },
+        {
+          "id": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "opposite": true
+        }
+      ],
+      "all_series_config": {
+        "stroke_width": 2,
+        "show": {
+          "legend_value": false,
+          "in_header": false
+        }
+      },
+      "apex_config": {
+        "chart": {
+          "height": "320px"
+        },
+        "dataLabels": {
+          "enabled": false
+        }
+      },
+      "series": [
+        {
+          "entity": "sensor.degree_dealer_demo_night_setback",
+          "name": "Nat",
+          "unit": "",
+          "yaxis_id": "percent",
+          "color": "#6366f1",
+          "float_precision": 0,
+          "type": "area",
+          "curve": "stepline",
+          "opacity": 0.12,
+          "stroke_width": 0,
+          "data_generator": "const a = entity.attributes || {}, out = [];\nconst add = (s, e) => { const x = new Date(s).getTime(), y = new Date(e).getTime(); if (isFinite(x) && isFinite(y) && y > x) out.push([x, 100], [y, 0]); };\n(a.nights || []).forEach((n) => add(n.start, n.end));\nadd(a.window_start, a.window_end);\nreturn out.sort((p, q) => p[0] - q[0]);"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_outdoor_temperature",
+          "name": "Ude",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#38bdf8",
+          "float_precision": 1,
+          "history": true
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_indoor_temperature",
+          "name": "Inde",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#f5a524",
+          "float_precision": 1,
+          "history": true
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_supply_temperature",
+          "name": "Fremløb",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#ef4444",
+          "float_precision": 1,
+          "history": true
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_return_temperature",
+          "name": "Retur",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#2a78d6",
+          "float_precision": 1,
+          "history": true
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_supply_advice",
+          "name": "Anbefaling",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#8b5cf6",
+          "float_precision": 1,
+          "history": true,
+          "curve": "stepline",
+          "stroke_dash": 4
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_heat_demand",
+          "name": "Varmebehov",
+          "unit": " %",
+          "yaxis_id": "percent",
+          "color": "#22c55e",
+          "float_precision": 0,
+          "history": true,
+          "type": "area",
+          "opacity": 0.15,
+          "stroke_width": 1
+        }
+      ],
+      "grid_options": {
+        "columns": "full"
+      }
+    }
+  },
+  {
+    "src": "dashboard 48h",
+    "card": {
+      "type": "custom:degree-dealer-chart-card",
+      "header": {
+        "show": true,
+        "title": "Sidste nat og i nat",
+        "show_states": false
+      },
+      "graph_span": "48h",
+      "now": {
+        "show": false
+      },
+      "yaxis": [
+        {
+          "id": "temperature",
+          "decimals": 0
+        },
+        {
+          "id": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "opposite": true,
+          "show": false
+        }
+      ],
+      "all_series_config": {
+        "stroke_width": 2,
+        "show": {
+          "legend_value": false,
+          "in_header": false
+        }
+      },
+      "apex_config": {
+        "chart": {
+          "height": "240px"
+        },
+        "dataLabels": {
+          "enabled": false
+        }
+      },
+      "series": [
+        {
+          "entity": "sensor.degree_dealer_demo_night_setback",
+          "name": "Nat",
+          "unit": "",
+          "yaxis_id": "percent",
+          "color": "#6366f1",
+          "float_precision": 0,
+          "type": "area",
+          "curve": "stepline",
+          "opacity": 0.12,
+          "stroke_width": 0,
+          "data_generator": "const a = entity.attributes || {}, out = [];\nconst add = (s, e) => { const x = new Date(s).getTime(), y = new Date(e).getTime(); if (isFinite(x) && isFinite(y) && y > x) out.push([x, 100], [y, 0]); };\n(a.nights || []).forEach((n) => add(n.start, n.end));\nadd(a.window_start, a.window_end);\nreturn out.sort((p, q) => p[0] - q[0]);"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_indoor_temperature",
+          "name": "Inde",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#f5a524",
+          "float_precision": 1,
+          "history": true
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_night_setback",
+          "name": "Forudsagt sidste nat",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#9ca3af",
+          "float_precision": 1,
+          "stroke_dash": 4,
+          "data_generator": "const F = false;\nreturn (((entity.attributes || {}).last_night_curve) || []).map((p) => [new Date(p[0]).getTime(), F ? Number(p[1]) * 1.8 + 32 : Number(p[1])]).filter((x) => isFinite(x[0]) && isFinite(x[1]));"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_night_setback",
+          "name": "Forudsagt i nat",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#8b5cf6",
+          "float_precision": 1,
+          "stroke_dash": 4,
+          "data_generator": "const F = false;\nreturn (((entity.attributes || {}).plan_curve) || []).map((p) => [new Date(p[0]).getTime(), F ? Number(p[1]) * 1.8 + 32 : Number(p[1])]).filter((x) => isFinite(x[0]) && isFinite(x[1]));"
+        }
+      ],
+      "grid_options": {
+        "columns": "full"
+      },
+      "span": {
+        "end": "day",
+        "offset": "+8h"
+      }
+    }
+  },
+  {
+    "src": "dashboard 365d",
+    "card": {
+      "type": "custom:degree-dealer-chart-card",
+      "header": {
+        "show": true,
+        "title": "Varme pr. døgn (dage under 12 °C)",
+        "show_states": false
+      },
+      "graph_span": "365d",
+      "now": {
+        "show": false
+      },
+      "yaxis": [
+        {
+          "id": "energy",
+          "min": 0,
+          "decimals": 0
+        }
+      ],
+      "all_series_config": {
+        "stroke_width": 2,
+        "show": {
+          "legend_value": false,
+          "in_header": false
+        }
+      },
+      "apex_config": {
+        "chart": {
+          "height": "240px"
+        },
+        "dataLabels": {
+          "enabled": false
+        }
+      },
+      "series": [
+        {
+          "entity": "sensor.degree_dealer_demo_heat_loss_coefficient",
+          "name": "Målt",
+          "unit": " kWh",
+          "yaxis_id": "energy",
+          "color": "#14b8a6",
+          "float_precision": 1,
+          "type": "column",
+          "data_generator": "return ((entity.attributes || {}).energy_days || []).filter((d) => d.measured !== null && d.measured !== undefined).map((d) => [new Date(d.date + 'T12:00:00').getTime(), d.measured]);"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_heat_loss_coefficient",
+          "name": "Model",
+          "unit": " kWh",
+          "yaxis_id": "energy",
+          "color": "#f5a524",
+          "float_precision": 1,
+          "type": "line",
+          "data_generator": "return ((entity.attributes || {}).energy_days || []).filter((d) => d.predicted !== null && d.predicted !== undefined).map((d) => [new Date(d.date + 'T12:00:00').getTime(), d.predicted]);"
+        }
+      ],
+      "grid_options": {
+        "columns": "full"
+      },
+      "span": {
+        "end": "day",
+        "trim_to": true
+      }
+    }
+  },
+  {
+    "src": "dashboard 72h",
+    "card": {
+      "type": "custom:degree-dealer-chart-card",
+      "header": {
+        "show": true,
+        "title": "Sidste 3 døgn",
+        "show_states": false
+      },
+      "graph_span": "72h",
+      "now": {
+        "show": false
+      },
+      "yaxis": [
+        {
+          "id": "temperature",
+          "decimals": 0
+        },
+        {
+          "id": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "opposite": true
+        }
+      ],
+      "all_series_config": {
+        "stroke_width": 2,
+        "show": {
+          "legend_value": false,
+          "in_header": false
+        }
+      },
+      "apex_config": {
+        "chart": {
+          "height": "220px"
+        },
+        "dataLabels": {
+          "enabled": false
+        }
+      },
+      "series": [
+        {
+          "entity": "climate.degree_dealer_demo_room",
+          "name": "Temperatur",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#f5a524",
+          "float_precision": 1,
+          "data_generator": "const cache = (window.__degreeDealerHistory = window.__degreeDealerHistory || new Map()), id = entity.entity_id, hit = cache.get(id);\nif (!hit || Date.now() - hit.at > 300000 || hit.start > start.getTime()) cache.set(id, { at: Date.now(), start: start.getTime(), r: hass.callWS({ type: 'history/history_during_period', start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: [id], minimal_response: false, no_attributes: false, significant_changes_only: false }).catch((e) => { cache.delete(id); throw e; }) });\nconst r = await cache.get(id).r;\nconst out = ((r && r[entity.entity_id]) || []).map((p) => [(p.lu !== undefined ? p.lu : p.lc) * 1000, Number((p.a || {}).current_temperature)]).filter((x) => isFinite(x[0]) && isFinite(x[1]));\nconst now = Number((entity.attributes || {}).current_temperature);\nif (isFinite(now)) out.push([Date.now(), now]);\nreturn out;"
+        },
+        {
+          "entity": "climate.degree_dealer_demo_room",
+          "name": "Setpunkt",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#9ca3af",
+          "float_precision": 1,
+          "curve": "stepline",
+          "stroke_dash": 4,
+          "data_generator": "const cache = (window.__degreeDealerHistory = window.__degreeDealerHistory || new Map()), id = entity.entity_id, hit = cache.get(id);\nif (!hit || Date.now() - hit.at > 300000 || hit.start > start.getTime()) cache.set(id, { at: Date.now(), start: start.getTime(), r: hass.callWS({ type: 'history/history_during_period', start_time: start.toISOString(), end_time: end.toISOString(), entity_ids: [id], minimal_response: false, no_attributes: false, significant_changes_only: false }).catch((e) => { cache.delete(id); throw e; }) });\nconst r = await cache.get(id).r;\nconst out = ((r && r[entity.entity_id]) || []).map((p) => [(p.lu !== undefined ? p.lu : p.lc) * 1000, Number((p.a || {}).temperature)]).filter((x) => isFinite(x[0]) && isFinite(x[1]));\nconst now = Number((entity.attributes || {}).temperature);\nif (isFinite(now)) out.push([Date.now(), now]);\nreturn out;"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_valve",
+          "name": "Ventilbehov",
+          "unit": " %",
+          "yaxis_id": "percent",
+          "color": "#22c55e",
+          "float_precision": 0,
+          "history": true,
+          "type": "area",
+          "opacity": 0.15,
+          "stroke_width": 1
+        }
+      ],
+      "grid_options": {
+        "columns": "full"
+      }
+    }
+  }
+]

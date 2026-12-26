@@ -101,7 +101,9 @@
           "night_start": "Night starts",
           "night_end": "Night ends",
           "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)",
-          "setpoint_margin": "Setpoint margin"
+          "setpoint_margin": "Setpoint margin",
+          "aconto_per_month": "Aconto payment per month",
+          "fixed_charges_per_year": "Fixed charges per year"
         },
         "data_description": {
           "heat_price": "Your variable price per kWh of heat including taxes.",
@@ -113,7 +115,9 @@
           "max_setback": "Largest setback in K below the comfort temperature.",
           "night_end": "The rooms must be back at comfort temperature at this time.",
           "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
-          "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold."
+          "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold.",
+          "aconto_per_month": "What you pay the utility each month towards the year's heat (aconto). 0 if you pay no aconto; then no settlement is shown.",
+          "fixed_charges_per_year": "Subscription, power charge and other fixed charges per year that the aconto covers. They are added to the year's projected cost. 0 if there are none."
         }
       },
       "dashboard": {
@@ -228,7 +232,9 @@
           "night_start": "Night starts",
           "night_end": "Night ends",
           "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)",
-          "setpoint_margin": "Setpoint margin"
+          "setpoint_margin": "Setpoint margin",
+          "aconto_per_month": "Aconto payment per month",
+          "fixed_charges_per_year": "Fixed charges per year"
         },
         "data_description": {
           "heat_price": "Your variable price per kWh of heat including taxes.",
@@ -240,7 +246,9 @@
           "max_setback": "Largest setback in K below the comfort temperature.",
           "night_end": "The rooms must be back at comfort temperature at this time.",
           "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
-          "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold."
+          "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold.",
+          "aconto_per_month": "What you pay the utility each month towards the year's heat (aconto). 0 if you pay no aconto; then no settlement is shown.",
+          "fixed_charges_per_year": "Subscription, power charge and other fixed charges per year that the aconto covers. They are added to the year's projected cost. 0 if there are none."
         }
       },
       "dashboard": {
@@ -317,6 +325,12 @@
       "explore_setback": {
         "name": "Try setbacks"
       }
+    }
+  },
+  "issues": {
+    "dashboard_saved_copy_old": {
+      "title": "The saved Degree Dealer dashboard uses old cards",
+      "description": "Degree Dealer's dashboard now uses its own cards. The dashboard you saved in Home Assistant still uses the old built-in cards, and that saved copy is shown instead of the new dashboard. To get the new dashboard, open the Degree Dealer dashboard, choose **Edit**, then the three dots (⋮) and **Raw configuration editor**. Delete everything and save: the generated dashboard is shown again. This repair goes away when the saved copy uses the new cards."
     }
   }
 }

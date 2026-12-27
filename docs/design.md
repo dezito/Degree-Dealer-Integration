@@ -876,6 +876,15 @@ saved money = saved kWh * heat price - return tariff of the heat put back
   today's UA, prices and tariff, so past days change a little as UA is learnt. The history shows every day of the
   meter; the others count with their cost and as nothing saved.
 - A replay of the history keeps the days measured live (`HouseLearner.keep_lowering`).
+- The days before the recorded states (`earlier.py`): the replay notes each room's setpoints while Degree Dealer did not
+  control it, and `usual_setbacks` makes the usual start, end, day and night temperature per weekday of them (at least 3 nights,
+  and half of those seen; stored as `HouseLearner.own_setbacks`, as a later replay may only see Degree Dealer's own). The hourly
+  statistics of the room sensors then go through `track_lowering` with that schedule. The day temperature is the median of the 3
+  hours before the start, never above the afternoon's median or the recorded setpoint. A night counts only when the room cooled
+  0.5 K and at least half of it was heated back up, so a year without the setback, or with other times, normally gives nothing or
+  too little (a room the sun warmed all day and again the next morning can still look like one). The mean is over all rooms: one
+  without a sensor, or with an extra heat source (when it ran is not known), counts as not lowered. Fewer than 3 nights seen do
+  not replace a stored setback. Such days have `estimated`; a measured day always replaces it.
 
 ### Messages (`notifier.py`)
 

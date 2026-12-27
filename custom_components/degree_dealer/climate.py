@@ -31,7 +31,7 @@ async def async_setup_entry(
 class RoomClimate(DegreeDealerRoomEntity, ClimateEntity):
     """The room's target. A change here holds until the plan's next change (preset manual)."""
 
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
     _attr_preset_modes = [PRESET_PLAN, PRESET_MANUAL]
     _attr_supported_features = (
@@ -53,11 +53,11 @@ class RoomClimate(DegreeDealerRoomEntity, ClimateEntity):
         return next((room for room in rooms if room.area_id == self.area_id), None)
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         return self._status.temperature if self._status else None
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         return self.room.target
 
     @property

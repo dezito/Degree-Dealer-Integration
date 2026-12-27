@@ -7,12 +7,13 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, Platform
-from homeassistant.core import Event, HassJob, HomeAssistant, ServiceCall, callback
+from homeassistant.core import CoreState, Event, HassJob, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.issue_registry import async_delete_issue
 from homeassistant.helpers.service import async_register_platform_entity_service
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
 from .cards import async_load_cards, async_unload_cards
@@ -104,6 +105,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry)
         coordinator.note_unit(event.time_fired)
 
     entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, _config_updated))
+    if hass.state is not CoreState.running:
+        # the integrations of the sensors may load after this one: what was missing is there now, not only at the next update
+        async def _started(_hass: HomeAssistant) -> None:
+            await coordinator.async_request_refresh()
+
+        entry.async_on_unload(async_at_started(hass, _started))
     if replay_pending:
         # first start, or one that did not finish (restart during the replay, no recorder yet, a failure): learn from
         # everything the recorder has, in the background

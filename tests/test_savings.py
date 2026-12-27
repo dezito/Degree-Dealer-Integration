@@ -161,13 +161,13 @@ def test_the_heat_and_the_money_of_a_day() -> None:
 
 
 def test_the_year_the_months_and_the_history() -> None:
-    saved = [Day(date(2025, 12, 31), 100, 10, 8.0, 1.0), Day(date(2026, 1, 1), 100, 20, 16.0, 2.0), Day(date(2026, 1, 2), 100, 20, 10.0, 3.0)]
+    saved = [Day(date(2025, 12, 31), 100, 10, 8.0, 1.0), Day(date(2026, 1, 1), 100, 20, 16.0, 2.0, estimated=True), Day(date(2026, 1, 2), 100, 20, 10.0, 3.0)]
     kwh = {date(2026, 1, 3): 50.0, date(2026, 1, 9): 1.0} | {day.day: day.kwh for day in saved}
     days = metered(kwh, saved, {date(2026, 1, 3): 14.04})
     result = summary(days, 0.8, date(2026, 1, 4))
     # the 3rd has no known saving: its cost counts, and nothing saved; a day in the future does not count
     assert result["year"] == {
-        "since": "2026-01-01", "days": 3, "counted": 2, "kwh": 250, "saved_kwh": 40,
+        "since": "2026-01-01", "days": 3, "counted": 2, "estimated": 1, "kwh": 250, "saved_kwh": 40,
         "cost": 200.0, "cost_without": 226.0, "saved_cost": 26.0, "percent": 17,
     }
     assert result["total"]["days"] == 4 and result["total"]["saved_cost"] == 34.0

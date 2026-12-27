@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Ylin paluuraja",
           "supply_reference_entity_id": "Menoveden lämpötilan viite (valinnainen)",
           "supply_min_temperature": "Alin menoveden lämpötila",
-          "supply_max_temperature": "Ylin menoveden lämpötila"
+          "supply_max_temperature": "Ylin menoveden lämpötila",
+          "boiler_entity_id": "Kattilan kytkin (valinnainen)"
         },
         "data_description": {
           "heat_source": "Mikä lämmittää talon. Se määrää, mitä tietoja kysytään ja onko paluuvedellä tariffi.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "Neuvo ei koskaan mene tämän yli.",
           "supply_reference_entity_id": "Menoveden lämpötila, jota säädin tavoittelee. Neuvo on sen suhteen; ilman sitä käytetään mitattua menoa. Vain menoveden ohjaukseen.",
           "supply_min_temperature": "Neuvo ei koskaan mene tämän alle (menoveden säätö).",
-          "supply_max_temperature": "Neuvo ei koskaan mene tämän yli (menoveden säätö)."
+          "supply_max_temperature": "Neuvo ei koskaan mene tämän yli (menoveden säätö).",
+          "boiler_entity_id": "Kytkin tai rele, joka antaa kattilan lämmittää pattereita, kojelaudan Ohjaa kattilaa -toimintoa varten. Kattilassa on oltava oma termostaatti ja turvalaitteet, eikä kytkin saa sammuttaa lämmintä käyttövettä tai jäätymissuojaa."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen.",
       "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa.",
       "plant_sensors_required": "Kaukolämpö tarvitsee sekä meno- että paluuveden anturin.",
-      "valve_twice": "Venttiili on jo käytössä toisessa huoneessa."
+      "valve_twice": "Venttiili on jo käytössä toisessa huoneessa.",
+      "own_entity": "Valittuna on Degree Dealerin oma entiteetti. Valitse lämmityksen ohjaimen tai kattilan entiteetti."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Ylin paluuraja",
           "supply_reference_entity_id": "Menoveden lämpötilan viite (valinnainen)",
           "supply_min_temperature": "Alin menoveden lämpötila",
-          "supply_max_temperature": "Ylin menoveden lämpötila"
+          "supply_max_temperature": "Ylin menoveden lämpötila",
+          "boiler_entity_id": "Kattilan kytkin (valinnainen)"
         },
         "data_description": {
           "heat_source": "Mikä lämmittää talon. Se määrää, mitä tietoja kysytään ja onko paluuvedellä tariffi.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "Neuvo ei koskaan mene tämän yli.",
           "supply_reference_entity_id": "Menoveden lämpötila, jota säädin tavoittelee. Neuvo on sen suhteen; ilman sitä käytetään mitattua menoa. Vain menoveden ohjaukseen.",
           "supply_min_temperature": "Neuvo ei koskaan mene tämän alle (menoveden säätö).",
-          "supply_max_temperature": "Neuvo ei koskaan mene tämän yli (menoveden säätö)."
+          "supply_max_temperature": "Neuvo ei koskaan mene tämän yli (menoveden säätö).",
+          "boiler_entity_id": "Kytkin tai rele, joka antaa kattilan lämmittää pattereita, kojelaudan Ohjaa kattilaa -toimintoa varten. Kattilassa on oltava oma termostaatti ja turvalaitteet, eikä kytkin saa sammuttaa lämmintä käyttövettä tai jäätymissuojaa."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen.",
       "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa.",
       "plant_sensors_required": "Kaukolämpö tarvitsee sekä meno- että paluuveden anturin.",
-      "valve_twice": "Venttiili on jo käytössä toisessa huoneessa."
+      "valve_twice": "Venttiili on jo käytössä toisessa huoneessa.",
+      "own_entity": "Valittuna on Degree Dealerin oma entiteetti. Valitse lämmityksen ohjaimen tai kattilan entiteetti."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Kylmäjakso"
+      },
+      "plant_control": {
+        "name": "Säädä lämmitysjärjestelmää"
+      },
+      "boiler_control": {
+        "name": "Ohjaa kattilaa"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Lasku kylmäjakson aikana"
+      },
+      "boiler_run_minutes": {
+        "name": "Kattila: lyhin käynti"
+      },
+      "boiler_pause_minutes": {
+        "name": "Kattila: lyhin tauko"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Viestit kohteeseen",
         "state": {
           "none": "Ei mitään"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Kattila, kun Degree Dealer pysähtyy",
+        "state": {
+          "on": "Päällä (oma termostaatti päättää)",
+          "off": "Pois"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "Lisälämmönlähde ei sammu",
       "description": "Degree Dealer on yrittänyt sammuttaa tämän useaan kertaan, mutta se ilmoittaa yhä olevansa päällä: {heaters}. Tarkista se nyt ja sammuta käsin. Degree Dealer yrittää edelleen, ja tämä korjaus poistuu, kun se on sammutettu."
+    },
+    "plant_not_keeping": {
+      "title": "Lämmityksen säädin ei pidä arvoa",
+      "description": "Degree Dealer kirjoittaa neuvonsa kohteeseen {entity}, mutta arvo ei pysy. Se jätetään rauhaan vuorokaudeksi ja yritetään sitten uudelleen. Jos tämä jatkuu, ota Säädä lämmitysjärjestelmää pois käytöstä."
+    },
+    "boiler_not_answering": {
+      "title": "Kattilan kytkin ei vastaa",
+      "description": "{entity} ei tee, mitä Degree Dealer pyytää. Tarkista kytkin tai ota Ohjaa kattilaa pois käytöstä."
     }
   },
   "exceptions": {

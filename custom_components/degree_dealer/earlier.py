@@ -8,6 +8,7 @@ really cooled then and was heated up again: only such a night counts, by the sam
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, tzinfo
+import math
 from statistics import median
 from typing import Any
 
@@ -97,6 +98,73 @@ def usual_setbacks(own: OwnSetpoints, until: datetime) -> dict[str, dict[str, li
             if chosen:
                 usual[area][str(weekday)] = [round(median(night[index] for night in chosen), 2) for index in range(4)]
     return usual
+
+
+def usual_levels(own: OwnSetpoints, until: datetime) -> dict[str, float]:
+    """{area: the usual setpoint in the evening before a setback}: also of a room without one."""
+    levels = {}
+    for area, changes in own.changes.items():
+        seen = []
+        evening = datetime.combine(changes[0][0].date(), NOON, changes[0][0].tzinfo) + EVENING
+        while evening < until:
+            before = [value for at, value in changes if at <= evening]
+            if before and before[-1] is not None:
+                seen.append(before[-1])
+            evening += timedelta(days=1)
+        if len(seen) >= NIGHTS_MIN:
+            levels[area] = round(median(seen), 2)
+    return levels
+
+
+def _cooled(hours: float, depth: float, drive: float, time_constant: float) -> float:
+    """Kelvin hours below the day temperature after so many hours, cooling towards the outdoor temperature (drive K colder) until
+    the thermostat holds the room depth K lower."""
+    if hours <= 0 or drive <= 0 or depth <= 0:
+        return 0.0
+    reached = -time_constant * math.log(1 - depth / drive) if depth < drive else math.inf
+    falling = min(hours, reached)
+    return drive * (falling - time_constant * (1 - math.exp(-falling / time_constant))) + depth * (hours - falling)
+
+
+def assumed_day(
+    day: date, outdoor: float, rooms: list[str], setbacks: dict[str, dict[str, list[float]]], levels: dict[str, float], time_constants: dict[str, float]
+) -> dict[str, float] | None:
+    """A day nothing was recorded of, had the thermostats run their usual setback: lowered (mean K), regained (K) and the
+    setpoints' mean and drop. None when no room's setpoints are known.
+
+    rooms: every room of the house; one without a known setback counts as not lowered. The heating up after the setback, when
+    the rooms are still colder, is not counted."""
+    below = regained = 0.0
+    means, drops = [], []
+    for area in rooms:
+        usual, low_hours, drop = setbacks.get(area) or {}, 0.0, 0.0
+        for evening, offset in ((day - timedelta(days=1), 12.0), (day, -12.0)):
+            if (setback := usual.get(str(evening.weekday()))) is None:
+                continue
+            start, end, warm, low = setback[0] / 60 - offset, setback[1] / 60 - offset, setback[2], setback[3]
+            # hours of this day since the setback began, as it starts and as it ends
+            begun, ended = max(0.0 - start, 0.0), max(min(end, 24.0) - start, 0.0)
+            if ended <= begun:
+                continue
+            cooled = (warm - low, max(warm - outdoor, 0.0), time_constants[area])
+            below += _cooled(ended, *cooled) - _cooled(begun, *cooled)
+            if end <= 24.0:
+                regained += min(cooled[0], cooled[1] * (1 - math.exp(-ended / cooled[2])))
+            low_hours += ended - begun
+            drop = max(drop, warm - low)
+            drops.append(warm - low)
+        if area in levels:
+            means.append(levels[area] - drop * low_hours / 24)
+    if not means:
+        return None
+    return {
+        "lowered": below / 24 / len(rooms),
+        "regained": regained / len(rooms),
+        "recovering": 0.0,
+        "setpoint_mean": sum(means) / len(means),
+        "setpoint_day": sum(value for area, value in levels.items() if area in rooms) / len(means),
+        "setpoint_drop": sum(drops) / len(drops) if drops else 0.0,
+    }
 
 
 def _room_hours(

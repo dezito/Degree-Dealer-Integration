@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Höchste Rücklaufgrenze",
           "supply_reference_entity_id": "Vorlauf-Sollwert (optional)",
           "supply_min_temperature": "Niedrigste Vorlauftemperatur",
-          "supply_max_temperature": "Höchste Vorlauftemperatur"
+          "supply_max_temperature": "Höchste Vorlauftemperatur",
+          "boiler_entity_id": "Schalter des Kessels (optional)"
         },
         "data_description": {
           "heat_source": "Was das Haus heizt. Danach richtet sich, welche Daten abgefragt werden und ob es einen Rücklauftarif gibt.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "Die Empfehlung geht nie darüber.",
           "supply_reference_entity_id": "Die Vorlauftemperatur, die der Regler anstrebt. Die Empfehlung bezieht sich darauf; ohne ihn wird der gemessene Vorlauf verwendet. Nur bei Vorlaufregelung.",
           "supply_min_temperature": "Die Empfehlung geht nie darunter (Vorlaufregelung).",
-          "supply_max_temperature": "Die Empfehlung geht nie darüber (Vorlaufregelung)."
+          "supply_max_temperature": "Die Empfehlung geht nie darüber (Vorlaufregelung).",
+          "boiler_entity_id": "Ein Schalter oder Relais, das den Kessel die Heizkörper heizen lässt, für Kessel steuern auf dem Dashboard. Der Kessel braucht einen eigenen Thermostat und eigene Sicherheitseinrichtungen, und der Schalter darf weder Warmwasser noch Frostschutz abschalten."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "Eines der Thermostate ist schon für einen anderen Raum gewählt.",
       "heater_taken": "Die zusätzliche Wärmequelle wird bereits als Thermostat oder in einem anderen Raum verwendet.",
       "plant_sensors_required": "Fernwärme braucht den Vorlauf- und den Rücklaufsensor.",
-      "valve_twice": "Das Ventil wird bereits in einem anderen Raum verwendet."
+      "valve_twice": "Das Ventil wird bereits in einem anderen Raum verwendet.",
+      "own_entity": "Es ist eine eigene Entität von Degree Dealer gewählt. Wähle die der Heizungsregelung oder des Kessels."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Höchste Rücklaufgrenze",
           "supply_reference_entity_id": "Vorlauf-Sollwert (optional)",
           "supply_min_temperature": "Niedrigste Vorlauftemperatur",
-          "supply_max_temperature": "Höchste Vorlauftemperatur"
+          "supply_max_temperature": "Höchste Vorlauftemperatur",
+          "boiler_entity_id": "Schalter des Kessels (optional)"
         },
         "data_description": {
           "heat_source": "Was das Haus heizt. Danach richtet sich, welche Daten abgefragt werden und ob es einen Rücklauftarif gibt.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "Die Empfehlung geht nie darüber.",
           "supply_reference_entity_id": "Die Vorlauftemperatur, die der Regler anstrebt. Die Empfehlung bezieht sich darauf; ohne ihn wird der gemessene Vorlauf verwendet. Nur bei Vorlaufregelung.",
           "supply_min_temperature": "Die Empfehlung geht nie darunter (Vorlaufregelung).",
-          "supply_max_temperature": "Die Empfehlung geht nie darüber (Vorlaufregelung)."
+          "supply_max_temperature": "Die Empfehlung geht nie darüber (Vorlaufregelung).",
+          "boiler_entity_id": "Ein Schalter oder Relais, das den Kessel die Heizkörper heizen lässt, für Kessel steuern auf dem Dashboard. Der Kessel braucht einen eigenen Thermostat und eigene Sicherheitseinrichtungen, und der Schalter darf weder Warmwasser noch Frostschutz abschalten."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "Eines der Thermostate ist schon für einen anderen Raum gewählt.",
       "heater_taken": "Die zusätzliche Wärmequelle wird bereits als Thermostat oder in einem anderen Raum verwendet.",
       "plant_sensors_required": "Fernwärme braucht den Vorlauf- und den Rücklaufsensor.",
-      "valve_twice": "Das Ventil wird bereits in einem anderen Raum verwendet."
+      "valve_twice": "Das Ventil wird bereits in einem anderen Raum verwendet.",
+      "own_entity": "Es ist eine eigene Entität von Degree Dealer gewählt. Wähle die der Heizungsregelung oder des Kessels."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Kälteperiode"
+      },
+      "plant_control": {
+        "name": "Heizungsanlage anpassen"
+      },
+      "boiler_control": {
+        "name": "Kessel steuern"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Absenkung bei Kälteperiode"
+      },
+      "boiler_run_minutes": {
+        "name": "Kessel: kürzeste Laufzeit"
+      },
+      "boiler_pause_minutes": {
+        "name": "Kessel: kürzeste Pause"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Nachrichten an",
         "state": {
           "none": "Keine"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Kessel, wenn Degree Dealer stoppt",
+        "state": {
+          "on": "An (sein eigener Thermostat entscheidet)",
+          "off": "Aus"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "Eine zusätzliche Wärmequelle schaltet sich nicht ab",
       "description": "Degree Dealer hat mehrmals versucht, {heaters} abzuschalten, aber sie meldet weiterhin, dass sie an ist. Prüfe sie jetzt und schalte sie von Hand aus. Degree Dealer versucht es weiter, und diese Reparatur verschwindet, sobald sie aus ist."
+    },
+    "plant_not_keeping": {
+      "title": "Der Heizungsregler behält den Wert nicht",
+      "description": "Degree Dealer schreibt seinen Rat nach {entity}, aber der Wert bleibt nicht. Er wird einen Tag in Ruhe gelassen und dann erneut versucht. Passiert das weiterhin, schalte Heizungsanlage anpassen aus."
+    },
+    "boiler_not_answering": {
+      "title": "Der Schalter des Kessels antwortet nicht",
+      "description": "{entity} tut nicht, was Degree Dealer verlangt. Prüfe den Schalter oder schalte Kessel steuern aus."
     }
   },
   "exceptions": {

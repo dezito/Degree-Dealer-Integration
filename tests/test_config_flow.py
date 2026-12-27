@@ -198,6 +198,7 @@ async def test_the_plant_page_shows_the_fields_of_the_chosen_control_mode(hass: 
     return_mode = {"field": CONF_CONTROL_MODE, "value": "return"}
     supply_mode = {"field": CONF_CONTROL_MODE, "value": "supply"}
     assert visible == {
+        "boiler_entity_id": {"field": "heat_source", "operator": "not_eq", "value": "district_heating"},
         CONF_RETURN_LIMIT: return_mode,
         CONF_RETURN_LIMIT_MIN: return_mode,
         CONF_RETURN_LIMIT_MAX: return_mode,

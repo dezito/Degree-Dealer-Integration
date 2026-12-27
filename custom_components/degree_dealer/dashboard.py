@@ -548,11 +548,11 @@ RETURN = (
 
 
 HISTORY = """\
-{% set e = '<<saved>>' %}{% set F = is_state_attr('<<indoor>>', 'unit_of_measurement', '°F') %}{% macro n(v, d=2) %}{% if v is not defined or v is none %}-{% else %}{{ ('%.' ~ d ~ 'f') | format(v | float) }}{% endif %}{% endmacro %}{% macro cells(x) %}{{ n(x.kwh, 1) }} | {{ n(x.cost) }}{% if x.cost_without is not none %}<br>({{ n(x.cost_without) }}){% endif %} | {{ n(x.saved_cost) }}{% if x.saved_kwh is not none %}<br>({{ n(x.saved_kwh, 1) }} kWh){% endif %} |{% endmacro %}{% macro rows(list) %}| [[history_day]] | [[chart_outdoor]] | kWh | [[savings_cost]], <<currency>><br>([[savings_without]]) | [[saving]], <<currency>> |
-|:---|---:|---:|---:|---:|
-{% for d in list %}| **{{ d.date[8:10] }}/{{ d.date[5:7] }}** | {% if d.outdoor is none %}-{% elif F %}{{ (d.outdoor * 1.8 + 32) | round(1) }}°{% else %}{{ d.outdoor }}°{% endif %} | {{ cells(d) }}
+{% set e = '<<saved>>' %}{% set F = is_state_attr('<<indoor>>', 'unit_of_measurement', '°F') %}{% macro n(v, d=2) %}{% if v is not defined or v is none %}-{% else %}{{ ('%.' ~ d ~ 'f') | format(v | float) }}{% endif %}{% endmacro %}{% macro cells(x) %}{% set q = '≈ ' if x.assumed else '' %}{{ n(x.kwh, 1) }} | {{ n(x.cost) }}{% if x.cost_without is not none %}<br>({{ q }}{{ n(x.cost_without) }}){% endif %} | {% if x.saved_cost is not none %}{{ q }}{% endif %}{{ n(x.saved_cost) }}{% if x.saved_kwh is not none %}<br>({{ n(x.saved_kwh, 1) }} kWh){% endif %} |{% endmacro %}{% macro rows(list) %}| [[history_day]] | [[chart_outdoor]] | [[history_setpoint]]<br>([[history_setback]]) | kWh | [[savings_cost]], <<currency>><br>([[savings_without]]) | [[saving]], <<currency>> |
+|:---|---:|---:|---:|---:|---:|
+{% for d in list %}| **{{ d.date[8:10] }}/{{ d.date[5:7] }}** | {% if d.outdoor is none %}-{% elif F %}{{ (d.outdoor * 1.8 + 32) | round(1) }}°{% else %}{{ d.outdoor }}°{% endif %} | {% if d.setpoint_mean is none %}-{% else %}{{ '≈ ' if d.setpoint_assumed else '' }}{{ (d.setpoint_mean * 1.8 + 32) | round(1) if F else d.setpoint_mean }}°{% if d.setpoint_drop %}<br>(-{{ (d.setpoint_drop * 1.8) | round(1) if F else d.setpoint_drop }}°){% endif %}{% endif %} | {{ cells(d) }}
 {% endfor %}{% endmacro %}{% set h = state_attr(e, 'history') or [] %}{% set y = state_attr(e, 'year') %}{% set t = state_attr(e, 'total') %}
-{% if not h %}[[history_none]]{% else %}{% if y and y.counted %}**{% if y.saved_cost is none %}[[savings_no_tariff]]{% elif y.saved_cost >= 0 %}[[savings_saved]]: {{ n(y.saved_cost) }} <<currency>>{% else %}[[savings_lost]]: {{ n(-y.saved_cost) }} <<currency>>{% endif %}**{% if y.percent is not none %} ({{ n(y.saved_kwh, 1) }} kWh, {{ y.percent }} %){% endif %}{% else %}[[savings_none]]{% endif %}
+{% if not h %}[[history_none]]{% else %}{% if y and y.counted %}**{% if y.saved_cost is none %}[[savings_no_tariff]]{% elif y.saved_cost >= 0 %}[[savings_saved]]: {{ '≈ ' if y.assumed else '' }}{{ n(y.saved_cost) }} <<currency>>{% else %}[[savings_lost]]: {{ '≈ ' if y.assumed else '' }}{{ n(-y.saved_cost) }} <<currency>>{% endif %}**{% if y.percent is not none %} ({{ n(y.saved_kwh, 1) }} kWh, {{ y.percent }} %){% endif %}{% else %}[[savings_none]]{% endif %}
 
 {{ rows(h[:10]) }}
 {% if h | length > 10 %}<details><summary><b>[[history_more]]</b></summary>
@@ -560,7 +560,7 @@ HISTORY = """\
 {{ rows(h[10:]) }}
 </details>
 
-{% endif %}<details><summary><b>[[history_total]] {{ n(t.kwh, 1) }} kWh {{ n(t.cost) }} <<currency>>{% if t.saved_cost is not none %} ([[saving]] {{ n(t.saved_cost) }}){% endif %}</b></summary>
+{% endif %}<details><summary><b>[[history_total]] {{ n(t.kwh, 1) }} kWh {{ n(t.cost) }} <<currency>>{% if t.saved_cost is not none %} ([[saving]] {{ '≈ ' if t.assumed else '' }}{{ n(t.saved_cost) }}){% endif %}</b></summary>
 
 | [[degree_month]] | [[days_used]] | kWh | [[savings_cost]], <<currency>><br>([[savings_without]]) | [[saving]], <<currency>> |
 |:---|---:|---:|---:|---:|
@@ -664,6 +664,7 @@ SETTINGS_GROUPS = (
                 (
                     ("select", "heat_source"),
                     ("select", "control_mode"),
+                    ("switch", "plant_control"),
                     ("number", "return_limit_min_temperature"),
                     ("number", "return_limit_max_temperature"),
                     ("number", "supply_min_temperature"),
@@ -673,6 +674,12 @@ SETTINGS_GROUPS = (
                     ("number", "recovery_return_rise"),
                     ("number", "meter_lag_days"),
                 ),
+            ),
+            (
+                "section_boiler",
+                "mdi:fire",
+                "easy_boiler",
+                (("switch", "boiler_control"), ("number", "boiler_run_minutes"), ("number", "boiler_pause_minutes"), ("select", "boiler_fallback")),
             ),
             (
                 "section_learning",

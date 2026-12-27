@@ -13,7 +13,7 @@ from homeassistant.util import dt as dt_util
 import pytest
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
-from custom_components.degree_dealer.earlier import OwnSetpoints, earlier_lowering, usual_setbacks
+from custom_components.degree_dealer.earlier import OwnSetpoints, assumed_day, earlier_lowering, usual_levels, usual_setbacks
 from custom_components.degree_dealer.learning import HouseLearner
 
 from .conftest import set_climate, set_plant
@@ -71,6 +71,25 @@ def test_no_usual_setback_without_enough_nights_of_the_thermostats_own() -> None
     assert usual_setbacks(setpoints(3), MONDAY + timedelta(days=3)) == {}  # too few to know
     # Degree Dealer's own lowering is not the thermostats': nothing was seen, which is not the same as no setback
     assert usual_setbacks(setpoints(9, controlled=lambda now: True), until) == {}
+
+
+def test_a_day_nothing_was_recorded_of_takes_the_usual_setback() -> None:
+    own = setpoints(8)
+    setbacks, levels = usual_setbacks(own, MONDAY + timedelta(days=8)), usual_levels(own, MONDAY + timedelta(days=8))
+    assert levels == {"living": 21.0}
+    wednesday = (MONDAY + timedelta(days=30)).date()
+    day = assumed_day(wednesday, 0.0, ["living"], setbacks, levels, {"living": 40.0})
+    # 00:00-05:30 and 22:30-24:00 at 18 °C
+    assert day["setpoint_mean"] == pytest.approx(21 - 3 * 7 / 24, abs=0.01) and day["setpoint_drop"] == 3
+    # the same room by its hourly temperatures counts the heating up too, so rather more
+    hours = temperatures(MONDAY + timedelta(days=28), 4)
+    measured = earlier_lowering({"living": hours}, dict.fromkeys(hours, 0.0), setbacks, {"living": 40.0}, ZONE)[wednesday.isoformat()]
+    assert 0.7 * measured["lowered"] < day["lowered"] < measured["lowered"]
+    assert day["regained"] == pytest.approx(measured["regained"], rel=0.25)
+    # a room without a setback counts as not lowered; without any setpoint nothing is known
+    half = assumed_day(wednesday, 0.0, ["living", "bath"], setbacks, levels, {"living": 40.0, "bath": 40.0})
+    assert half["lowered"] == pytest.approx(day["lowered"] / 2)
+    assert assumed_day(wednesday, 0.0, ["bath"], {}, {}, {"bath": 40.0}) is None
 
 
 def test_a_window_mode_and_a_thermostat_that_is_away_change_nothing() -> None:

@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Límite de retorno máximo",
           "supply_reference_entity_id": "Referencia de temperatura de impulsión (opcional)",
           "supply_min_temperature": "Temperatura de impulsión mínima",
-          "supply_max_temperature": "Temperatura de impulsión máxima"
+          "supply_max_temperature": "Temperatura de impulsión máxima",
+          "boiler_entity_id": "Interruptor de la caldera (opcional)"
         },
         "data_description": {
           "heat_source": "Lo que calienta la casa. Determina qué datos se piden y si hay una tarifa de retorno.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "El consejo nunca sube de este valor.",
           "supply_reference_entity_id": "La temperatura de impulsión a la que apunta el controlador. El consejo se da en relación con ella; sin ella se usa la impulsión medida. Solo para el control de la impulsión.",
           "supply_min_temperature": "El consejo nunca baja de este valor (control por impulsión).",
-          "supply_max_temperature": "El consejo nunca sube de este valor (control por impulsión)."
+          "supply_max_temperature": "El consejo nunca sube de este valor (control por impulsión).",
+          "boiler_entity_id": "Un interruptor o relé que permite a la caldera calentar los radiadores, para Controlar la caldera en el panel. La caldera debe tener su propio termostato y sus protecciones, y el interruptor no debe apagar el agua caliente ni la protección contra heladas."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "Uno de los termostatos ya está elegido para otra habitación.",
       "heater_taken": "La fuente de calor extra ya se usa como termostato o en otra habitación.",
       "plant_sensors_required": "La calefacción urbana necesita los sensores de impulsión y de retorno.",
-      "valve_twice": "La válvula ya se usa en otra habitación."
+      "valve_twice": "La válvula ya se usa en otra habitación.",
+      "own_entity": "Se ha elegido una entidad propia de Degree Dealer. Elige la del regulador de calefacción o la de la caldera."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Límite de retorno máximo",
           "supply_reference_entity_id": "Referencia de temperatura de impulsión (opcional)",
           "supply_min_temperature": "Temperatura de impulsión mínima",
-          "supply_max_temperature": "Temperatura de impulsión máxima"
+          "supply_max_temperature": "Temperatura de impulsión máxima",
+          "boiler_entity_id": "Interruptor de la caldera (opcional)"
         },
         "data_description": {
           "heat_source": "Lo que calienta la casa. Determina qué datos se piden y si hay una tarifa de retorno.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "El consejo nunca sube de este valor.",
           "supply_reference_entity_id": "La temperatura de impulsión a la que apunta el controlador. El consejo se da en relación con ella; sin ella se usa la impulsión medida. Solo para el control de la impulsión.",
           "supply_min_temperature": "El consejo nunca baja de este valor (control por impulsión).",
-          "supply_max_temperature": "El consejo nunca sube de este valor (control por impulsión)."
+          "supply_max_temperature": "El consejo nunca sube de este valor (control por impulsión).",
+          "boiler_entity_id": "Un interruptor o relé que permite a la caldera calentar los radiadores, para Controlar la caldera en el panel. La caldera debe tener su propio termostato y sus protecciones, y el interruptor no debe apagar el agua caliente ni la protección contra heladas."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "Uno de los termostatos ya está elegido para otra habitación.",
       "heater_taken": "La fuente de calor extra ya se usa como termostato o en otra habitación.",
       "plant_sensors_required": "La calefacción urbana necesita los sensores de impulsión y de retorno.",
-      "valve_twice": "La válvula ya se usa en otra habitación."
+      "valve_twice": "La válvula ya se usa en otra habitación.",
+      "own_entity": "Se ha elegido una entidad propia de Degree Dealer. Elige la del regulador de calefacción o la de la caldera."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Ola de frío"
+      },
+      "plant_control": {
+        "name": "Ajustar la instalación de calefacción"
+      },
+      "boiler_control": {
+        "name": "Controlar la caldera"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Descenso durante la ola de frío"
+      },
+      "boiler_run_minutes": {
+        "name": "Caldera: funcionamiento más corto"
+      },
+      "boiler_pause_minutes": {
+        "name": "Caldera: pausa más corta"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Mensajes a",
         "state": {
           "none": "Ninguno"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Caldera cuando Degree Dealer se detiene",
+        "state": {
+          "on": "Encendida (decide su propio termostato)",
+          "off": "Apagada"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "Una fuente de calor extra no se apaga",
       "description": "Degree Dealer ha intentado apagarla varias veces, pero sigue indicando que está encendida: {heaters}. Revísala ahora y apágala a mano. Degree Dealer sigue intentándolo, y este aviso desaparece cuando esté apagada."
+    },
+    "plant_not_keeping": {
+      "title": "El regulador de calefacción no mantiene el valor",
+      "description": "Degree Dealer escribe su consejo en {entity}, pero el valor no se queda. Se deja en paz un día y luego se vuelve a intentar. Si sigue ocurriendo, desactiva Ajustar la instalación de calefacción."
+    },
+    "boiler_not_answering": {
+      "title": "El interruptor de la caldera no responde",
+      "description": "{entity} no hace lo que pide Degree Dealer. Revisa el interruptor o desactiva Controlar la caldera."
     }
   },
   "exceptions": {

@@ -22,7 +22,7 @@ from .nights import (
     trim_nights,
 )
 from .openings import OpeningMemory
-from .savings import Lowering, track_lowering
+from .savings import LOWERED, Lowering, track_lowering
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
 LEARN_SMOOTHING = 0.2  # weight of a new time constant / heat-up rate
@@ -237,6 +237,11 @@ class RoomLearner:
         state = self.lowering if isinstance(self.lowering, dict) else {}
         self.lowering, sample = track_lowering(state, now, temperature, setpoint, day, paused, cooling)
         return temperature is not None and (day is not None or self.day_setpoint is not None), sample
+
+    def setpoint_drop(self) -> float | None:
+        """K the setpoint is below the day temperature now; None while it is not lowered."""
+        day, setpoint = (self.lowering.get(key) if isinstance(self.lowering, dict) else None for key in ("day", "setpoint"))
+        return day - setpoint if day is not None and setpoint is not None and setpoint < day - LOWERED else None
 
     def track_valve(self, now: datetime, *args: Any) -> None:
         self.valve = watch_valve(self.valve if isinstance(self.valve, dict) else {}, now, *args)
@@ -829,6 +834,15 @@ class RoomLearner:
         return room
 
 
+def whole_day(record: dict[str, Any]) -> bool:
+    """The day's indoor and outdoor means are of the whole day, not of a part of it."""
+    if record.get("samples", 0) < MIN_DAY_SAMPLES or record.get("indoor") is None or record.get("outdoor") is None:
+        return False
+    # the statistics' days and days stored by an earlier version have no count
+    outdoor_samples = record.get("outdoor_samples")
+    return outdoor_samples is None or outdoor_samples >= max(MIN_DAY_SAMPLES, OUTDOOR_SHARE_MIN * record["samples"])
+
+
 @dataclass
 class HouseLearner:
     """Daily means and meter readings (for the heat loss fit) plus the rooms."""
@@ -877,6 +891,7 @@ class HouseLearner:
     openings: OpeningMemory = field(default_factory=OpeningMemory)
     # the night setback the thermostats had without Degree Dealer (earlier.usual_setbacks), from the last replay that saw it
     own_setbacks: dict[str, dict[str, list[float]]] = field(default_factory=dict)
+    own_levels: dict[str, float] = field(default_factory=dict)  # earlier.usual_levels
     # the kWh of heat per unit of the meter the stored readings were converted with
     meter_factor: float = 1.0
     meter_entity: str | None = None  # the meter that factor is for
@@ -1206,10 +1221,11 @@ class HouseLearner:
                 continue  # estimated again, or replayed: the new one
             day.pop("estimated", None)
             if day.get("samples", 0) >= MIN_DAY_SAMPLES and None not in (day.get("indoor"), day.get("outdoor")):
-                day.update({key: known[key] for key in ("lowered", "recovering", "regained", "estimated") if key in known})
+                day.update({key: known[key] for key in ("lowered", "recovering", "regained", "estimated", "setpoint_mean", "setpoint_drop") if key in known})
             else:
                 # the statistics do not have the whole day: the one measured is the better one
-                days[known["date"]] = {**known, **({"meter_kwh": day["meter_kwh"]} if day.get("meter_kwh") is not None else {})}
+                read = {key: day[key] for key in ("setpoint_mean", "setpoint_drop") if key in day}  # an earlier version did not measure them
+                days[known["date"]] = {**read, **known, **({"meter_kwh": day["meter_kwh"]} if day.get("meter_kwh") is not None else {})}
         self.days = [day for _, day in sorted(days.items())][-MAX_DAYS:]
 
     def heat_loss_sun_days(self, lag_days: int = 0, source: str = "cloud") -> list[tuple[date, float, float, float]]:
@@ -1226,11 +1242,7 @@ class HouseLearner:
         by_date = {date.fromisoformat(day["date"]): day for day in self.days}
         samples = []
         for day, record in sorted(by_date.items()):
-            if record.get("samples", 0) < MIN_DAY_SAMPLES or record.get("indoor") is None or record.get("outdoor") is None:
-                continue
-            # the statistics' days and days stored by an earlier version have no count
-            outdoor_samples = record.get("outdoor_samples")
-            if outdoor_samples is not None and outdoor_samples < max(MIN_DAY_SAMPLES, OUTDOOR_SHARE_MIN * record["samples"]):
+            if not whole_day(record):
                 continue
             if record["outdoor"] >= HEATING_LIMIT:
                 continue
@@ -1310,6 +1322,7 @@ class HouseLearner:
             "unit_changes": self.unit_changes,
             "unit_seen_at": self.unit_seen_at,
             "own_setbacks": self.own_setbacks,
+            "own_levels": self.own_levels,
             "meter_factor": self.meter_factor,
             "meter_entity": self.meter_entity,
             "level_held_at": self.level_held_at,
@@ -1334,6 +1347,7 @@ class HouseLearner:
             last_tariff=data.get("last_tariff"),
             exploring=bool(data.get("exploring", False)),
             own_setbacks=data["own_setbacks"] if isinstance(data.get("own_setbacks"), dict) else {},
+            own_levels=data["own_levels"] if isinstance(data.get("own_levels"), dict) else {},
             meter_factor=float(data.get("meter_factor") or 1.0),
             meter_entity=data.get("meter_entity"),
             night_plan=_night_plan(data.get("night_plan")),

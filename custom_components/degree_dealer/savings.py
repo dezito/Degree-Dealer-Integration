@@ -24,6 +24,9 @@ STILL_LOW_MAX = timedelta(hours=3)
 KEEP = timedelta(days=1)  # without a sample for longer, nothing is known of the lowering any more
 FROST_MAX = 10.0  # °C: a lower setpoint is a window, frost or a stopped heating, not a lower temperature
 TYPICAL_TIME_CONSTANT = 50.0  # h, until the house's own is learnt
+SLOW_TIME_CONSTANT = 150.0  # h, the same for a rough estimate, which nothing measured holds back: a slow house saves less
+HOT_WATER_SHARE = 0.2  # of a day's heat, while the house's own is not known
+ROUGH_DIFFERENCE_MIN = 5.0  # K between inside and outside: with less the day's heat says nothing of the house
 DAYS_SHOWN = 60
 MONTHS_SHOWN = 24
 
@@ -147,6 +150,10 @@ class Day:
     saved_cost: float | None = None  # less the return tariff the heating back up costs; None: that is not known
     outdoor: float | None = None
     estimated: bool = False  # from the hourly room temperatures of a day before the recorded states (earlier.py)
+    assumed: bool = False  # roughly: the thermostats' usual setback, or the heat loss from the day's own heat (rough_day)
+    setpoint_mean: float | None = None  # °C over the day, the thermostats' mean
+    setpoint_drop: float | None = None  # K it was lowered
+    setpoint_assumed: bool = False  # the thermostats' usual ones, not that day's
 
 
 def saved_days(
@@ -177,6 +184,36 @@ def saved_days(
     return days
 
 
+def rough_day(
+    day: date,
+    kwh: float,
+    outdoor: float,
+    indoor: float,
+    lowering: dict[str, float],
+    ua: float | None,
+    base: float | None,
+    time_constant: float | None,
+    heat_price: float,
+    inputs: SetbackInputs,
+    tariff_missing: bool = False,
+) -> Day | None:
+    """A day whose lowering or heat loss coefficient is not measured: what the meter's heat of that very day says a kelvin costs,
+    or the coefficient when it is known and gives less. base: the kWh a day that are not heating (hot water)."""
+    difference = indoor - outdoor
+    lowered, regained, recovering = (_number(lowering.get(key)) for key in ("lowered", "regained", "recovering"))
+    if difference < ROUGH_DIFFERENCE_MIN or lowered is None or regained is None or recovering is None:
+        return None
+    heat = max(kwh - (HOT_WATER_SHARE * kwh if base is None else base), 0.0)
+    loss = heat * 1000 / 24 / difference  # W/K
+    loss = loss if ua is None else min(loss, ua)
+    saved = loss * lowered * 24 / 1000
+    cost: float | None = saved * heat_price
+    if regained > 0 or recovering > 0:
+        put_back = loss * ((time_constant or SLOW_TIME_CONSTANT) * regained + difference * 24 * recovering) / 1000
+        cost = None if tariff_missing else saved * heat_price - return_tariff_cost(inputs, put_back)
+    return Day(day, kwh, saved, cost, outdoor, bool(lowering.get("estimated")), True)
+
+
 def metered(kwh: dict[date, float], saved: list[Day], outdoor: dict[date, float]) -> list[Day]:
     """Every day the meter has, oldest first, with what it saved where that is known."""
     known = {day.day: day for day in saved}
@@ -199,6 +236,7 @@ def _total(days: list[Day], heat_price: float) -> dict[str, Any]:
         "days": len(days),
         "counted": len(counted),
         "estimated": sum(day.estimated for day in counted),
+        "assumed": sum(day.assumed for day in counted),
         "kwh": round(kwh, 1),
         "saved_kwh": round(saved, 1) if counted else None,
         "cost": round(cost, 2),
@@ -223,7 +261,14 @@ def summary(days: list[Day], heat_price: float, today: date) -> dict[str, Any]:
         "total": _total(days, heat_price) if days else None,
         "months": [{"month": month, **_total(items, heat_price)} for month, items in sorted(months.items(), reverse=True)][:MONTHS_SHOWN],
         "history": [
-            {"date": day.day.isoformat(), "outdoor": None if day.outdoor is None else round(day.outdoor, 1)}
+            {
+                "date": day.day.isoformat(),
+                "outdoor": None if day.outdoor is None else round(day.outdoor, 1),
+                "setpoint_mean": None if day.setpoint_mean is None else round(day.setpoint_mean, 1),
+                "setpoint_drop": None if day.setpoint_drop is None else round(day.setpoint_drop, 1),
+                "setpoint_assumed": day.setpoint_assumed,
+                "assumed": day.assumed,
+            }
             | {key: value for key, value in _total([day], heat_price).items() if key in ("kwh", "saved_kwh", "cost", "cost_without", "saved_cost")}
             for day in reversed(days[-DAYS_SHOWN:])
         ],

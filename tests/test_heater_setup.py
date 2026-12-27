@@ -116,3 +116,16 @@ async def test_every_reason_has_a_text(hass: HomeAssistant, entry) -> None:
         texts = await async_get_translations(hass, language, "entity", ["degree_dealer"])
         for reason in REASONS:
             assert texts[f"component.degree_dealer.entity.sensor.heater.state.{reason}"]
+
+
+async def test_degree_dealers_own_entities_cannot_be_what_it_controls(hass: HomeAssistant, entry) -> None:
+    await _setup(hass, entry)
+    flow = hass.config_entries.options
+    result = await flow.async_init(entry.entry_id)
+    plant = {"supply_temperature_entity_id": SUPPLY, "return_temperature_entity_id": RETURN, "outdoor_temperature_entity_id": OUTDOOR}
+    own = "number.degree_dealer_lowest_return_limit"
+    assert hass.states.get(own) is not None
+    result = await flow.async_configure(result["flow_id"], {**plant, "return_limit_entity_id": own})
+    assert result["errors"] == {"base": "own_entity"}
+    result = await flow.async_configure(result["flow_id"], {**plant, "return_limit_entity_id": "number.ecl"})
+    assert result["step_id"] == "rooms"

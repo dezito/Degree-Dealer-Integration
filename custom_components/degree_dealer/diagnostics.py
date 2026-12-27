@@ -29,9 +29,9 @@ TO_REDACT = {
     "name", "title", "last_motion", "occupied", "presence_entity_id", "away", "mode_now", "holiday_end", "home_until", "override_key",
     "away_periods", "days_off", "presence_entity_ids", "room_away", "room_silent_since",
     # when somebody turned a thermostat
-    "manual", "suggestions", "lowering", "lowered", "recovering", "regained", "saved_kwh", "saved_cost", "cost_without", "extra", "boost", "boost_until", "override", "override_at",
+    "manual", "suggestions", "lowering", "lowered", "recovering", "regained", "setpoint_mean", "setpoint_drop", "own_levels", "own_setbacks", "saved_kwh", "saved_cost", "cost_without", "extra", "boost", "boost_until", "override", "override_at",
     # says when nobody is home and when somebody switched it
-    "heaters", "heater_at", "heater",
+    "heaters", "heater_at", "heater", "unsettled_at", "away_at", "warming", "setpoints", "pause_until", "hand_until",
     # whose phone, and what tells how far away somebody is
     "notify_target", "distance_entity_id",
 }

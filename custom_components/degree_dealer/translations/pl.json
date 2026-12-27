@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Najwyższy limit powrotu",
           "supply_reference_entity_id": "Zadana temperatura zasilania (opcjonalnie)",
           "supply_min_temperature": "Najniższa temperatura zasilania",
-          "supply_max_temperature": "Najwyższa temperatura zasilania"
+          "supply_max_temperature": "Najwyższa temperatura zasilania",
+          "boiler_entity_id": "Przełącznik kotła (opcjonalnie)"
         },
         "data_description": {
           "heat_source": "Co ogrzewa dom. Od tego zależy, o jakie dane pyta konfiguracja i czy istnieje taryfa za powrót.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "Zalecenie nigdy nie przekracza tej wartości.",
           "supply_reference_entity_id": "Temperatura zasilania, do której dąży regulator. Zalecenie odnosi się do niej; bez niej używane jest zmierzone zasilanie. Tylko przy sterowaniu zasilaniem.",
           "supply_min_temperature": "Zalecenie nigdy nie schodzi poniżej tej wartości (sterowanie zasilaniem).",
-          "supply_max_temperature": "Zalecenie nigdy nie przekracza tej wartości (sterowanie zasilaniem)."
+          "supply_max_temperature": "Zalecenie nigdy nie przekracza tej wartości (sterowanie zasilaniem).",
+          "boiler_entity_id": "Przełącznik lub przekaźnik, który pozwala kotłowi ogrzewać grzejniki, dla opcji Steruj kotłem na pulpicie. Kocioł musi mieć własny termostat i zabezpieczenia, a przełącznik nie może wyłączać ciepłej wody ani ochrony przed zamarzaniem."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia.",
       "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu.",
       "plant_sensors_required": "Ciepło sieciowe wymaga czujnika zasilania i czujnika powrotu.",
-      "valve_twice": "Zawór jest już używany w innym pokoju."
+      "valve_twice": "Zawór jest już używany w innym pokoju.",
+      "own_entity": "Wybrano własną encję Degree Dealer. Wybierz encję sterownika ogrzewania lub kotła."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Najwyższy limit powrotu",
           "supply_reference_entity_id": "Zadana temperatura zasilania (opcjonalnie)",
           "supply_min_temperature": "Najniższa temperatura zasilania",
-          "supply_max_temperature": "Najwyższa temperatura zasilania"
+          "supply_max_temperature": "Najwyższa temperatura zasilania",
+          "boiler_entity_id": "Przełącznik kotła (opcjonalnie)"
         },
         "data_description": {
           "heat_source": "Co ogrzewa dom. Od tego zależy, o jakie dane pyta konfiguracja i czy istnieje taryfa za powrót.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "Zalecenie nigdy nie przekracza tej wartości.",
           "supply_reference_entity_id": "Temperatura zasilania, do której dąży regulator. Zalecenie odnosi się do niej; bez niej używane jest zmierzone zasilanie. Tylko przy sterowaniu zasilaniem.",
           "supply_min_temperature": "Zalecenie nigdy nie schodzi poniżej tej wartości (sterowanie zasilaniem).",
-          "supply_max_temperature": "Zalecenie nigdy nie przekracza tej wartości (sterowanie zasilaniem)."
+          "supply_max_temperature": "Zalecenie nigdy nie przekracza tej wartości (sterowanie zasilaniem).",
+          "boiler_entity_id": "Przełącznik lub przekaźnik, który pozwala kotłowi ogrzewać grzejniki, dla opcji Steruj kotłem na pulpicie. Kocioł musi mieć własny termostat i zabezpieczenia, a przełącznik nie może wyłączać ciepłej wody ani ochrony przed zamarzaniem."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia.",
       "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu.",
       "plant_sensors_required": "Ciepło sieciowe wymaga czujnika zasilania i czujnika powrotu.",
-      "valve_twice": "Zawór jest już używany w innym pokoju."
+      "valve_twice": "Zawór jest już używany w innym pokoju.",
+      "own_entity": "Wybrano własną encję Degree Dealer. Wybierz encję sterownika ogrzewania lub kotła."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Fala zimna"
+      },
+      "plant_control": {
+        "name": "Reguluj instalację grzewczą"
+      },
+      "boiler_control": {
+        "name": "Steruj kotłem"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Obniżenie podczas fali zimna"
+      },
+      "boiler_run_minutes": {
+        "name": "Kocioł: najkrótsza praca"
+      },
+      "boiler_pause_minutes": {
+        "name": "Kocioł: najkrótsza przerwa"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Wiadomości do",
         "state": {
           "none": "Brak"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Kocioł, gdy Degree Dealer się zatrzyma",
+        "state": {
+          "on": "Włączony (decyduje jego termostat)",
+          "off": "Wyłączony"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "Dodatkowe źródło ciepła się nie wyłącza",
       "description": "Degree Dealer kilka razy próbował wyłączyć {heaters}, ale nadal pokazuje, że jest włączone. Sprawdź je teraz i wyłącz ręcznie. Degree Dealer dalej próbuje, a ta naprawa zniknie, gdy źródło będzie wyłączone."
+    },
+    "plant_not_keeping": {
+      "title": "Regulator ogrzewania nie utrzymuje wartości",
+      "description": "Degree Dealer zapisuje swoją radę w {entity}, ale wartość się nie utrzymuje. Przez dobę nie będzie zmieniana, potem nastąpi kolejna próba. Jeśli to się powtarza, wyłącz Reguluj instalację grzewczą."
+    },
+    "boiler_not_answering": {
+      "title": "Przełącznik kotła nie odpowiada",
+      "description": "{entity} nie wykonuje poleceń Degree Dealer. Sprawdź przełącznik albo wyłącz Steruj kotłem."
     }
   },
   "exceptions": {

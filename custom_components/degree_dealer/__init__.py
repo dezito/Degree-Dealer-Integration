@@ -19,7 +19,10 @@ from homeassistant.helpers.typing import ConfigType
 from .cards import async_load_cards, async_unload_cards
 from .const import (
     CONF_AWAY_TEMPERATURE,
+    BOILER_KEYS,
+    CONF_BOILER,
     CONF_CONTROL_MODE,
+    CONF_PLANT_CONTROL,
     CONF_HEAT_SOURCE,
     CONF_DASHBOARD,
     CONF_NIGHT_END,
@@ -41,11 +44,12 @@ from .const import (
     ROOM_HEATER,
     WEEKDAYS,
 )
-from .controller import ISSUE, ISSUE_VALVE, control_store, controlled_rooms, room_unique_id
+from .controller import ISSUE, ISSUE_BOILER, ISSUE_PLANT, ISSUE_VALVE, control_store, controlled_rooms, room_unique_id
 from .coordinator import PROBLEM_ISSUES, DegreeDealerCoordinator
 from .dashboard import async_remove_dashboard, async_setup_dashboard
 from .dashboard_repair import async_clear_saved_copy_issue
 from .heater_control import ISSUE_STUCK, heater_rooms
+from .plant_control import plant_entity
 from .valves import room_valves
 from .notifier import notify_store
 
@@ -143,6 +147,10 @@ def _remove_old_rooms(hass: HomeAssistant, entry: DegreeDealerConfigEntry, optio
     unwanted |= {f"{entry.entry_id}_{key}" for key, sources in SOURCE_SETTINGS.items() if options[CONF_HEAT_SOURCE] not in sources}
     if not heater_rooms(options):
         unwanted |= {f"{entry.entry_id}_{key}" for key in HEATER_KEYS}
+    if not options.get(CONF_BOILER):
+        unwanted |= {f"{entry.entry_id}_{key}" for key in BOILER_KEYS}
+    if plant_entity(options) is None:
+        unwanted.add(f"{entry.entry_id}_{CONF_PLANT_CONTROL}")
     registry = er.async_get(hass)
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
         if item.unique_id in unwanted or (item.unique_id.startswith(f"{entry.entry_id}_room_") and item.unique_id not in wanted):
@@ -164,10 +172,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
     await coordinator.control.async_load()
     if coordinator.control.enabled or coordinator.control.handing or any(room.valves for room in coordinator.control.rooms.values()) or any(state.on for state in coordinator.control.heaters.rooms.values()):
         await coordinator.control.async_release()
+    if coordinator.control.plant.holds:
+        await coordinator.control.async_release_plant()
     await coordinator.async_remove_store()
     await control_store(hass, entry.entry_id).async_remove()
     await notify_store(hass, entry.entry_id).async_remove()
-    for key in (ISSUE, ISSUE_VALVE, ISSUE_STUCK, *PROBLEM_ISSUES):
+    for key in (ISSUE, ISSUE_VALVE, ISSUE_PLANT, ISSUE_BOILER, ISSUE_STUCK, *PROBLEM_ISSUES):
         async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
     await async_remove_dashboard(hass, entry.entry_id)
 

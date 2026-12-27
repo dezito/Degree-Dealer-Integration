@@ -16,7 +16,7 @@ from custom_components.degree_dealer.const import CONF_HEAT_PRICE
 from custom_components.degree_dealer.control import RoomControl
 from custom_components.degree_dealer.learning import HouseLearner, RoomLearner
 from custom_components.degree_dealer.model import ReturnTariff, SetbackInputs
-from custom_components.degree_dealer.savings import Day, house_lowering, metered, saved_days, summary, track_lowering
+from custom_components.degree_dealer.savings import Day, house_lowering, metered, rough_day, saved_days, summary, track_lowering
 
 from .conftest import set_plant
 
@@ -167,18 +167,90 @@ def test_the_year_the_months_and_the_history() -> None:
     result = summary(days, 0.8, date(2026, 1, 4))
     # the 3rd has no known saving: its cost counts, and nothing saved; a day in the future does not count
     assert result["year"] == {
-        "since": "2026-01-01", "days": 3, "counted": 2, "estimated": 1, "kwh": 250, "saved_kwh": 40,
+        "since": "2026-01-01", "days": 3, "counted": 2, "estimated": 1, "assumed": 0, "kwh": 250, "saved_kwh": 40,
         "cost": 200.0, "cost_without": 226.0, "saved_cost": 26.0, "percent": 17,
     }
     assert result["total"]["days"] == 4 and result["total"]["saved_cost"] == 34.0
     assert [(item["month"], item["days"], item["counted"]) for item in result["months"]] == [("2026-01", 3, 2), ("2025-12", 1, 1)]
     assert result["history"][:2] == [
-        {"date": "2026-01-03", "outdoor": 14.0, "kwh": 50, "saved_kwh": None, "cost": 40.0, "cost_without": None, "saved_cost": None},
-        {"date": "2026-01-02", "outdoor": 3.0, "kwh": 100, "saved_kwh": 20, "cost": 80.0, "cost_without": 90.0, "saved_cost": 10.0},
+        {"date": "2026-01-03", "outdoor": 14.0, "setpoint_mean": None, "setpoint_drop": None, "setpoint_assumed": False, "assumed": False, "kwh": 50, "saved_kwh": None, "cost": 40.0, "cost_without": None, "saved_cost": None},
+        {"date": "2026-01-02", "outdoor": 3.0, "setpoint_mean": None, "setpoint_drop": None, "setpoint_assumed": False, "assumed": False, "kwh": 100, "saved_kwh": 20, "cost": 80.0, "cost_without": 90.0, "saved_cost": 10.0},
     ]
     assert summary(saved[:1], 0.8, date(2026, 1, 1))["year"] is None
     unknown = summary([Day(date(2026, 1, 1), 100, 20, None)], 0.8, date(2026, 1, 3))["year"]
     assert unknown["saved_cost"] is None and unknown["cost_without"] is None and unknown["saved_kwh"] == 20
+
+
+def test_a_day_that_was_not_measured_is_a_rough_estimate() -> None:
+    day, lowering = date(2026, 1, 10), {"lowered": 1.0, "regained": 0.0, "recovering": 0.0}
+
+    def rough(kwh: float = 100.0, outdoor: float = 0.0, ua: float | None = None, base: float | None = 20.0, inputs: Any = None, missing: bool = False, **more: float) -> Day | None:
+        return rough_day(day, kwh, outdoor, 20.0, {**lowering, **more}, ua, base, 50, 0.8, inputs or _inputs(), missing)
+
+    # 80 kWh of heating at 20 K: 4 kWh per K
+    assert rough() == Day(day, 100.0, pytest.approx(4.0), pytest.approx(3.2), 0.0, False, True)
+    assert rough(base=None).saved_kwh == pytest.approx(4.0)  # a fifth is hot water while that is not known
+    # the lower of the two, never more than the day's own heat allows
+    assert rough(ua=100).saved_kwh == pytest.approx(2.4) and rough(ua=300).saved_kwh == pytest.approx(4.0)
+    assert rough(kwh=10).saved_kwh == 0
+    assert rough(outdoor=16.0) is None  # too mild to say anything
+    assert rough(regained=2.0, inputs=_inputs(return_penalty=10.0)).saved_cost < 3.2
+    assert rough(regained=2.0, missing=True).saved_cost is None
+
+
+async def test_the_history_without_a_heat_loss_coefficient_or_a_measured_day(hass: HomeAssistant, entry: MockConfigEntry, freezer) -> None:
+    freezer.move_to("2026-01-20 12:00:00+00:00")
+    set_plant(hass)
+    hass.config.currency = "DKK"
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_HEAT_PRICE: 0.8, "return_penalty": 0.0})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    learner, areas = coordinator.learner, [room["area_id"] for room in entry.options["rooms"]]
+    learner.days = [
+        {"date": f"2026-01-{day}", "outdoor": outdoor, "samples": 0, "indoor": None, "meter_kwh": None, "source": "statistics"}
+        for day, outdoor in ((10, 5.0), (11, 14.0))
+    ]
+    learner.add_meter_days({"2026-01-09": 90.0, "2026-01-10": 90.0, "2026-01-11": 30.0})
+    await coordinator.async_refresh()
+    assert coordinator.data.ua is None
+    assert all(item["saved_kwh"] is None and item["setpoint_mean"] is None for item in coordinator.data.savings["history"])
+
+    # the thermostats' own setback: 21 to 18 °C from 22:00 to 06:00
+    learner.own_setbacks = {area: {str(day): [600.0, 1080.0, 21.0, 18.0] for day in range(7)} for area in areas}
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    warm, day, unknown = coordinator.data.savings["history"]
+    assert day["assumed"] and day["setpoint_mean"] == 20.0 and day["setpoint_drop"] == 3.0
+    assert 0 < day["saved_kwh"] < 90 * 0.8 / 15 and day["cost_without"] > day["cost"]
+    # no heating at 14 °C, and no outdoor temperature on the 9th
+    assert "**Saved this year: ≈ " in Template(dd._fill(dd.HISTORY, await hass.async_add_executor_job(dd.load_texts, "en"), saved=er.async_get(hass).async_get_entity_id("sensor", "degree_dealer", f"{entry.entry_id}_lowering_saved"), indoor="", currency="DKK"), hass).async_render(parse_result=False)
+    assert warm["saved_kwh"] is None and unknown["saved_kwh"] is None
+    assert coordinator.data.savings["total"]["assumed"] == 1
+    registry = er.async_get(hass)
+    ids = {key: registry.async_get_entity_id("sensor", "degree_dealer", f"{entry.entry_id}_{key}") for key in ("lowering_saved", "indoor_temperature")}
+    texts = await hass.async_add_executor_job(dd.load_texts, "en")
+    shown = Template(dd._fill(dd.HISTORY, texts, saved=ids["lowering_saved"], indoor=ids["indoor_temperature"], currency="DKK"), hass).async_render(parse_result=False)
+    assert "| **10/01** | 5.0° | ≈ 20.0°<br>(-3.0°) | 90.0 | 72.00<br>(≈ " in shown
+
+    # the hourly temperatures showed that the rooms were not lowered that night; part of a day says nothing
+    learner.days[0].update(lowered=0.0, recovering=0.0, regained=0.0, samples=288, indoor=21.0, estimated=True)
+    await coordinator.async_refresh()
+    day = coordinator.data.savings["history"][1]
+    assert day["setpoint_mean"] == 21.0 and day["setpoint_drop"] == 0 and day["saved_kwh"] == 0
+    learner.days[0].update(lowered=1.0, outdoor_samples=100)
+    await coordinator.async_refresh()
+    assert coordinator.data.savings["history"][1]["saved_kwh"] is None
+    learner.days[0] = {"date": "2026-01-10", "outdoor": 5.0, "samples": 0, "indoor": None, "meter_kwh": None, "source": "statistics"}
+
+    # a day measured before: what the thermostats did by themselves says nothing of it from then on
+    learner.days = [{**_record(date(2026, 1, 8)), "setpoint_mean": 20.5}, *learner.days]
+    learner.add_meter_days({"2026-01-08": 80.0})
+    await coordinator.async_refresh()
+    history = {item["date"]: item for item in coordinator.data.savings["history"]}
+    assert history["2026-01-10"]["saved_kwh"] is None
+    # measured, but no coefficient: from the day's own heat
+    assert history["2026-01-08"]["assumed"] and history["2026-01-08"]["saved_kwh"] > 0 and history["2026-01-08"]["setpoint_mean"] == 20.5
 
 
 def test_every_metered_day_is_in_the_history() -> None:
@@ -219,6 +291,16 @@ def test_the_learner_keeps_whole_days_and_a_replay_keeps_them_too() -> None:
         assert [day for day, _, _ in replayed.lowering_days()] == [date(2026, 1, 10)]
 
 
+def test_a_replay_adds_the_setpoints_to_a_day_measured_before() -> None:
+    live = HouseLearner(days=[_record(date(2026, 1, 10)), _record(date(2026, 1, 11))])
+    replayed = HouseLearner(days=[
+        {"date": "2026-01-10", "samples": 100, "indoor": 20.0, "outdoor": 2.0, "setpoint_mean": 20.4, "setpoint_drop": 2.0},
+        {"date": "2026-01-11", "samples": 288, "indoor": 20.0, "outdoor": 2.0, "setpoint_mean": 20.6},
+    ])
+    replayed.keep_lowering(live)
+    assert [(day["lowered"], day["setpoint_mean"]) for day in replayed.days] == [(1.0, 20.4), (1.0, 20.6)]
+
+
 def test_hours_without_samples_are_not_lowered() -> None:
     learner = HouseLearner()
     _day_of_samples(learner, datetime(2026, 1, 10, tzinfo=UTC), known_to=216)
@@ -250,7 +332,7 @@ async def test_the_sensors_show_the_year(hass: HomeAssistant, entry: MockConfigE
     texts = await hass.async_add_executor_job(dd.load_texts, "en")
     shown = Template(dd._fill(dd.HISTORY, texts, saved=state("lowering_saved").entity_id, indoor=state("indoor_temperature").entity_id, currency="DKK"), hass).async_render(parse_result=False)
     assert "**Saved this year: 7.68 DKK** (9.6 kWh, 5 %)" in shown
-    assert "| **11/01** | 0.0° | 90.0 | 72.00<br>(75.84) | 3.84<br>(4.8 kWh) |\n| **10/01** |" in shown
+    assert "| **11/01** | 0.0° | - | 90.0 | 72.00<br>(75.84) | 3.84<br>(4.8 kWh) |\n| **10/01** |" in shown
     # the older days are folded away, and the table before it ends with an empty line
     assert "See more history" not in shown
     before, _, after = shown.partition("<details><summary><b>Total 180.0 kWh 144.00 DKK (Saving 7.68)</b></summary>")

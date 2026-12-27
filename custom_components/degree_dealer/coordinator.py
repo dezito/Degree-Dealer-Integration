@@ -112,10 +112,11 @@ from .controller import SENSOR_SILENT, ThermostatController, controlled_rooms, r
 from .notifier import Notifier
 from .valves import percent, valve_readers
 from .weekly import house_plan, level_at, night_base
-from .learning import DROP_SETPOINT_MIN, HouseLearner, day_setpoint
+from .earlier import assumed_day
+from .learning import DROP_SETPOINT_MIN, HEATER_SHARE_MAX, HEATING_LIMIT, HouseLearner, day_setpoint, whole_day
 from .openings import OpeningMemory
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, plausible_humidity, room_mould
-from .savings import TYPICAL_TIME_CONSTANT, Lowering, house_lowering, metered, saved_days, summary
+from .savings import FROST_MAX, SLOW_TIME_CONSTANT, TYPICAL_TIME_CONSTANT, Lowering, house_lowering, metered, rough_day, saved_days, summary
 from .solar import (
     SENSOR_STUCK,
     WEATHER_STALE,
@@ -184,6 +185,7 @@ _LOGGER = logging.getLogger(__name__)
 THERMOSTAT_OFFLINE = timedelta(hours=1)
 THERMOSTAT_SILENT = timedelta(hours=24)  # some only report a change
 BATTERY_LOW = 20.0  # %
+WARM_DAYS_MIN = 5  # days without heating that show what the hot water uses
 PROGRESS_SHORT = 0.5  # K below the setpoint: nearer to it the room has little left to gain
 # the kinds of problems that are also repairs (no_progress is shown on the dashboard only: a cold spell does it too)
 PROBLEM_ISSUES = ("cold_radiator", "leaking_valve", "offline", "silent", "battery", "slower")
@@ -618,6 +620,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._snapshot: Snapshot | None = None
         # since when each thermostat has not answered
         self._offline_since: dict[str, datetime] = {}
+        self._usual_known: Any = None  # what _usual_days was worked out from
+        self._usual_days: dict[tuple[date, float], dict[str, float] | None] = {}
         # while history is replayed into a new learner, the live samples are not learnt
         self.history_running = False
         # the meter's daily energy statistic was read (when it was, and whether it exists)
@@ -1272,6 +1276,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
         setpoint = _mean(setpoints)
+        drops = [drop for room, _ in snapshot.rooms if (drop := learner.room(room[ROOM_AREA]).setpoint_drop()) is not None]
         learner.track_setpoint(now, setpoint)
         learner.track_day_setpoint(now, day_setpoint(day_values), night)
         # a gradual heat-up passes lower setpoints on its way up: comfort is learnt once they are steady
@@ -1309,6 +1314,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 "recovering": below[2] if below else None,
                 # the share of the day an extra heat source ran: its heat is not on the meter
                 "heater": float(any(reading.heater_on for _, reading in snapshot.rooms)) if any(room.get(ROOM_HEATER) for room, _ in snapshot.rooms) else None,
+                # what the thermostats were set to (not one at frost or off), and how far while any was lowered
+                "setpoint_mean": _mean([value for value in setpoints if value >= FROST_MAX]),
+                "setpoint_drop": _mean(drops),
                 "indoor": indoor,
                 "outdoor": snapshot.outdoor,
                 "supply": snapshot.supply,
@@ -1389,6 +1397,12 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         items = er.async_entries_for_device(registry, entry.device_id) if entry is not None and entry.device_id else []
         others = [other for item in items if (other := self.hass.states.get(item.entity_id)) is not None and other.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)]
         return max(item.last_reported for item in (state, *others))
+
+    def room_reports(self, room: dict[str, Any], now: datetime, silent: timedelta = SENSOR_SILENT) -> bool:
+        """Whether a thermostat or valve of the room has reported anything lately."""
+        registry = er.async_get(self.hass)
+        states = [state for entity_id in (*room.get(ROOM_CLIMATES, []), *valve_readers(room)[1]) if (state := self.hass.states.get(entity_id)) is not None]
+        return any(state.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE) and now - self._last_reported(registry, state) <= silent for state in states)
 
     def _battery_low(self, registry: er.EntityRegistry, entity_id: str) -> bool:
         """A battery entity of the thermostat's own device says it is low."""
@@ -1742,28 +1756,87 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         (savings.py), with the heat loss coefficient, the prices and the tariff in use now."""
         options, learner = self.options, self.learner
         price, lag = heat_price(options), int(options[CONF_METER_LAG])
-        saved = []
-        if data.ua is not None:
-            inputs = SetbackInputs(
-                comfort=0.0,
-                outdoor=0.0,
-                hours=0.0,
-                ua=data.ua,
-                time_constant=data.time_constant or 0.0,
-                heat_up_rate=0.0,
-                heat_price=price,
-                recovery_loss=RECOVERY_LOSS.get(options[CONF_HEAT_SOURCE], 0.0),
-                return_penalty=float(options[CONF_RETURN_PENALTY]),
-                recovery_return_rise=data.return_rise or 0.0,
-                min_room_temperature=0.0,
-                tariff=tariff,
-                year_kwh=year_kwh,
-            )
-            missing = "return_tariff" in data.setback_missing
-            saved = saved_days(learner.lowering_days(lag), data.ua, data.time_constant, price, inputs, missing)
-        outdoor = {date.fromisoformat(day["date"]): value for day in learner.days if (value := _plain(day.get("outdoor"))) is not None}
-        if days := metered(learner.metered_days(lag), saved, outdoor):
-            data.savings = summary(days, price, now.date())
+        inputs = SetbackInputs(
+            comfort=0.0,
+            outdoor=0.0,
+            hours=0.0,
+            ua=data.ua or 0.0,
+            time_constant=data.time_constant or 0.0,
+            heat_up_rate=0.0,
+            heat_price=price,
+            recovery_loss=RECOVERY_LOSS.get(options[CONF_HEAT_SOURCE], 0.0),
+            return_penalty=float(options[CONF_RETURN_PENALTY]),
+            recovery_return_rise=data.return_rise or 0.0,
+            min_room_temperature=0.0,
+            tariff=tariff,
+            year_kwh=year_kwh,
+        )
+        missing = "return_tariff" in data.setback_missing
+        saved = [] if data.ua is None else saved_days(learner.lowering_days(lag), data.ua, data.time_constant, price, inputs, missing)
+        records = {date.fromisoformat(day["date"]): day for day in learner.days}
+        outdoor = {day: value for day, record in records.items() if (value := _plain(record.get("outdoor"))) is not None}
+        if not (days := metered(learner.metered_days(lag), saved, outdoor)):
+            return
+        warm = [day.kwh for day in days if day.outdoor is not None and day.outdoor >= HEATING_LIMIT]
+        base = max(data.heat_loss.base_kwh_per_day, 0.0) if data.heat_loss else median(warm) if len(warm) >= WARM_DAYS_MIN else None
+        # what the thermostats do by themselves says nothing of a day under Degree Dealer's control that was not recorded
+        measured = min((day for day, record in records.items() if "lowered" in record and not record.get("estimated")), default=None)
+        usual_rooms, shown = self._usual_rooms(data.time_constant), []
+        for item in days:
+            record, usual = records.get(item.day, {}), None
+            # a day of part samples, or one watched by a version that did not know the lowering, stays unknown
+            unwatched = not record.get("samples") or record.get("source") == "statistics"
+            if usual_rooms is not None and item.outdoor is not None and item.outdoor < HEATING_LIMIT and (measured is None or item.day < measured) and unwatched:
+                usual = self._usual_day(item.day, item.outdoor, usual_rooms)
+            setpoint, drop = _plain(record.get("setpoint_mean")), _plain(record.get("setpoint_drop"))
+            guessed = setpoint is None
+            if setpoint is not None:
+                drop = drop or 0.0
+            elif usual is not None:
+                # the hourly temperatures may show that the rooms were not lowered that night
+                kept = record.get("lowered") == 0
+                setpoint, drop = (usual["setpoint_day"], 0.0) if kept else (usual["setpoint_mean"], usual["setpoint_drop"])
+            lowering = record if "lowered" in record else usual
+            if (
+                item.saved_kwh is None
+                and lowering is not None
+                and item.outdoor is not None
+                and item.outdoor < HEATING_LIMIT
+                and (record.get("heater") or 0.0) <= HEATER_SHARE_MAX
+                and ("lowered" not in record or whole_day(record))
+            ):
+                indoor = _plain(record.get("indoor"))
+                if indoor is None and usual is not None:
+                    indoor = usual["setpoint_mean"]
+                if indoor is not None:
+                    item = rough_day(item.day, item.kwh, item.outdoor, indoor, lowering, data.ua, base, data.time_constant, price, inputs, missing) or item
+            shown.append(replace(item, setpoint_mean=setpoint, setpoint_drop=drop, setpoint_assumed=guessed and setpoint is not None))
+        data.savings = summary(shown, price, now.date())
+
+    def _usual_rooms(self, time_constant: float | None) -> tuple[dict[str, float], dict[str, Any], dict[str, float]] | None:
+        """How the rooms cool, and the setbacks and evening setpoints their thermostats had by themselves."""
+        learner = self.learner
+        # without the levels (learnt by an earlier version): the day temperature of the rooms that are lowered
+        levels = {area: median(night[2] for night in usual.values()) for area, usual in learner.own_setbacks.items() if usual} | learner.own_levels
+        if not levels:
+            return None
+        rooms = [room for room in self.options[CONF_ROOMS] if room.get(ROOM_CLIMATES) or room.get(ROOM_TEMPERATURES)]
+        house = time_constant or SLOW_TIME_CONSTANT
+        constants = {room[ROOM_AREA]: float(round(learner.room(room[ROOM_AREA]).time_constant or house)) for room in rooms}
+        # when an extra heat source ran is not known
+        setbacks = {room[ROOM_AREA]: learner.own_setbacks.get(room[ROOM_AREA]) or {} for room in rooms if not room.get(ROOM_HEATER)}
+        known = (constants, setbacks, levels)
+        if self._usual_known != known:
+            self._usual_known, self._usual_days = known, {}
+        return known
+
+    def _usual_day(self, day: date, outdoor: float, usual: tuple[dict[str, float], dict[str, Any], dict[str, float]]) -> dict[str, float] | None:
+        """The day with the setback the thermostats had by themselves (earlier.assumed_day), worked out once."""
+        constants, setbacks, levels = usual
+        key = (day, round(outdoor, 1))
+        if key not in self._usual_days:
+            self._usual_days[key] = assumed_day(day, outdoor, list(constants), setbacks, levels, constants)
+        return self._usual_days[key]
 
     def _year_costs(self, data: DegreeDealerData, now: datetime) -> None:
         """The year's cost so far, its projection to the year's end and the aconto settlement.

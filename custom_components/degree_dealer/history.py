@@ -38,7 +38,7 @@ from .const import (
     ROOM_HEATER,
     ROOM_TEMPERATURES,
 )
-from .earlier import OwnSetpoints, earlier_lowering, usual_setbacks
+from .earlier import OwnSetpoints, earlier_lowering, usual_levels, usual_setbacks
 from .learning import MAX_DAYS, HouseLearner
 from .meters import day_energy_kwh
 from .nights import merge_nights
@@ -331,6 +331,7 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
 
     # 3. the days before the recorded states: a room that was not seen without Degree Dealer keeps what was known of it
     learner.own_setbacks = {**coordinator.learner.own_setbacks, **usual_setbacks(own, started)}
+    learner.own_levels = {**coordinator.learner.own_levels, **usual_levels(own, started)}
     await _async_earlier_lowering(hass, learner, options, states_start)
 
     if learner.meter_per_day:

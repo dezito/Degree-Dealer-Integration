@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Høyeste grense for retur",
           "supply_reference_entity_id": "Referanse for turtemperatur (valgfri)",
           "supply_min_temperature": "Laveste turtemperatur",
-          "supply_max_temperature": "Høyeste turtemperatur"
+          "supply_max_temperature": "Høyeste turtemperatur",
+          "boiler_entity_id": "Kjelens bryter (valgfritt)"
         },
         "data_description": {
           "heat_source": "Hva som varmer huset. Det avgjør hvilke data det spørres om, og om det finnes en returtariff.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "Anbefalingen går aldri over denne.",
           "supply_reference_entity_id": "Turtemperaturen regulatoren sikter mot. Anbefalingen er i forhold til den; uten den brukes den målte turen. Bare for styring av turen.",
           "supply_min_temperature": "Anbefalingen går aldri under denne (styring av tilførsel).",
-          "supply_max_temperature": "Anbefalingen går aldri over denne (styring av tilførsel)."
+          "supply_max_temperature": "Anbefalingen går aldri over denne (styring av tilførsel).",
+          "boiler_entity_id": "En bryter eller et relé som lar kjelen varme radiatorene, for Styr kjelen på dashbordet. Kjelen må ha egen termostat og sikkerhetsutstyr, og bryteren må ikke slå av varmtvann eller frostsikring."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "En av termostatene er allerede valgt for et annet rom.",
       "heater_taken": "Den ekstra varmekilden brukes allerede som termostat eller i et annet rom.",
       "plant_sensors_required": "Fjernvarme krever både tur- og retursensoren.",
-      "valve_twice": "Ventilen brukes allerede i et annet rom."
+      "valve_twice": "Ventilen brukes allerede i et annet rom.",
+      "own_entity": "En av Degree Dealers egne enheter er valgt. Velg den fra varmestyringen eller kjelen."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Høyeste grense for retur",
           "supply_reference_entity_id": "Referanse for turtemperatur (valgfri)",
           "supply_min_temperature": "Laveste turtemperatur",
-          "supply_max_temperature": "Høyeste turtemperatur"
+          "supply_max_temperature": "Høyeste turtemperatur",
+          "boiler_entity_id": "Kjelens bryter (valgfritt)"
         },
         "data_description": {
           "heat_source": "Hva som varmer huset. Det avgjør hvilke data det spørres om, og om det finnes en returtariff.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "Anbefalingen går aldri over denne.",
           "supply_reference_entity_id": "Turtemperaturen regulatoren sikter mot. Anbefalingen er i forhold til den; uten den brukes den målte turen. Bare for styring av turen.",
           "supply_min_temperature": "Anbefalingen går aldri under denne (styring av tilførsel).",
-          "supply_max_temperature": "Anbefalingen går aldri over denne (styring av tilførsel)."
+          "supply_max_temperature": "Anbefalingen går aldri over denne (styring av tilførsel).",
+          "boiler_entity_id": "En bryter eller et relé som lar kjelen varme radiatorene, for Styr kjelen på dashbordet. Kjelen må ha egen termostat og sikkerhetsutstyr, og bryteren må ikke slå av varmtvann eller frostsikring."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "En av termostatene er allerede valgt for et annet rom.",
       "heater_taken": "Den ekstra varmekilden brukes allerede som termostat eller i et annet rom.",
       "plant_sensors_required": "Fjernvarme krever både tur- og retursensoren.",
-      "valve_twice": "Ventilen brukes allerede i et annet rom."
+      "valve_twice": "Ventilen brukes allerede i et annet rom.",
+      "own_entity": "En av Degree Dealers egne enheter er valgt. Velg den fra varmestyringen eller kjelen."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Kuldeperiode"
+      },
+      "plant_control": {
+        "name": "Juster varmeanlegget"
+      },
+      "boiler_control": {
+        "name": "Styr kjelen"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Senking ved kuldeperiode"
+      },
+      "boiler_run_minutes": {
+        "name": "Kjele: korteste kjøring"
+      },
+      "boiler_pause_minutes": {
+        "name": "Kjele: korteste pause"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Meldinger til",
         "state": {
           "none": "Ingen"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Kjelen når Degree Dealer stopper",
+        "state": {
+          "on": "På (dens egen termostat bestemmer)",
+          "off": "Av"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "En ekstra varmekilde slår seg ikke av",
       "description": "Degree Dealer har prøvd flere ganger å slå av denne, men den viser fortsatt at den er på: {heaters}. Sjekk den nå og slå den av for hånd. Degree Dealer fortsetter å prøve, og denne reparasjonen forsvinner når den er av."
+    },
+    "plant_not_keeping": {
+      "title": "Varmestyringen beholder ikke verdien",
+      "description": "Degree Dealer skriver rådet sitt til {entity}, men verdien blir ikke stående. Den får være i fred ett døgn og prøves så igjen. Fortsetter det, slå av Juster varmeanlegget."
+    },
+    "boiler_not_answering": {
+      "title": "Kjelens bryter svarer ikke",
+      "description": "{entity} gjør ikke det Degree Dealer ber om. Sjekk bryteren, eller slå av Styr kjelen."
     }
   },
   "exceptions": {

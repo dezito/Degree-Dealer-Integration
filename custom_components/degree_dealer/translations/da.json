@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Højeste returgrænse",
           "supply_reference_entity_id": "Fremløbsreference (valgfri)",
           "supply_min_temperature": "Laveste fremløbstemperatur",
-          "supply_max_temperature": "Højeste fremløbstemperatur"
+          "supply_max_temperature": "Højeste fremløbstemperatur",
+          "boiler_entity_id": "Kedlens kontakt (valgfri)"
         },
         "data_description": {
           "heat_source": "Hvad der varmer huset op. Det afgør, hvilke data der spørges om, og om der er en returtarif.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "Anbefalingen går aldrig over denne.",
           "supply_reference_entity_id": "Den fremløbstemperatur styringen sigter efter. Anbefalingen er i forhold til den; uden den bruges det målte fremløb. Kun ved styring af fremløb.",
           "supply_min_temperature": "Anbefalingen går aldrig under denne (styring af fremløb).",
-          "supply_max_temperature": "Anbefalingen går aldrig over denne (styring af fremløb)."
+          "supply_max_temperature": "Anbefalingen går aldrig over denne (styring af fremløb).",
+          "boiler_entity_id": "En kontakt eller et relæ, der lader kedlen varme radiatorerne op, til Styr kedlen på dashboardet. Kedlen skal have sin egen termostat og sikkerhedsudstyr, og kontakten må ikke slukke for varmt vand eller frostsikring."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "En af termostaterne er allerede valgt til et andet rum.",
       "heater_taken": "Den ekstra varmekilde bruges allerede som termostat eller i et andet rum.",
       "plant_sensors_required": "Fjernvarme kræver både en fremløbs- og en retursensor.",
-      "valve_twice": "Ventilen bruges allerede i et andet rum."
+      "valve_twice": "Ventilen bruges allerede i et andet rum.",
+      "own_entity": "Der er valgt en af Degree Dealers egne entiteter. Vælg den fra varmestyringen eller kedlen."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Højeste returgrænse",
           "supply_reference_entity_id": "Fremløbsreference (valgfri)",
           "supply_min_temperature": "Laveste fremløbstemperatur",
-          "supply_max_temperature": "Højeste fremløbstemperatur"
+          "supply_max_temperature": "Højeste fremløbstemperatur",
+          "boiler_entity_id": "Kedlens kontakt (valgfri)"
         },
         "data_description": {
           "heat_source": "Hvad der varmer huset op. Det afgør, hvilke data der spørges om, og om der er en returtarif.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "Anbefalingen går aldrig over denne.",
           "supply_reference_entity_id": "Den fremløbstemperatur styringen sigter efter. Anbefalingen er i forhold til den; uden den bruges det målte fremløb. Kun ved styring af fremløb.",
           "supply_min_temperature": "Anbefalingen går aldrig under denne (styring af fremløb).",
-          "supply_max_temperature": "Anbefalingen går aldrig over denne (styring af fremløb)."
+          "supply_max_temperature": "Anbefalingen går aldrig over denne (styring af fremløb).",
+          "boiler_entity_id": "En kontakt eller et relæ, der lader kedlen varme radiatorerne op, til Styr kedlen på dashboardet. Kedlen skal have sin egen termostat og sikkerhedsudstyr, og kontakten må ikke slukke for varmt vand eller frostsikring."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "En af termostaterne er allerede valgt til et andet rum.",
       "heater_taken": "Den ekstra varmekilde bruges allerede som termostat eller i et andet rum.",
       "plant_sensors_required": "Fjernvarme kræver både en fremløbs- og en retursensor.",
-      "valve_twice": "Ventilen bruges allerede i et andet rum."
+      "valve_twice": "Ventilen bruges allerede i et andet rum.",
+      "own_entity": "Der er valgt en af Degree Dealers egne entiteter. Vælg den fra varmestyringen eller kedlen."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Kuldeperiode"
+      },
+      "plant_control": {
+        "name": "Justér varmeanlægget"
+      },
+      "boiler_control": {
+        "name": "Styr kedlen"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Kuldeperiode-sænkning"
+      },
+      "boiler_run_minutes": {
+        "name": "Kedel: korteste kørsel"
+      },
+      "boiler_pause_minutes": {
+        "name": "Kedel: korteste pause"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Beskeder til",
         "state": {
           "none": "Ingen"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Kedlen når Degree Dealer stopper",
+        "state": {
+          "on": "Tændt (dens egen termostat bestemmer)",
+          "off": "Slukket"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "En ekstra varmekilde slukker ikke",
       "description": "Degree Dealer har flere gange prøvet at slukke denne, men den viser stadig, at den er tændt: {heaters}. Tjek den nu, og sluk den i hånden. Degree Dealer bliver ved med at prøve, og denne reparation forsvinder, når den er slukket."
+    },
+    "plant_not_keeping": {
+      "title": "Varmestyringen holder ikke værdien",
+      "description": "Degree Dealer skriver sit råd til {entity}, men værdien bliver ikke stående. Den lades være i et døgn og prøves så igen. Hvis det bliver ved, så slå Justér varmeanlægget fra."
+    },
+    "boiler_not_answering": {
+      "title": "Kedlens kontakt svarer ikke",
+      "description": "{entity} gør ikke det, Degree Dealer beder om. Tjek kontakten, eller slå Styr kedlen fra."
     }
   },
   "exceptions": {

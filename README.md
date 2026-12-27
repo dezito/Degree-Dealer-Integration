@@ -20,8 +20,9 @@ every litre of water:
   the cost of recovering (return temperature tariff, comfort and the lowest room temperature).
 
 > Status: measures, learns and advises, and can control the thermostats (off until you turn it on,
-> see [Controlling the thermostats](#controlling-the-thermostats)). It never writes to the heating
-> controller: the supply and return limit are advice. See [docs/design.md](docs/design.md).
+> see [Controlling the thermostats](#controlling-the-thermostats)). It can also adjust the heating controller and turn a
+> boiler on and off (each off until you turn it on, see [Controlling the heating plant](#controlling-the-heating-plant)).
+> Until then the supply and return limit are advice. See [docs/design.md](docs/design.md).
 
 ## Setup
 
@@ -84,7 +85,7 @@ works as before.
 | District heating | Needed | Heat meter, price per kWh of heat | Everything below |
 | Gas boiler | Optional | Gas meter (m³, ft³, CCF, MCF or kWh), price per unit | A low return makes the boiler condense: a target can be set. Heating back up after a setback is counted 5 % dearer |
 | Heat pump | Optional | Power meter (kWh), price per kWh | Heating back up is counted 15 % dearer, so a setback pays less often; a new installation starts with *Only as low as it pays* |
-| Older boiler (oil, pellets, wood) | Optional | Optional: litres, gallons, kg or kWh, price per unit | Nothing at the boiler is controlled or advised: only the thermostats are |
+| Older boiler (oil, pellets, wood) | Optional | Optional: litres, gallons, kg or kWh, price per unit | Nothing is advised for the boiler. Only the thermostats are controlled, and the boiler's switch if you choose one |
 
 *Heat per unit on the meter* turns the meter's reading into heat: about 10.5 kWh per m³ of gas, 3 kWh per kWh of power for a
 heat pump, and 8.5 kWh per litre of oil after the boiler's own loss. The setup suggests them; the gas bill or the heat
@@ -93,7 +94,7 @@ unit again: until then a meter in kWh counts as heat, a fuel meter is not read, 
 already learnt from the same meter. Without a meter everything works except the measured heat and money: enter the heat loss coefficient by hand.
 
 The 5 % and 15 % are cautious estimates, not measured in your house. The return temperature tariff exists only for district
-heating, and Degree Dealer never writes to a boiler or a heat pump that heats the whole house.
+heating.
 
 ## Learning from the history
 
@@ -108,7 +109,8 @@ in the background:
   room temperature sensors show whether the room really got colder then and warm again, and what
   that saved is in the history of the savings. In doubt it counts too little: a room without a
   temperature sensor or with an extra heat source counts as not lowered, and an earlier schedule with
-  other times gives less or nothing.
+  other times gives less or nothing. A day without those temperatures, or before the heat loss coefficient is learnt, gets a rougher
+  estimate, marked with ≈: the thermostats' usual setback on that weekday, and the day's own heat less hot water.
 - **Recorded states** (as many days as the recorder keeps, `purge_keep_days`): replayed in
   5 minute steps through the same code as the live updates, so the cooling time constant,
   heat-up rate, comfort temperature and recent days are learnt as if Degree Dealer had been
@@ -203,7 +205,7 @@ with your own supply, return and outdoor sensors as options.
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
 | Learn from history (button) | Start over from the recorder history (administrators only, and automations that run by themselves). A room's *Usual temperature* that the history has too few heated hours for (a holiday or summer longer than the recorder keeps) is kept from before |
 | Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick) Only administrators (and automations that run by themselves) can switch it. |
-| Saved by lower temperatures | Estimate of what the lower temperatures (night, away, holiday) have saved this year, less the extra return tariff of heating back up. Attributes `year`, `total` and `months` (the last 24): `kwh`, `cost`, `cost_without`, `saved_cost`, `saved_kwh`, `percent`, `days` (of the meter) and `counted` (days with a known saving), `estimated` (those of them from before the recorded states); `history`: the last 60 days |
+| Saved by lower temperatures | Estimate of what the lower temperatures (night, away, holiday) have saved this year, less the extra return tariff of heating back up. Attributes `year`, `total` and `months` (the last 24): `kwh`, `cost`, `cost_without`, `saved_cost`, `saved_kwh`, `percent`, `days` (of the meter) and `counted` (days with a known saving), `estimated` (those of them from before the recorded states), `assumed` (those with the rougher estimate, ≈); `history`: the last 60 days, also with `setpoint_mean` (what the thermostats were set to), `setpoint_drop` (how far they were lowered) and `setpoint_assumed` (the usual ones, not that day's) |
 | Cost without lowering | What this year's heat would have cost with the rooms at their day temperature all the time; days without a known saving count as nothing saved |
 | Weekly plan | What the house's plan gives now (`day`, `night` or `away`). Attribute `week`: the plan, as the action `degree_dealer.set_weekly_plan` takes it |
 | Settings (numbers, times, selects and switches) | The weekly plan's times and temperatures for each weekday, the options of the control, the messages, the setback's limits, prices, the plant's limits and mode, and per room whether its thermostats are controlled and whether it is kept out of the advice, for administrators. What is also under *Configure* has the same value in both places. A change applies at once; a night already fixed keeps its plan; if the night's times change while it runs, its heat-up moves with them |
@@ -355,6 +357,54 @@ The room's sensor *extra heat* says why it runs or not, with the prices, the nex
 > home (a switch only), the control stops, and when Home Assistant stops. It cannot do so if Home Assistant crashes, loses
 > power or loses the connection. Use only a heater with its own thermostat and overheating protection, a plug made for the
 > load, and keep it clear of anything that can burn.
+
+## Controlling the heating plant
+
+Both parts are off from the start, only for administrators, and work without *Control thermostats*.
+
+### Adjust the heating plant
+
+Writes the advice to the controller. Choose the setting under *Configure*, on the heating plant's page: it must be a `number`
+(or a number helper), not a sensor.
+
+| Control | Choose | With a Danfoss ECL 120/220 (ECL Modbus integration) |
+|---|---|---|
+| Return temperature limit | *Return temperature limit* | *Heat return temperature reference* |
+| Supply temperature | *Supply temperature reference* | *Circuit 1 maximum supply temperature*: the weather curve still decides below it |
+
+Set the lowest and highest value on the dashboard first: Degree Dealer never sends anything outside them. (Your own value may be outside when it is given back.)
+
+- **Slowly**: raised at most once an hour, when a room has been too cold with its valve open, and lowered at most every 3 hours by
+  up to 2 °C. A supply temperature is also raised when it gets 3 °C colder outdoors, and what that added comes off again when it gets
+  milder. Few writes, as a controller may keep its settings in flash memory that wears. A reload of Degree Dealer costs two.
+- **Only when the valves say something**: not lowered in the night, while nobody is home, for 2 hours after, while a room's thermostat
+  has said nothing for 6 hours (or never says whether it heats and has no valve position), or while no room needs heat. Not raised for rooms that are only heating up after the night, an absence
+  or a higher setpoint (3 hours, 6 after an absence). A value
+  the rooms were too cold below is not tried again for 7 days.
+- **By hand**: a value changed at the controller is yours at once, and is left alone for a day. A value that does not stay after three tries
+  gives a repair and a day's pause.
+- **Given back**: your own value when you turn it off. When Home Assistant stops, or there has been no advice for 2 hours (no
+  thermostat answers, or the return temperature is missing), only if it is the
+  higher one, so the rooms do not get cold; afterwards it goes on from where it was.
+
+> [!WARNING]
+> If Home Assistant crashes or loses power, the last value stays in the controller. Choose a lowest value the house can
+> be heated with.
+
+### Control the boiler
+
+For a gas boiler, a heat pump or an older boiler with a switch or relay that lets it heat the radiators (*Boiler switch* on the heating
+plant's page). It is on while a room's valve is at least 15 % open and off when all are below 5 %; without a valve position, by
+what the thermostat says or how cold the room is. A room that cannot be read, or whose thermostat has said nothing for 24 hours, counts as needing heat. The rooms are read every 5 minutes.
+
+*Shortest run* and *shortest pause* (10 minutes each) spare the boiler. Switched by hand, it is left alone for 3 hours.
+*Boiler when Degree Dealer stops* is what the switch is left at when Home Assistant stops, the control is turned off or an update
+fails: on (the boiler's own thermostat decides) or off.
+
+> [!WARNING]
+> The boiler must have its own thermostat and safety devices, and the switch must not turn off hot water or frost protection. If Home
+> Assistant crashes, the switch stays as it was. Turn the control off before the boiler is serviced: Degree Dealer would switch it on
+> again. Turning it off may switch the boiler on once (*Boiler when Degree Dealer stops*); switched off after that, it stays off.
 
 ## Messages
 

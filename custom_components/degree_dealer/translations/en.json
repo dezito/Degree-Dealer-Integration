@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Highest return limit",
           "supply_reference_entity_id": "Supply temperature reference (optional)",
           "supply_min_temperature": "Lowest supply temperature",
-          "supply_max_temperature": "Highest supply temperature"
+          "supply_max_temperature": "Highest supply temperature",
+          "boiler_entity_id": "Boiler switch (optional)"
         },
         "data_description": {
           "heat_source": "What heats the house. It decides which data is asked for, and whether there is a return tariff.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "The advice never goes above this.",
           "supply_reference_entity_id": "The supply temperature the controller is aiming for. The advice is relative to it; without it the measured supply is used. Only for supply control.",
           "supply_min_temperature": "The advice never goes below this (supply control).",
-          "supply_max_temperature": "The advice never goes above this (supply control)."
+          "supply_max_temperature": "The advice never goes above this (supply control).",
+          "boiler_entity_id": "A switch or relay that lets the boiler heat the radiators, for Control the boiler on the dashboard. The boiler must have its own thermostat and safety devices, and the switch must not turn off its hot water or frost protection."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "One of the thermostats is already chosen for another room.",
       "heater_taken": "The extra heat source is already used as a thermostat or in another room.",
       "plant_sensors_required": "District heating needs both the supply and the return sensor.",
-      "valve_twice": "The valve is already used in another room."
+      "valve_twice": "The valve is already used in another room.",
+      "own_entity": "One of Degree Dealer's own entities is chosen. Choose the one of the heating controller or the boiler."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Highest return limit",
           "supply_reference_entity_id": "Supply temperature reference (optional)",
           "supply_min_temperature": "Lowest supply temperature",
-          "supply_max_temperature": "Highest supply temperature"
+          "supply_max_temperature": "Highest supply temperature",
+          "boiler_entity_id": "Boiler switch (optional)"
         },
         "data_description": {
           "heat_source": "What heats the house. It decides which data is asked for, and whether there is a return tariff.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "The advice never goes above this.",
           "supply_reference_entity_id": "The supply temperature the controller is aiming for. The advice is relative to it; without it the measured supply is used. Only for supply control.",
           "supply_min_temperature": "The advice never goes below this (supply control).",
-          "supply_max_temperature": "The advice never goes above this (supply control)."
+          "supply_max_temperature": "The advice never goes above this (supply control).",
+          "boiler_entity_id": "A switch or relay that lets the boiler heat the radiators, for Control the boiler on the dashboard. The boiler must have its own thermostat and safety devices, and the switch must not turn off its hot water or frost protection."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "One of the thermostats is already chosen for another room.",
       "heater_taken": "The extra heat source is already used as a thermostat or in another room.",
       "plant_sensors_required": "District heating needs both the supply and the return sensor.",
-      "valve_twice": "The valve is already used in another room."
+      "valve_twice": "The valve is already used in another room.",
+      "own_entity": "One of Degree Dealer's own entities is chosen. Choose the one of the heating controller or the boiler."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Cold snap"
+      },
+      "plant_control": {
+        "name": "Adjust the heating plant"
+      },
+      "boiler_control": {
+        "name": "Control the boiler"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Cold snap setback"
+      },
+      "boiler_run_minutes": {
+        "name": "Boiler: shortest run"
+      },
+      "boiler_pause_minutes": {
+        "name": "Boiler: shortest pause"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Messages to",
         "state": {
           "none": "None"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Boiler when Degree Dealer stops",
+        "state": {
+          "on": "On (its own thermostat decides)",
+          "off": "Off"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "An extra heat source does not switch off",
       "description": "Degree Dealer has tried several times to switch this off, but it still shows that it is on: {heaters}. Check it now and switch it off by hand. Degree Dealer keeps trying, and this repair goes away when it is off."
+    },
+    "plant_not_keeping": {
+      "title": "The heating controller does not keep the value",
+      "description": "Degree Dealer writes its advice to {entity}, but the value does not stay. It is left alone for a day and then tried again. If it keeps happening, turn off Adjust the heating plant."
+    },
+    "boiler_not_answering": {
+      "title": "The boiler's switch does not answer",
+      "description": "{entity} does not do what Degree Dealer asks. Check the switch, or turn off Control the boiler."
     }
   },
   "exceptions": {

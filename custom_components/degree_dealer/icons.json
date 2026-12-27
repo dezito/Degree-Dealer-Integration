@@ -45,6 +45,9 @@
       },
       "notify_target": {
         "default": "mdi:cellphone-message"
+      },
+      "boiler_fallback": {
+        "default": "mdi:water-boiler-alert"
       }
     },
     "number": {
@@ -107,6 +110,12 @@
       },
       "heater_max_temperature": {
         "default": "mdi:thermometer-high"
+      },
+      "boiler_run_minutes": {
+        "default": "mdi:timer-play-outline"
+      },
+      "boiler_pause_minutes": {
+        "default": "mdi:timer-pause-outline"
       }
     },
     "time": {
@@ -201,6 +210,12 @@
       },
       "cold_snap": {
         "default": "mdi:snowflake-alert"
+      },
+      "plant_control": {
+        "default": "mdi:tune-vertical"
+      },
+      "boiler_control": {
+        "default": "mdi:water-boiler"
       }
     },
     "sensor": {

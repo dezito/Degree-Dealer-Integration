@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
+from custom_components.degree_dealer.const import NIGHT_KEYS, TEMPERATURE_KEYS
 from custom_components.degree_dealer.discovery import discover_room
 
 from .conftest import set_climate, set_plant
@@ -118,14 +119,15 @@ async def test_taking_over_keeps_the_day_temperature_and_writes_nothing_needless
     for _ in range(12):
         await _tick(entry, freezer)
     assert thermostats.take() == []
-    assert hass.states.get("number.degree_dealer_living_room_day_temperature").state == "21.0"
+    assert hass.states.get("number.degree_dealer_living_room_offset").state == "0.0"
+    assert hass.states.get("number.degree_dealer_bathroom_offset").state == "2.0"
 
 
-async def test_the_day_temperature_and_the_room_climate(hass: HomeAssistant, entry, freezer) -> None:
+async def test_the_offset_and_the_room_climate(hass: HomeAssistant, entry, freezer) -> None:
     thermostats = await _setup(hass, entry)
     await _switch(hass)
     await hass.services.async_call(
-        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_day_temperature", "value": 22}, blocking=True
+        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_offset", "value": 1}, blocking=True
     )
     assert thermostats.take() == [(LIVING, 22.0)]
     await hass.services.async_call("climate", "set_temperature", {"entity_id": ROOM, "temperature": 20}, blocking=True)
@@ -231,7 +233,7 @@ async def test_a_thermostat_switched_off_stays_off(hass: HomeAssistant, entry, f
     await _switch(hass)
     thermostats.turn(LIVING, 21.0, "off")
     await hass.services.async_call(
-        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_day_temperature", "value": 22}, blocking=True
+        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_offset", "value": 1}, blocking=True
     )
     await _tick(entry, freezer)
     assert thermostats.take() == []
@@ -244,7 +246,7 @@ async def test_a_target_missed_while_offline_is_sent_when_the_thermostat_is_back
     online = hass.states.get(LIVING)
     hass.states.async_set(LIVING, "unavailable")
     await hass.services.async_call(
-        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_day_temperature", "value": 22}, blocking=True
+        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_offset", "value": 1}, blocking=True
     )
     await _tick(entry, freezer)
     assert thermostats.take() == []
@@ -343,7 +345,7 @@ async def test_a_thermostat_that_takes_nothing_raises_a_repair(hass: HomeAssista
     thermostats.deaf = True
     await _switch(hass)
     await hass.services.async_call(
-        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_day_temperature", "value": 22}, blocking=True
+        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_offset", "value": 1}, blocking=True
     )
     for _ in range(8):
         await _tick(entry, freezer)
@@ -373,7 +375,7 @@ async def test_coming_home_and_turning_a_thermostat_up_in_the_same_minutes_does_
 async def test_a_change_by_hand_just_after_a_write_is_kept(hass: HomeAssistant, entry, freezer) -> None:
     thermostats = await _setup(hass, entry)
     await _switch(hass)
-    await _number(hass, "living_room_day_temperature", 20)
+    await _number(hass, "living_room_offset", -1)
     thermostats.turn(LIVING, 21.0)  # back to what it was, before the next update
     await hass.async_block_till_done()
     await _tick(entry, freezer)
@@ -433,7 +435,7 @@ async def test_a_thermostat_that_does_not_follow_is_learnt_as_it_is(hass: HomeAs
     thermostats = await _setup(hass, entry)
     await _switch(hass)
     thermostats.deaf = True
-    await _number(hass, "living_room_day_temperature", 19)
+    await _number(hass, "living_room_offset", -2)
     for _ in range(3):
         await _tick(entry, freezer)
     assert entry.runtime_data.snapshot(hass.states.get, dt_util.now(), live=True).rooms[0][1].setpoint == 21.0
@@ -459,33 +461,35 @@ async def test_a_failing_thermostat_does_not_stop_the_advice(hass: HomeAssistant
     thermostats.fail = True
     await _switch(hass)
     await hass.services.async_call(
-        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_day_temperature", "value": 22}, blocking=True
+        "number", "set_value", {"entity_id": "number.degree_dealer_living_room_offset", "value": 1}, blocking=True
     )
     await _tick(entry, freezer)
     assert entry.runtime_data.last_update_success
 
 
-async def test_schedule_presence_and_holiday(hass: HomeAssistant, entry, freezer) -> None:
-    rooms = [dict(room) for room in entry.options["rooms"]]
-    rooms[0]["schedule_entity_id"] = "schedule.living"
-    hass.config_entries.async_update_entry(entry, options={**entry.options, "rooms": rooms, "presence_entity_id": "zone.home"})
-    hass.states.async_set("schedule.living", "on", {"temperature": 22.5})
+async def test_plan_presence_and_holiday(hass: HomeAssistant, entry, freezer) -> None:
+    week = {"away_periods": {"saturday": [["12:30", "13:00"]]}, "day_temperature_saturday": 21.5}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **week, "presence_entity_id": ["zone.home", "person.a"]})
     hass.states.async_set("zone.home", "2")
+    hass.states.async_set("person.a", "not_home")  # one at home is enough
     thermostats = await _setup(hass, entry)
     await _switch(hass)
-    assert thermostats.take() == [(LIVING, 22.5)]
-    hass.states.async_set("schedule.living", "off")
-    await _tick(entry, freezer)
-    assert thermostats.take() == [(LIVING, 18.0)]
-    hass.states.async_set("schedule.living", "on")
-    await _tick(entry, freezer)
-    assert thermostats.take() == [(LIVING, 21.0)]
+    assert thermostats.take() == []  # both rooms keep what they had: their offsets are from 21.5
+    await _number(hass, "saturday_day_temperature", 21)
+    assert sorted(thermostats.take()) == [(BATH, 22.5), (LIVING, 20.5)]
+    await _number(hass, "living_room_offset", 0)
+    await _number(hass, "bathroom_offset", 2)
+    assert sorted(thermostats.take()) == [(BATH, 23.0), (LIVING, 21.0)]
+    await _tick(entry, freezer, 35)
+    assert sorted(thermostats.take()) == [(BATH, 20.0), (LIVING, 18.0)]
+    await _tick(entry, freezer, 30)
+    assert sorted(thermostats.take()) == [(BATH, 23.0), (LIVING, 21.0)]
     # a trip to the shop changes nothing
     hass.states.async_set("zone.home", "0")
     await _tick(entry, freezer, 20)
     assert thermostats.take() == []
     await _tick(entry, freezer, 15)
-    assert sorted(thermostats.take()) == [(BATH, 18.0), (LIVING, 18.0)]
+    assert sorted(thermostats.take()) == [(BATH, 20.0), (LIVING, 18.0)]
     # an entity that does not answer is no arrival
     hass.states.async_set("zone.home", "unavailable")
     await _tick(entry, freezer)
@@ -523,9 +527,11 @@ async def test_the_settings_on_the_dashboard_apply_at_once_without_a_reload(hass
     await hass.services.async_call(
         "select", "select_option", {"entity_id": "select.degree_dealer_house_mode", "option": "away"}, blocking=True
     )
-    assert sorted(thermostats.take()) == [(BATH, 18.0), (LIVING, 18.0)]
-    await _number(hass, "away_temperature", 17)
-    assert sorted(thermostats.take()) == [(BATH, 17.0), (LIVING, 17.0)]
+    assert sorted(thermostats.take()) == [(BATH, 20.0), (LIVING, 18.0)]
+    await _number(hass, "saturday_away_temperature", 17)
+    assert sorted(thermostats.take()) == [(BATH, 19.0), (LIVING, 17.0)]
+    await _number(hass, "sunday_away_temperature", 15)  # another day
+    assert thermostats.take() == []
     for key, value in (("minimum_saving", 2.5), ("largest_setback", 2), ("lowest_room_temperature", 17.5), ("holiday_temperature", 15)):
         await _number(hass, key, value)
     await hass.services.async_call(
@@ -547,38 +553,38 @@ async def test_the_settings_on_the_dashboard_apply_at_once_without_a_reload(hass
 
 
 async def test_a_rooms_settings_from_the_dashboard(hass: HomeAssistant, entry, freezer) -> None:
-    hass.states.async_set("schedule.living", "off")
     thermostats = await _setup(hass, entry)
     await _switch(hass)
-    select = "select.degree_dealer_living_room_weekly_schedule"
-    assert hass.states.get(select).state == "none"
-    assert hass.states.get(select).attributes["options"] == ["none", "schedule.living"]
-    await hass.services.async_call("select", "select_option", {"entity_id": select, "option": "schedule.living"}, blocking=True)
-    await hass.async_block_till_done(wait_background_tasks=True)
-    assert entry.options["rooms"][0]["schedule_entity_id"] == "schedule.living"
-    await _tick(entry, freezer)
+    await _number(hass, "living_room_offset", -3)
     assert thermostats.take() == [(LIVING, 18.0)]
-    assert hass.states.get("number.degree_dealer_living_room_reduced_temperature").state == "18.0"
     regulation = er.async_get(hass).async_get("switch.degree_dealer_room_regulation").id
     switch = {"entity_id": "switch.degree_dealer_living_room_control_the_thermostats"}
     await hass.services.async_call("switch", "turn_off", switch, blocking=True)
     await hass.async_block_till_done(wait_background_tasks=True)
+    thermostats.turn(LIVING, 7.0)  # as with an open window
     await _tick(entry, freezer)
-    assert thermostats.take() == [(LIVING, 21.0)]
     assert hass.states.get(switch["entity_id"]).state == "off"  # still there, to turn on again
     assert er.async_get(hass).async_get(ROOM) is None
     # not taken for an old room's entity at a reload
     assert er.async_get(hass).async_get("switch.degree_dealer_room_regulation").id == regulation
 
 
+async def _time(hass: HomeAssistant, key: str, value: str) -> None:
+    await hass.services.async_call("time", "set_value", {"entity_id": f"time.degree_dealer_{key}", "time": value}, blocking=True)
+    await hass.async_block_till_done()
+
+
 async def test_the_nights_times_and_the_plants_limits(hass: HomeAssistant, entry) -> None:
     await _setup(hass, entry)
-    start = "time.degree_dealer_night_starts"
-    await hass.services.async_call("time", "set_value", {"entity_id": start, "time": "23:00:00"}, blocking=True)
-    await hass.async_block_till_done()
-    assert dt_util.as_local(entry.runtime_data.data.window[0]).hour == 23
-    with pytest.raises(ServiceValidationError):
-        await hass.services.async_call("time", "set_value", {"entity_id": start, "time": "06:00:00"}, blocking=True)
+    await _time(hass, "sunday_night_starts", "20:00:00")  # another day
+    assert dt_util.as_local(entry.runtime_data.data.window[0]).hour == 22
+    await _time(hass, "saturday_night_starts", "23:00:00")
+    await _time(hass, "sunday_night_ends", "08:00:00")
+    assert [dt_util.as_local(at).hour for at in entry.runtime_data.data.window] == [23, 8]
+    # a night that is still running when the next one starts, and one without a length
+    for value in ("20:30:00", "23:00:00"):
+        with pytest.raises(ServiceValidationError):
+            await _time(hass, "sunday_night_ends", value)
     with pytest.raises(ServiceValidationError):
         await _number(hass, "lowest_return_limit", 70)
     assert hass.states.get("number.degree_dealer_highest_supply_temperature") is None
@@ -598,18 +604,14 @@ async def test_new_times_during_a_night_keep_the_setback_and_move_the_heat_up(ha
     await _tick(entry, freezer, 0)
     thermostats.take()
 
-    async def move(key: str, value: str) -> None:
-        await hass.services.async_call("time", "set_value", {"entity_id": f"time.degree_dealer_{key}", "time": value}, blocking=True)
-        await hass.async_block_till_done()
-
-    await move("night_starts", "21:30:00")
+    await _time(hass, "saturday_night_starts", "21:30:00")
     assert thermostats.take() == [] and entry.runtime_data.data.night_plan["depth"] == 2.0
     before = dt_util.parse_datetime(entry.runtime_data.data.night_plan["recovery_start"])
-    await move("night_ends", "05:00:00")
+    await _time(hass, "sunday_night_ends", "05:00:00")
     plan = entry.runtime_data.data.night_plan
     assert plan["depth"] == 2.0 and dt_util.parse_datetime(plan["recovery_start"]) == before - timedelta(hours=1)
     # an end so near that the house cannot be warm: heat now
-    await move("night_ends", "23:30:00")
+    await _time(hass, "sunday_night_ends", "00:30:00")
     assert sorted(thermostats.take()) == [(BATH, 23.0), (LIVING, 21.0)]
 
 
@@ -646,8 +648,11 @@ async def test_every_setting_is_on_the_dashboard(hass: HomeAssistant, entry) -> 
     await _setup(hass, entry)
     shown = str(await hass.data["lovelace"].dashboards["degree-dealer"].async_load(False))
     entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    missing = [item.entity_id for item in entities if item.domain != "sensor" and item.entity_id not in shown]
-    assert missing == []
+    missing = [item for item in entities if item.domain != "sensor" and item.entity_id not in shown]
+    # the weekly plan's own are in its card
+    assert "custom:degree-dealer-weekly-plan-card" in shown and "sensor.degree_dealer_weekly_plan" in shown
+    prefix = f"{entry.entry_id}_"
+    assert {item.unique_id.removeprefix(prefix) for item in missing} == {*NIGHT_KEYS, *TEMPERATURE_KEYS}
 
 
 async def test_the_settings_need_an_administrator(hass: HomeAssistant, entry, hass_admin_user) -> None:
@@ -807,7 +812,7 @@ async def test_a_change_just_after_the_night_starts_is_kept(hass: HomeAssistant,
     await _tick(entry, freezer, 0)
     freezer.move_to(start + timedelta(minutes=2))
     await hass.services.async_call("climate", "set_temperature", {"entity_id": ROOM, "temperature": 23}, blocking=True)
-    assert thermostats.take() == [(LIVING, 23.0)]
+    assert dict(thermostats.take())[LIVING] == 23.0
     for _ in range(3):
         await _tick(entry, freezer)
     assert hass.states.get(ROOM).attributes["temperature"] == 23.0

@@ -2568,6 +2568,170 @@ const ddPresetYearReturn = (o, t, ctx) => {
 };
 const ddOption = (name, domain) => ({ name, selector: { entity: { domain } } });
 // the status card's integration parts: the tiles above (no battery gauge, no pill, no rule text, no extra sensors)
+/* ---------- weekly plan card: the house's weekly plan (the sensor's week attribute), saved with set_weekly_plan ---------- */
+const WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const WEEK_TEMPS = ['day_temperature', 'night_temperature', 'away_temperature'];
+const WEEK_TXT = {
+  da: { from: 'fra', to: 'til', day: 'Dag', night: 'Nat', away: 'Ude', end: 'Natten slutter', start: 'Natten starter', add: 'Tilføj udeperiode', del: 'Slet', workdays: 'Kopiér til hverdage', weekend: 'Kopiér til weekend', all: 'Kopiér til alle dage', save: 'Gem', undo: 'Fortryd', err: 'Udfyld alle felter. En periode skal slutte efter sin start, og perioderne må ikke overlappe.', failed: 'Planen kunne ikke gemmes.', none: 'Vælg ugeplanens sensor.', empty: 'Ingen udeperioder: dagtemperatur, til natten starter.', hint: 'Grundtemperaturer. Hvert rum lægger sin egen forskydning til.' },
+  en: { from: 'from', to: 'to', day: 'Day', night: 'Night', away: 'Away', end: 'Night ends', start: 'Night starts', add: 'Add away period', del: 'Delete', workdays: 'Copy to weekdays', weekend: 'Copy to weekend', all: 'Copy to all days', save: 'Save', undo: 'Undo', err: 'Fill in every field. A period must end after its start, and the periods must not overlap.', failed: 'The plan could not be saved.', none: 'Choose the weekly plan sensor.', empty: 'No away periods: day temperature until the night starts.', hint: 'Base temperatures. Each room adds its own offset.' },
+  de: { from: 'von', to: 'bis', day: 'Tag', night: 'Nacht', away: 'Abwesend', end: 'Nacht endet', start: 'Nacht beginnt', add: 'Abwesenheit hinzufügen', del: 'Löschen', workdays: 'Auf Werktage kopieren', weekend: 'Auf Wochenende kopieren', all: 'Auf alle Tage kopieren', save: 'Speichern', undo: 'Rückgängig', err: 'Fülle alle Felder aus. Ein Zeitraum muss nach seinem Beginn enden, und Zeiträume dürfen sich nicht überschneiden.', failed: 'Der Plan konnte nicht gespeichert werden.', none: 'Wähle den Sensor des Wochenplans.', empty: 'Keine Abwesenheit: Tagestemperatur bis zum Beginn der Nacht.', hint: 'Grundtemperaturen. Jeder Raum addiert seine eigene Abweichung.' },
+  pl: { from: 'od', to: 'do', day: 'Dzień', night: 'Noc', away: 'Poza domem', end: 'Koniec nocy', start: 'Początek nocy', add: 'Dodaj okres nieobecności', del: 'Usuń', workdays: 'Kopiuj na dni robocze', weekend: 'Kopiuj na weekend', all: 'Kopiuj na wszystkie dni', save: 'Zapisz', undo: 'Cofnij', err: 'Wypełnij wszystkie pola. Okres musi kończyć się po swoim początku, a okresy nie mogą się nakładać.', failed: 'Nie udało się zapisać planu.', none: 'Wybierz czujnik planu tygodniowego.', empty: 'Brak okresów nieobecności: temperatura dzienna do początku nocy.', hint: 'Temperatury bazowe. Każdy pokój dodaje własne odchylenie.' },
+  uk: { from: 'з', to: 'до', day: 'День', night: 'Ніч', away: 'Поза домом', end: 'Кінець ночі', start: 'Початок ночі', add: 'Додати період відсутності', del: 'Видалити', workdays: 'Копіювати на робочі дні', weekend: 'Копіювати на вихідні', all: 'Копіювати на всі дні', save: 'Зберегти', undo: 'Скасувати', err: 'Заповніть усі поля. Період має закінчуватися після свого початку, і періоди не можуть перетинатися.', failed: 'Не вдалося зберегти план.', none: 'Виберіть датчик тижневого плану.', empty: 'Немає періодів відсутності: денна температура до початку ночі.', hint: 'Базові температури. Кожна кімната додає власне відхилення.' },
+  nl: { from: 'van', to: 'tot', day: 'Dag', night: 'Nacht', away: 'Afwezig', end: 'Nacht eindigt', start: 'Nacht begint', add: 'Afwezigheid toevoegen', del: 'Verwijderen', workdays: 'Kopiëren naar werkdagen', weekend: 'Kopiëren naar weekend', all: 'Kopiëren naar alle dagen', save: 'Opslaan', undo: 'Ongedaan maken', err: 'Vul alle velden in. Een periode moet na het begin eindigen en periodes mogen elkaar niet overlappen.', failed: 'Het plan kon niet worden opgeslagen.', none: 'Kies de sensor van het weekplan.', empty: 'Geen afwezigheid: dagtemperatuur tot de nacht begint.', hint: 'Basistemperaturen. Elke kamer telt haar eigen afwijking erbij op.' },
+  sv: { from: 'från', to: 'till', day: 'Dag', night: 'Natt', away: 'Borta', end: 'Natten slutar', start: 'Natten börjar', add: 'Lägg till frånvaro', del: 'Ta bort', workdays: 'Kopiera till vardagar', weekend: 'Kopiera till helgen', all: 'Kopiera till alla dagar', save: 'Spara', undo: 'Ångra', err: 'Fyll i alla fält. En period måste sluta efter sin start, och perioderna får inte överlappa.', failed: 'Planen kunde inte sparas.', none: 'Välj veckoplanens sensor.', empty: 'Ingen frånvaro: dagtemperatur tills natten börjar.', hint: 'Grundtemperaturer. Varje rum lägger till sin egen avvikelse.' },
+  nb: { from: 'fra', to: 'til', day: 'Dag', night: 'Natt', away: 'Borte', end: 'Natten slutter', start: 'Natten starter', add: 'Legg til fravær', del: 'Slett', workdays: 'Kopier til hverdager', weekend: 'Kopier til helgen', all: 'Kopier til alle dager', save: 'Lagre', undo: 'Angre', err: 'Fyll ut alle felt. En periode må slutte etter sin start, og periodene kan ikke overlappe.', failed: 'Planen kunne ikke lagres.', none: 'Velg ukeplanens sensor.', empty: 'Ingen fravær: dagtemperatur til natten starter.', hint: 'Grunntemperaturer. Hvert rom legger til sitt eget avvik.' },
+  fr: { from: 'de', to: 'à', day: 'Jour', night: 'Nuit', away: 'Absence', end: 'Fin de la nuit', start: 'Début de la nuit', add: 'Ajouter une absence', del: 'Supprimer', workdays: 'Copier vers les jours ouvrés', weekend: 'Copier vers le week-end', all: 'Copier vers tous les jours', save: 'Enregistrer', undo: 'Annuler', err: 'Remplissez tous les champs. Une période doit se terminer après son début, et les périodes ne doivent pas se chevaucher.', failed: 'Le programme n’a pas pu être enregistré.', none: 'Choisissez le capteur du programme hebdomadaire.', empty: 'Aucune absence: température de jour jusqu’au début de la nuit.', hint: 'Températures de base. Chaque pièce ajoute son propre écart.' },
+  fi: { from: 'alkaa', to: 'päättyy', day: 'Päivä', night: 'Yö', away: 'Poissa', end: 'Yö päättyy', start: 'Yö alkaa', add: 'Lisää poissaolo', del: 'Poista', workdays: 'Kopioi arkipäiville', weekend: 'Kopioi viikonlopulle', all: 'Kopioi kaikille päiville', save: 'Tallenna', undo: 'Kumoa', err: 'Täytä kaikki kentät. Jakson on päätyttävä alkamisensa jälkeen, eivätkä jaksot saa olla päällekkäin.', failed: 'Suunnitelmaa ei voitu tallentaa.', none: 'Valitse viikkosuunnitelman anturi.', empty: 'Ei poissaoloja: päivälämpötila yön alkuun asti.', hint: 'Peruslämpötilat. Jokainen huone lisää oman poikkeamansa.' },
+  es: { from: 'desde', to: 'hasta', day: 'Día', night: 'Noche', away: 'Fuera', end: 'Fin de la noche', start: 'Inicio de la noche', add: 'Añadir ausencia', del: 'Eliminar', workdays: 'Copiar a días laborables', weekend: 'Copiar al fin de semana', all: 'Copiar a todos los días', save: 'Guardar', undo: 'Deshacer', err: 'Rellena todos los campos. Un periodo debe terminar después de su inicio y los periodos no deben solaparse.', failed: 'No se pudo guardar el plan.', none: 'Elige el sensor del plan semanal.', empty: 'Sin ausencias: temperatura de día hasta el inicio de la noche.', hint: 'Temperaturas base. Cada habitación suma su propia diferencia.' },
+  it: { from: 'dalle', to: 'alle', day: 'Giorno', night: 'Notte', away: 'Fuori casa', end: 'Fine della notte', start: 'Inizio della notte', add: 'Aggiungi assenza', del: 'Elimina', workdays: 'Copia nei giorni feriali', weekend: 'Copia nel fine settimana', all: 'Copia in tutti i giorni', save: 'Salva', undo: 'Annulla', err: 'Compila tutti i campi. Un periodo deve finire dopo il suo inizio e i periodi non devono sovrapporsi.', failed: 'Impossibile salvare il programma.', none: 'Scegli il sensore del programma settimanale.', empty: 'Nessuna assenza: temperatura diurna fino all’inizio della notte.', hint: 'Temperature di base. Ogni stanza aggiunge il proprio scostamento.' },
+};
+const WEEK_CSS = `
+:host{display:block}
+ha-card{padding:12px 14px}
+.h{font-weight:600;margin-bottom:8px;text-transform:capitalize}
+.note{color:var(--secondary-text-color);font-size:12px;margin:0 0 8px}
+.d{display:grid;grid-template-columns:40px 1fr 104px;align-items:center;gap:8px;width:100%;padding:3px 4px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left}
+.d small{font-size:11px;color:var(--secondary-text-color);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+button.d{cursor:pointer}
+button.d:hover{background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}
+.d[aria-pressed=true]{background:color-mix(in srgb,var(--primary-color) 14%,transparent)}
+.bar{position:relative;height:20px;border-radius:6px;overflow:hidden;background:#f5a524}
+.bar i{position:absolute;top:0;bottom:0}
+i.night{background:#4f46e5}
+i.away{background:#94a3b8}
+i.day{background:#f5a524}
+.lg{display:flex;gap:12px;margin:6px 4px 10px;font-size:11px;color:var(--secondary-text-color)}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.e{border:0;border-top:1px solid var(--divider-color);margin:0;padding:10px 0 0;min-width:0}
+.r{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:10px}
+label{font-size:11px;color:var(--secondary-text-color);display:grid;gap:2px}
+input{font:inherit;font-size:14px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:6px 8px;min-width:0;box-sizing:border-box}
+input[type=number]{width:84px}
+button.b{font:inherit;font-size:12px;cursor:pointer;color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 6%,transparent);border:0;border-radius:8px;padding:8px 10px}
+button.b[disabled]{opacity:.45;cursor:default}
+button.b.p{background:var(--primary-color);color:var(--text-primary-color,#fff)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--primary-color);outline-offset:1px}
+.x{color:var(--error-color,#db4437);font-size:12px;margin:0 0 8px}
+`;
+const weekMinutes = (v, end) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); if (!m) return null; const t = Number(m[1]) * 60 + Number(m[2]); return end && t === 0 ? 1440 : t; };
+const weekClock = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+// what the action refuses too: an empty field, a temperature out of range, too many periods, one that ends before its start, periods
+// that overlap. Whether the nights fit each other is left to the action, which tells why not
+const WEEK_PERIODS = 6;
+const weekRange = (unit) => (String(unit).includes('F') ? [41, 86] : [5, 30]);
+const weekDayOk = (day, unit) => {
+  const [low, high] = weekRange(unit);
+  if (WEEK_TEMPS.some((k) => toNum(day[k]) < low || toNum(day[k]) > high) || day.away_periods.length > WEEK_PERIODS) return false;
+  if (weekMinutes(day.night_start) === null || weekMinutes(day.night_end) === null || WEEK_TEMPS.some((k) => toNum(day[k]) === null)) return false;
+  const list = day.away_periods.map((p) => [weekMinutes(p.from), weekMinutes(p.to, true)]);
+  if (list.some(([a, b]) => a === null || b === null || b <= a)) return false;
+  list.sort((a, b) => a[0] - b[0]);
+  return list.every((p, i) => !i || list[i - 1][1] <= p[0]);
+};
+const weekCopy = (day) => Object.assign({}, day, { away_periods: ((day && day.away_periods) || []).map((p) => Object.assign({}, p)) });
+class WeeklyPlanCard extends HTMLElement {
+  constructor() {
+    super(); this.attachShadow({ mode: 'open' });
+    this._day = WEEK_DAYS[(new Date().getDay() + 6) % 7]; this._draft = null; this._failed = null; this._busy = false;
+    this.shadowRoot.addEventListener('click', (e) => { const b = e.target && e.target.closest ? e.target.closest('button[data-do]') : null; if (b && !b.disabled) this._do(b.dataset.do, b.dataset.arg); });
+    this.shadowRoot.addEventListener('change', (e) => { const i = e.target; if (i && i.dataset && i.dataset.key) this._edit(i.dataset.key, i.dataset.index, i.value); });
+  }
+  static getStubConfig(h) {
+    const reg = (h && h.entities) || {};
+    return { entity: Object.keys(reg).find((id) => reg[id].platform === 'degree_dealer' && reg[id].translation_key === 'weekly_plan') || '' };
+  }
+  setConfig(c) { if (!c || c.entity === undefined) throw new Error('entity missing'); this._c = c; this._draft = null; this._render(); }
+  set hass(h) {
+    const p = this._h; this._h = h;
+    const week = (x) => JSON.stringify(((x.states[this._c.entity] || {}).attributes || {}).week);
+    // not for the state alone (day to night): it is not shown, and a field may be half typed
+    if (!p || (p.states[this._c.entity] !== h.states[this._c.entity] && week(p) !== week(h)) || (p.user || {}).is_admin !== (h.user || {}).is_admin) this._render();
+  }
+  _saved() { const st = this._h && this._h.states[this._c.entity]; return (st && (st.attributes || {}).week) || null; }
+  // the changed days are kept apart, so another day changed somewhere else meanwhile is shown and never written back
+  _week() { const saved = this._saved() || {}; return Object.fromEntries(WEEK_DAYS.map((d) => [d, weekCopy((this._draft || {})[d] || saved[d])])); }
+  _put(days) { this._draft = Object.assign({}, this._draft, days); this._failed = null; this._render(); }
+  _edit(key, index, value) {
+    const day = this._week()[this._day];
+    if (index === undefined) day[key] = WEEK_TEMPS.includes(key) ? toNum(value) : value;
+    else if (day.away_periods[Number(index)]) day.away_periods[Number(index)][key] = value;
+    this._put({ [this._day]: day });
+  }
+  _do(what, arg) {
+    const day = this._week()[this._day];
+    if (what === 'day') { this._day = arg; this._render(); }
+    if (what === 'undo') { this._draft = null; this._failed = null; this._render(); }
+    if (what === 'save') this._save();
+    if (what === 'del') { day.away_periods.splice(Number(arg), 1); this._put({ [this._day]: day }); }
+    if (what === 'add') {
+      // working hours, or two hours after the last period
+      const last = Math.max(0, ...day.away_periods.map((p) => weekMinutes(p.to, true) || 0)), from = day.away_periods.length ? Math.min(last + 60, 1380) : 480;
+      day.away_periods.push({ from: weekClock(from), to: weekClock(day.away_periods.length ? Math.min(from + 120, 1439) : 930) });
+      this._put({ [this._day]: day });
+    }
+    if (what === 'copy') {
+      const to = arg === 'workdays' ? WEEK_DAYS.slice(0, 5) : arg === 'weekend' ? WEEK_DAYS.slice(5) : WEEK_DAYS;
+      this._put(Object.fromEntries(to.map((d) => [d, weekCopy(day)])));
+    }
+  }
+  _unit() { return (((this._h || {}).config || {}).unit_system || {}).temperature || '°C'; }
+  _changed() {
+    const saved = this._saved() || {}, week = this._week();
+    // midnight as an end is 24:00 in the plan and 00:00 in a time field
+    const plain = (d) => JSON.stringify([weekMinutes(d.night_start), weekMinutes(d.night_end), WEEK_TEMPS.map((k) => toNum(d[k])), d.away_periods.map((p) => [weekMinutes(p.from), weekMinutes(p.to, true)]).sort((a, b) => a[0] - b[0])]);
+    return Object.fromEntries(WEEK_DAYS.filter((d) => plain(weekCopy(saved[d])) !== plain(week[d])).map((d) => [d, week[d]]));
+  }
+  async _save() {
+    const days = this._changed();
+    if (this._busy || !Object.keys(days).length || !Object.values(days).every((d) => weekDayOk(d, this._unit()))) return;
+    this._busy = true; this._failed = null; this._render();
+    try {
+      await this._h.callService('degree_dealer', 'set_weekly_plan', days, { entity_id: this._c.entity });
+      this._draft = null;
+    } catch (e) { this._failed = String((e && e.message) || ''); }
+    this._busy = false; this._render();
+  }
+  _bar(week, d) {
+    const i = WEEK_DAYS.indexOf(d), day = week[d], before = weekMinutes(week[WEEK_DAYS[(i + 6) % 7]].night_start), end = weekMinutes(day.night_end), start = weekMinutes(day.night_start);
+    const spans = day.away_periods.map((p) => ['away', weekMinutes(p.from), weekMinutes(p.to, true)]);
+    // a night that starts after midnight begins on the next day's bar
+    if (before !== null && end !== null) spans.push(['night', before < 720 ? before : 0, end]);
+    if (start !== null && start >= 720) spans.push(['night', start, 1440]);
+    return spans.filter(([, a, z]) => a !== null && z !== null && z > a).map(([k, a, z]) => `<i class="${k}" style="left:${(a / 14.4).toFixed(2)}%;width:${((z - a) / 14.4).toFixed(2)}%" title="${weekClock(a)}–${weekClock(z)}"></i>`).join('');
+  }
+  _render() {
+    if (!this._c || !this._h) return;
+    const lang = String((this._h.locale && this._h.locale.language) || this._h.language || 'en'), T = WEEK_TXT[lang.slice(0, 2)] || (lang.slice(0, 2) === 'no' ? WEEK_TXT.nb : WEEK_TXT.en);
+    if (!this._saved()) { renderInto(this.shadowRoot, `<style>${WEEK_CSS}</style><ha-card><p class="note">${esc(T.none)}</p></ha-card>`); return; }
+    const week = this._week(), admin = !!(this._h.user || {}).is_admin, day = week[this._day];
+    const name = (d, weekday) => new Date(Date.UTC(2026, 0, 5 + WEEK_DAYS.indexOf(d))).toLocaleDateString(lang, { weekday, timeZone: 'UTC' });
+    const num = (v) => (toNum(v) === null ? '–' : Number(v).toLocaleString(lang, { maximumFractionDigits: 1 }));
+    const rows = WEEK_DAYS.map((d) => {
+      const inner = `<span>${esc(name(d, 'short'))}</span><span class="bar">${this._bar(week, d)}</span><small>${esc(WEEK_TEMPS.map((k) => `${num(week[d][k])}°`).join(' / '))}</small>`;
+      return admin ? `<button class="d" data-do="day" data-arg="${d}" aria-pressed="${d === this._day}" aria-label="${esc(`${name(d, 'long')}: ${WEEK_TEMPS.map((k, i) => `${[T.day, T.night, T.away][i]} ${num(week[d][k])}°`).join(', ')}`)}">${inner}</button>` : `<div class="d">${inner}</div>`;
+    }).join('');
+    let edit = '';
+    if (admin) {
+      const changed = this._changed(), unit = this._unit(), ok = Object.values(changed).every((d) => weekDayOk(d, unit)), any = Object.keys(changed).length > 0;
+      const [low, high] = weekRange(unit);
+      const button = (what, arg, text, off) => `<button class="b" data-do="${what}"${arg === null ? '' : ` data-arg="${arg}"`}${off ? ' disabled' : ''}>${esc(text)}</button>`;
+      const clock = (key, value, text, index, spoken) => `<label>${esc(text)}<input type="time"${spoken ? ` aria-label="${esc(`${T.away} ${index + 1}: ${spoken}`)}"` : ''} data-key="${key}"${index === undefined ? '' : ` data-index="${index}"`} value="${esc(String(value || '').slice(0, 5).replace('24:00', '00:00'))}"></label>`;
+      edit = `<fieldset class="e"${this._busy ? ' disabled' : ''}><div class="h">${esc(name(this._day, 'long'))}</div><div class="r">${clock('night_end', day.night_end, T.end)}${clock('night_start', day.night_start, T.start)}</div>`
+        + `<div class="r">${WEEK_TEMPS.map((k, i) => `<label>${esc([T.day, T.night, T.away][i])} (${esc(unit)})<input type="number" step="0.5" min="${low}" max="${high}" data-key="${k}" value="${esc(toNum(day[k]) === null ? '' : day[k])}"></label>`).join('')}</div>`
+        + (day.away_periods.length ? '' : `<p class="note">${esc(T.empty)}</p>`)
+        + day.away_periods.map((p, i) => `<div class="r">${clock('from', p.from, `${T.away} ${i + 1} ↦`, i, T.from)}${clock('to', p.to, `${T.away} ${i + 1} ↤`, i, T.to)}${button('del', i, T.del)}</div>`).join('')
+        + `<div class="r">${button('add', null, T.add, day.away_periods.length >= WEEK_PERIODS)}${button('copy', 'workdays', T.workdays)}${button('copy', 'weekend', T.weekend)}${button('copy', 'all', T.all)}</div>`
+        + (ok ? '' : `<p class="x" role="alert">${esc(T.err)} ${low}–${high} ${esc(unit)}.</p>`) + (this._failed === null ? '' : `<p class="x" role="alert">${esc(T.failed)} ${esc(this._failed)}</p>`)
+        + `<div class="r"><button class="b p" data-do="save"${ok && any && !this._busy ? '' : ' disabled'}>${esc(T.save)}</button><button class="b" data-do="undo"${any && !this._busy ? '' : ' disabled'}>${esc(T.undo)}</button></div></fieldset>`;
+    }
+    renderInto(this.shadowRoot, `<style>${WEEK_CSS}</style><ha-card><p class="note">${esc(T.hint)}</p>${rows}`
+      + `<div class="lg">${['day', 'night', 'away'].map((k) => `<span><i class="${k}"></i>${esc(T[k])}</span>`).join('')}</div>${edit}</ha-card>`);
+    // a field the user has typed in keeps its own value when only the attribute changes
+    for (const i of this.shadowRoot.querySelectorAll('input')) { const v = i.getAttribute('value') || ''; if (i.value !== v) i.value = v; }
+  }
+  getCardSize() { return 9; }
+  getGridOptions() { return { columns: 'full', rows: 'auto' }; }
+}
 const SPEC = {
   prefix: 'degree-dealer',
   domain: 'degree_dealer',
@@ -2710,12 +2874,13 @@ const SPEC = {
     statesDa: {},
     view: () => demoView(),
   },
-  elements: [],
+  elements: [['degree-dealer-weekly-plan-card', WeeklyPlanCard]],
   cards: [
     { type: 'degree-dealer-chart-card', name: 'Degree Dealer chart', description: 'Charts of the house, a room and the energy per day (apexcharts-card compatible configuration).' },
     { type: 'degree-dealer-status-card', name: 'Degree Dealer status', description: 'Sensor rows with tonight\'s night setback and the supply advice.' },
     { type: 'degree-dealer-heading-card', name: 'Degree Dealer heading', description: 'A section heading in the cards\' style.' },
     { type: 'degree-dealer-markdown-card', name: 'Degree Dealer markdown', description: 'Markdown and templates in the cards\' style.' },
+    { type: 'degree-dealer-weekly-plan-card', name: 'Degree Dealer weekly plan', description: 'The house\'s weekly plan; administrators can change it.' },
   ],
 };
 // the chart configurations of the debug tab (the same shapes the dashboard builder writes; the demo ids are the demo's)

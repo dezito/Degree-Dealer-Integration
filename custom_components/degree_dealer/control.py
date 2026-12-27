@@ -1,6 +1,6 @@
 """Pure logic of the thermostat control: each room's target and what is sent to its thermostats.
 
-Two temperatures are kept apart. The *target* is what the room should be (the weekly schedule, the
+Two temperatures are kept apart. The *target* is what the room should be (the weekly plan, the
 night setback, away, holiday or a change by hand). The *setpoint* is what the thermostat is told, so
 that the room gets there: the target plus the offset the room regulation has learnt. The house model
 learns from the target only; the offset would read as a warmer comfort or a shallower night.
@@ -11,7 +11,10 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime, timedelta
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .weekly import Level
 
 MODE_AUTO = "auto"
 MODE_HOME = "home"
@@ -22,6 +25,14 @@ HOUSE_MODES = (MODE_AUTO, MODE_HOME, MODE_AWAY, MODE_HOLIDAY)
 RECOVERY_DIRECT = "direct"
 RECOVERY_STEPS = "steps"
 RECOVERY_MODES = (RECOVERY_STEPS, RECOVERY_DIRECT)
+
+# how long a change by hand holds
+OVERRIDE_CHANGE = "next_change"
+OVERRIDE_HOURS = "hours"
+OVERRIDE_KEEP = "until_resumed"
+OVERRIDE_MODES = (OVERRIDE_CHANGE, OVERRIDE_HOURS, OVERRIDE_KEEP)
+# parts of the plan for the whole house: a change by hand from before waits while they last
+HOUSE_REASONS = ("away", "holiday", "summer", "off")
 
 FROST = 7.0  # °C sent while a window is open or the room is switched off
 TARGET_MIN, TARGET_MAX = 5.0, 30.0
@@ -93,6 +104,11 @@ class ThermostatState:
     asked: float | None = None
     # how many times FROST was replaced again, taken late (FROST_LATE)
     frost_tries: int = 0
+    # the last setpoint sent opened the valve for its exercise: whatever it shows now is no wish
+    exercise: bool = False
+    # that setpoint and when it was sent: a sleeping thermostat may take it long after it was over
+    opened: float | None = None
+    opened_at: str | None = None
 
     @property
     def rejecting(self) -> bool:
@@ -133,15 +149,24 @@ class HandBack:
 class RoomControl:
     """One room's settings and running state (stored)."""
 
+    # K from the weekly plan's temperatures; None until the room's own temperature is known
+    offset: float | None = None
+    # the room's day temperature now (the plan's with the offset): what its thermostats are handed back at
     comfort: float | None = None
-    reduced: float | None = None
     enabled: bool = True
     # a change by hand holds while the plan's key is the same (Plan.key)
     override: float | None = None
     override_key: str | None = None
-    # the day's plan as the night started: what the night sets back from
-    night_reduced: bool = False
-    night_block: float | None = None
+    override_at: str | None = None
+    # extra heat for a while: goes before the plan and a change by hand
+    boost: float | None = None
+    boost_until: str | None = None
+    # the change of the weekly plan that is acted on ahead of time (weekly.act_ahead), and which way
+    ahead: str | None = None
+    ahead_at: str | None = None
+    # the valve exercise (automation.exercise)
+    exercise_since: str | None = None
+    exercised_at: str | None = None
     # the mould limit in use, in whole steps (hold_floor)
     floor: float | None = None
     floor_at: str | None = None
@@ -175,6 +200,8 @@ class Night:
     end: datetime
     depth: float = 0.0
     recovery_start: datetime | None = None
+    # the plan's night temperature, before the room's offset: never set back below it
+    temperature: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,8 +219,8 @@ MANUAL_KEEP = 60
 
 
 def note_manual(room: RoomControl, now: datetime, target: float, reason: str) -> None:
-    """Remember a change by hand while somebody lives in the house as planned, outside the night: the weekly
-    schedule waits until the night ends, so it could not make the change."""
+    """Remember a change by hand while somebody lives in the house as planned, outside the night: the
+    weekly plan waits until the night ends, so it could not make the change."""
     if reason not in ("away", "holiday", "off", "night", "recovery", "night_no_setback"):
         room.manual = [*room.manual, [now.isoformat(), round(target, 2)]][-MANUAL_KEEP:]
 
@@ -202,12 +229,62 @@ def clamp(value: float, low: float, high: float) -> float:
     return min(max(value, low), high)
 
 
-def hold_floor(room: RoomControl, floor: float | None, now: datetime) -> float | None:
+def set_override(room: RoomControl, now: datetime, target: float, key: str | None) -> None:
+    """A change by hand: it ends a boost too."""
+    room.override, room.override_key, room.override_at = clamp(target, TARGET_MIN, TARGET_MAX), key, now.isoformat()
+    room.boost = room.boost_until = None
+
+
+def clear_override(room: RoomControl) -> None:
+    room.override = room.override_key = room.override_at = None
+    room.boost = room.boost_until = None
+
+
+def hold_override(room: RoomControl, plan: Plan, now: datetime, mode: str, hours: float) -> float | None:
+    """The temperature set by hand while it holds: until the plan's next change, for some hours or until the
+    plan is chosen again. The longer ones wait while the plan is for the whole house (nobody home)."""
+    if room.override is None:
+        return None
+    if room.override_key is None:
+        room.override_key = plan.key  # just set: until this plan's next change
+    if room.override_at is None:
+        room.override_at = now.isoformat()
+    if mode == OVERRIDE_CHANGE:
+        ended = room.override_key != plan.key
+    else:
+        since = _parse(room.override_at)
+        ended = mode == OVERRIDE_HOURS and (since is None or now - since >= timedelta(hours=hours))
+    if ended:
+        room.override = room.override_key = room.override_at = None
+        return None
+    # set while the heating rested or nobody was home: meant for then
+    if room.override_key.partition(":")[0] != plan.key.partition(":")[0] and plan.reason in HOUSE_REASONS:
+        return None
+    return room.override
+
+
+def hold_boost(room: RoomControl, now: datetime) -> float | None:
+    """The boost's temperature while it lasts."""
+    until = _parse(room.boost_until)
+    if room.boost is None or until is None or now >= until or not room.enabled:
+        room.boost = room.boost_until = None
+    return room.boost
+
+
+def plan_temperature(room: RoomControl, level: Level, floor: float | None) -> float:
+    """The weekly plan's temperature in this room; the away one never below the mould limit."""
+    offset = room.offset or 0.0
+    day, temperature = (clamp(value + offset, TARGET_MIN, TARGET_MAX) for value in (level.day, level.temperature))
+    return max(temperature, min(floor, day)) if level.away and floor is not None else temperature
+
+
+def hold_floor(room: RoomControl, floor: float | None, now: datetime, keep: bool = False) -> float | None:
     """The mould limit rounded up to a step. Up at once, down only when it is clearly lower: it is worked
-    out anew every 5 minutes, and each small move would be a new target written to the thermostats."""
+    out anew every 5 minutes, and each small move would be a new target written to the thermostats. keep: a night is running, whose
+    limit must not go away with a sensor."""
     if floor is None:
         known = _parse(room.floor_at)
-        if known is None or now - known > FLOOR_KEEP:
+        if known is None or (now - known > FLOOR_KEEP and not keep):
             room.floor = None
         return room.floor
     room.floor_at = now.isoformat()
@@ -219,50 +296,64 @@ def hold_floor(room: RoomControl, floor: float | None, now: datetime) -> float |
 def plan_room(
     room: RoomControl,
     now: datetime,
-    schedule_on: bool | None,
-    block: float | None,
+    level: Level,
     night: Night | None,
     away: float | None,
     away_reason: str,
     floor: float | None,
     min_room: float,
+    ahead: tuple[Level, str] | None = None,
+    summer: bool = False,
+    morning: Level | None = None,
 ) -> Plan:
     """The target the plan gives a room now.
 
-    schedule_on: the room's weekly schedule (None: it has none, or it does not answer: day
-    temperature), block: the temperature of the schedule's block, if it gives one. away: the
-    temperature while nobody is home, else None. floor: the lowest temperature without mould.
-    During the night the schedule waits: the night plan sets back from what the day ended with,
-    so its economics and its start of heating are the ones that were worked out.
+    level: what the weekly plan gives now; in the night the evening's day temperature. morning:
+    what it gives when the night ends. away: the room's temperature while nobody is home, else None.
+    floor: the lowest temperature without mould. ahead: what the weekly plan gives next, and why it is
+    used before its time. summer: the heating is stopped.
+    The night sets back from what the evening had, so its economics and its start of heating are the
+    ones that were worked out.
     """
-    comfort = room.comfort if room.comfort is not None else 21.0
     if not room.enabled:
         return Plan(FROST, "off", "off")
-    if night is None:
-        room.night_reduced, room.night_block = schedule_on is False, block if schedule_on else None
-    reduced, temperature = room.night_reduced, room.night_block
-    low = min(room.reduced if room.reduced is not None else comfort, comfort)
-    base = max(low, min(floor, comfort)) if reduced and floor is not None else low if reduced else comfort
-    if temperature is not None and not reduced:
-        base = temperature
+    if summer:
+        # a change by hand ends with the plan's next change, as at any other time
+        return Plan(FROST, "summer", f"summer:{_day_key(level) if night is None else night.start.isoformat()}")
+    base = plan_temperature(room, level, floor)
     setback = night is not None and night.depth > 0 and night.recovery_start is not None
-    # the depth was fixed for the rooms' setpoints then: never below the lowest room temperature or the
-    # mould limit; a room already kept lower is not set back further
-    lowest = max(min_room, floor) if floor is not None else min_room
-    lowered = max(base - night.depth, min(base, lowest)) if setback and now < night.recovery_start else base
+    night_low = base
+    if setback:
+        # the depth was fixed for the rooms' setpoints then: never below the plan's night temperature, the
+        # lowest room temperature or the mould limit; a room already kept lower is not set back further
+        limits = [min_room, base - night.depth]
+        if floor is not None:
+            limits.append(floor)
+        if night.temperature is not None:
+            limits.append(night.temperature + (room.offset or 0.0))
+        night_low = min(base, max(limits))
+    lowered = night_low if setback and now < night.recovery_start else base
     if away is not None:
         # never warmer than the plan with somebody home, the night's setback included
         return Plan(min(lowered, max(away, floor) if floor is not None else away), away_reason, away_reason)
+    if ahead is not None:
+        # the key of what comes next: a change by hand now lasts through the change itself
+        following, reason = ahead
+        return Plan(plan_temperature(room, following, floor), reason, _day_key(following), recovering=reason == "preheat")
     if night is not None:
         key = f"night:{night.start.isoformat()}"
-        if setback:
-            if now < night.recovery_start:
-                return Plan(lowered, "night", key)
-            return Plan(base, "recovery", key, recovering=True)
-        return Plan(base, "night_no_setback", key)
-    if reduced:
-        return Plan(base, "schedule_reduced", "day:reduced")
-    return Plan(base, "day", f"day:{temperature if temperature is not None else 'comfort'}")
+        if not setback:
+            return Plan(base, "night_no_setback", key)
+        if now < night.recovery_start:
+            return Plan(lowered, "night", key)
+        # to what the morning is meant to be, which may be more or less than the evening had, but not below the night's
+        wanted = base if morning is None else max(night_low, plan_temperature(room, morning, floor))
+        return Plan(wanted, "recovery", key, recovering=True)
+    return Plan(base, "away_period" if level.away else "day", _day_key(level))
+
+
+def _day_key(level: Level) -> str:
+    return "day:away" if level.away else "day"
 
 
 def step_up(room: RoomControl, plan: Plan, now: datetime, temperature: float | None, steps: bool) -> float:

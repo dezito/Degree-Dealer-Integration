@@ -6,8 +6,9 @@ heat loss coefficient (UA) in W/K and money in the configured currency.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 import math
+from collections.abc import Sequence
 from typing import Any
 
 # heat loss fit
@@ -929,32 +930,55 @@ def night_outdoor(
     return outdoor_now + mean - current
 
 
-def next_window(now: datetime, start: time, end: time) -> tuple[datetime, datetime]:
-    """The window that is running now, or the next one (the end may be after midnight)."""
-    tz = now.tzinfo
-    today = datetime.combine(now.date(), start, tzinfo=tz)
-    for window_start in (today - timedelta(days=1), today, today + timedelta(days=1)):
-        window_end = datetime.combine(window_start.date(), end, tzinfo=tz)
-        if window_end <= window_start:
-            window_end += timedelta(days=1)
-        if now < window_end:
-            return window_start, window_end
-    raise AssertionError("unreachable")
+def _of_day(value: time | Sequence[time], day: date) -> time:
+    return value if isinstance(value, time) else value[day.weekday()]
 
 
-def recent_window(now: datetime, start: time, end: time, tail: timedelta) -> tuple[datetime, datetime] | None:
-    """The window that is running now or ended less than tail ago (the latest one)."""
-    tz = now.tzinfo
-    for day in (now.date(), now.date() - timedelta(days=1)):
-        window_start = datetime.combine(day, start, tzinfo=tz)
-        window_end = datetime.combine(day, end, tzinfo=tz)
-        if window_end <= window_start:
-            window_end = datetime.combine(day + timedelta(days=1), end, tzinfo=tz)
-        if window_start <= now < window_end + tail:
-            return window_start, window_end
+def night_of(day: date, start: time | Sequence[time], end: time | Sequence[time], tz: tzinfo | None) -> tuple[datetime, datetime]:
+    """The night that follows a day: from the day's start time (before noon: after midnight, the date after) to
+    the first end time after it. start and end: one time for every day, or one per weekday (Monday first); the
+    end is the one of the morning's weekday."""
+    begins = _of_day(start, day)
+    if begins.hour < 12:
+        day += timedelta(days=1)
+    ends = _of_day(end, day)
+    if ends <= begins:
+        day_after = day + timedelta(days=1)
+        return datetime.combine(day, begins, tzinfo=tz), datetime.combine(day_after, _of_day(end, day_after), tzinfo=tz)
+    return datetime.combine(day, begins, tzinfo=tz), datetime.combine(day, ends, tzinfo=tz)
+
+
+def night_times_error(start: Sequence[time], end: Sequence[time]) -> str | None:
+    """Why the nights of a week cannot be used: one has no length, or one runs into the next."""
+    nights = [night_of(date(2026, 1, 5) + timedelta(days=index), start, end, None) for index in range(8)]
+    for (begins, ends), (following, _) in zip(nights, nights[1:]):
+        if ends - begins == timedelta(days=1):
+            return "night_empty"
+        if ends > following or ends - begins > timedelta(days=1):
+            return "night_overlap"
     return None
 
 
-def in_window(now: datetime, start: time, end: time) -> bool:
+def next_window(now: datetime, start: time | Sequence[time], end: time | Sequence[time]) -> tuple[datetime, datetime]:
+    """The night that is running now, or the next one."""
+    for days in range(-2, 3):
+        window = night_of(now.date() + timedelta(days=days), start, end, now.tzinfo)
+        if now < window[1]:
+            return window
+    raise AssertionError("unreachable")
+
+
+def recent_window(
+    now: datetime, start: time | Sequence[time], end: time | Sequence[time], tail: timedelta
+) -> tuple[datetime, datetime] | None:
+    """The night that is running now or ended less than tail ago (the latest one)."""
+    for days in range(1, -3, -1):
+        window = night_of(now.date() + timedelta(days=days), start, end, now.tzinfo)
+        if window[0] <= now < window[1] + tail:
+            return window
+    return None
+
+
+def in_window(now: datetime, start: time | Sequence[time], end: time | Sequence[time]) -> bool:
     window_start, window_end = next_window(now, start, end)
     return window_start <= now < window_end

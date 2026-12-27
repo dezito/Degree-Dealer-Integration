@@ -11,8 +11,6 @@ from custom_components.degree_dealer.const import (
     CONF_AREAS,
     CONF_CONTROL_MODE,
     CONF_HEAT_PRICE,
-    CONF_NIGHT_END,
-    CONF_NIGHT_START,
     CONF_OUTDOOR,
     CONF_RETURN,
     CONF_RETURN_LIMIT,
@@ -91,7 +89,6 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
             ROOM_VALVES: ["sensor.living_heating_power"],
             ROOM_OPENINGS: ["binary_sensor.living_window"],
             ROOM_EXCLUDE: False,
-            "schedule_entity_id": "schedule.living",
         },
     )
     assert result["description_placeholders"] == {"room": "Bathroom"}
@@ -115,9 +112,8 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
         result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.9, "setpoint_margin": 0.5, "surface_temperature_factor": 0.6}
     )
     assert result["step_id"] == "control"
-    control = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
-    assert (control["recovery_mode"], control["room_regulation"]) == ("steps", True)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**control, "recovery_mode": "direct", "presence_entity_id": "zone.home"})
+    assert [str(key) for key in result["data_schema"].schema] == ["presence_entity_id"]  # the rest is on the dashboard
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"presence_entity_id": ["zone.home", "person.a"]})
     assert result["step_id"] == "dashboard"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"dashboard": False})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -130,9 +126,8 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
     assert options["setpoint_margin"] == 0.5
     assert options["surface_temperature_factor"] == 0.6
     assert [room[ROOM_AREA] for room in options[CONF_ROOMS]] == [areas["living"], areas["bath"]]
-    assert (options["recovery_mode"], options["presence_entity_id"]) == ("direct", "zone.home")
-    assert options[CONF_ROOMS][0]["control_thermostats"] is True and options[CONF_ROOMS][0]["schedule_entity_id"] == "schedule.living"
-    assert "schedule_entity_id" not in options[CONF_ROOMS][1]
+    assert (options["recovery_mode"], options["presence_entity_id"]) == ("steps", ["zone.home", "person.a"])
+    assert options[CONF_ROOMS][0]["control_thermostats"] is True
     assert options[CONF_ROOMS][0][ROOM_MOTION] == []
     assert options[CONF_ROOMS][1][ROOM_EXCLUDE] is True
 
@@ -286,7 +281,13 @@ async def test_the_lowest_limit_must_be_below_the_highest(hass: HomeAssistant, e
     assert result["step_id"] == "rooms"
 
 
-async def test_a_night_must_start_and_end_at_different_times(hass: HomeAssistant, entry, areas) -> None:
+async def test_the_flow_keeps_what_is_set_on_the_dashboard(hass: HomeAssistant, entry, areas) -> None:
+    ours = {
+        "night_start_monday": "23:00:00", "night_end_monday": "05:00:00", "day_temperature_monday": 22.0,
+        "away_periods": {"monday": [["08:00", "15:00"]]}, "recovery_mode": "direct", "holiday_temperature": 14.0,
+        "room_regulation": False, "preheat": True, "notify_target": "notify.phone", "presence_entity_id": "zone.home",
+    }
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **ours})
     result = await _to_the_plant_page(hass, entry)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR, CONF_CONTROL_MODE: "none"}
@@ -294,20 +295,23 @@ async def test_a_night_must_start_and_end_at_different_times(hass: HomeAssistant
     result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_AREAS: [areas["living"]]})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {ROOM_CLIMATES: ["climate.living_trv"], ROOM_EXCLUDE: False})
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"meter_lag_days": 0, "target_return_temperature": 32})
-    assert result["step_id"] == "economy"
+    assert result["step_id"] == "economy" and not {str(key) for key in result["data_schema"].schema} & {"night_start", "night_end"}
     economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.77, CONF_NIGHT_START: "22:00:00", CONF_NIGHT_END: "22:00:00"})
-    assert (result["step_id"], result["errors"]) == ("economy", {"base": "night_empty"})
-    assert _default(result, CONF_HEAT_PRICE) == 0.77  # the page is shown again with what was entered
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {**economy, CONF_NIGHT_START: "22:00:00", CONF_NIGHT_END: "06:00:00"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], economy)
     assert result["step_id"] == "control"
+    assert _suggested(result, "presence_entity_id") == ["zone.home"]  # one from before there could be several
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"presence_entity_id": ["zone.home"]})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"dashboard": False})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert {key: result["data"][key] for key in ours} == {**ours, "presence_entity_id": ["zone.home"]}
 
 
 def test_room_settings_changed_on_the_dashboard_meanwhile_are_kept() -> None:
     from custom_components.degree_dealer.config_flow import _merge_rooms
 
     before = [{"area_id": "a", "climate_entity_ids": ["climate.a"]}, {"area_id": "b", "climate_entity_ids": ["climate.b"]}]
-    current = [{**before[0], "control_thermostats": False}, {**before[1], "schedule_entity_id": "schedule.b"}]
+    current = [{**before[0], "control_thermostats": False}, {**before[1], "exclude_from_supply": True}]
     chosen = [
         {"area_id": "a", "climate_entity_ids": ["climate.a", "climate.c"], "control_thermostats": True, "exclude_from_supply": False},
         {"area_id": "b", "climate_entity_ids": ["climate.b"], "control_thermostats": True, "exclude_from_supply": False},
@@ -316,7 +320,7 @@ def test_room_settings_changed_on_the_dashboard_meanwhile_are_kept() -> None:
     merged = _merge_rooms(before, chosen, current)
     assert merged[0]["climate_entity_ids"] == ["climate.a", "climate.c"]  # changed in the flow
     assert merged[0]["control_thermostats"] is False  # switched off on the dashboard meanwhile
-    assert merged[1]["schedule_entity_id"] == "schedule.b"
+    assert merged[1]["exclude_from_supply"] is True
     assert merged[2] == chosen[2]
 
 

@@ -58,8 +58,7 @@
           "motion_entity_ids": "Bewegung und Anwesenheit",
           "humidity_entity_ids": "Feuchtigkeitssensoren",
           "exclude_from_supply": "Aus der Empfehlung heraushalten",
-          "control_thermostats": "Thermostate steuern",
-          "schedule_entity_id": "Wochenplan"
+          "control_thermostats": "Thermostate steuern"
         },
         "data_description": {
           "climate_entity_ids": "Heizkörperthermostate oder andere Climate-Entitäten im Raum.",
@@ -69,8 +68,7 @@
           "motion_entity_ids": "Zeigt, ob der Raum genutzt wird (später für Absenkung pro Raum).",
           "humidity_entity_ids": "Wird beim Raum angezeigt (später für den Schimmelschutz).",
           "exclude_from_supply": "Für Räume aktivieren, die die Empfehlung (Vorlauf oder Rücklaufgrenze) nicht bestimmen sollen, z. B. ein Bad mit Fußbodenheizung oder ein Raum, der immer kalt ist.",
-          "control_thermostats": "Degree Dealer steuert die Thermostate dieses Raums, sobald der Schalter Thermostate steuern an ist. Schalte vorher deine eigenen Automationen und den eigenen Zeitplan der Thermostate dafür aus.",
-          "schedule_entity_id": "Ein Zeitplan-Helfer (Einstellungen → Geräte & Dienste → Helfer). An: Tagestemperatur oder die Temperatur in den zusätzlichen Daten des Blocks (temperature: 22). Aus: abgesenkte Temperatur. Ohne Zeitplan hält der Raum außerhalb der Nacht die Tagestemperatur."
+          "control_thermostats": "Degree Dealer steuert die Thermostate dieses Raums, sobald der Schalter Thermostate steuern an ist. Schalte vorher deine eigenen Automationen und den eigenen Zeitplan der Thermostate dafür aus."
         }
       },
       "meter": {
@@ -102,8 +100,6 @@
           "min_room_temperature": "Niedrigste Raumtemperatur",
           "surface_temperature_factor": "Temperaturfaktor der kältesten Fläche",
           "max_setback": "Größte Absenkung",
-          "night_start": "Nacht beginnt",
-          "night_end": "Nacht endet",
           "manual_heat_loss_coefficient": "Wärmeverlustkoeffizient (W/K)",
           "setpoint_margin": "Sollwertmarge",
           "aconto_per_month": "Abschlagszahlung pro Monat",
@@ -117,7 +113,6 @@
           "min_room_temperature": "Die Absenkung lässt die Räume nie darunter fallen (Schimmel und Komfort).",
           "surface_temperature_factor": "Für die Schimmelgefahr: wo die kälteste Ecke zwischen Außen- (0) und Raumtemperatur (1) liegt. 0,7 ist das Mindestmaß der Bauvorschriften und passt für die meisten Häuser; bei kalten Ecken und Wärmebrücken (ein älteres Haus) niedriger, ein neues, gut gedämmtes Haus kann 0,8 verwenden.",
           "max_setback": "Größte Absenkung in K unter der Komforttemperatur.",
-          "night_end": "Zu dieser Zeit müssen die Räume wieder Komforttemperatur haben.",
           "manual_heat_loss_coefficient": "0, um ihn aus den Zählerdaten zu lernen. Setze ihn, wenn du keine Zählerdaten hast oder den Wert kennst.",
           "setpoint_margin": "Ein Raum, der höchstens so viele K unter seinem Sollwert liegt, hat ihn erreicht; weiter darunter gilt er als kalt.",
           "aconto_per_month": "Was du jeden Monat als Abschlag für die Wärme des Jahres an den Versorger zahlst. 0, wenn du keinen Abschlag zahlst; dann wird keine Abrechnung angezeigt.",
@@ -128,18 +123,10 @@
         "title": "Thermostatsteuerung",
         "description": "Wie Degree Dealer die Thermostate steuert. Es wird nichts an sie geschrieben, bis du den Schalter **Thermostate steuern** einschaltest.",
         "data": {
-          "recovery_mode": "Aufheizen nach der Nacht",
-          "room_regulation": "Raumregelung",
-          "presence_entity_id": "Anwesenheit",
-          "away_temperature": "Abwesenheitstemperatur",
-          "holiday_temperature": "Urlaubstemperatur"
+          "presence_entity_id": "Anwesenheit"
         },
         "data_description": {
-          "recovery_mode": "In Schritten öffnen die Ventile nicht alle auf einmal ganz, der Rücklauf bleibt kühler, aber das Aufheizen dauert länger und beginnt früher.",
-          "room_regulation": "Verschiebt den Sollwert der Thermostate um bis zu 3 K, damit der eigene Temperatursensor des Raums das Ziel erreicht. Nur in Räumen mit einem Sensor neben den Thermostaten.",
-          "presence_entity_id": "Wenn 30 Minuten lang niemand zu Hause war, gehen die Räume auf die Abwesenheitstemperatur.",
-          "away_temperature": "Gilt, solange niemand zu Hause ist. Ein Raum bleibt wärmer, wo sonst Schimmel wachsen würde.",
-          "holiday_temperature": "Gilt im Hausmodus Urlaub. Das Aufheizen beginnt früh genug für das Urlaubsende."
+          "presence_entity_id": "Personen, Zonen, Gerätetracker oder Helfer; einer oder mehrere. Wenn 30 Minuten lang niemand zu Hause war, gehen die Räume auf die Abwesenheitstemperatur. Einer zu Hause genügt zum Heizen."
         }
       },
       "dashboard": {
@@ -156,7 +143,6 @@
       "no_areas": "Wähle mindestens einen Bereich.",
       "room_empty": "Wähle mindestens ein Thermostat oder einen Temperatursensor.",
       "limits_reversed": "Die untere Grenze muss unter der oberen liegen.",
-      "night_empty": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden.",
       "thermostat_twice": "Eines der Thermostate ist schon für einen anderen Raum gewählt."
     }
   },
@@ -212,8 +198,7 @@
           "motion_entity_ids": "Bewegung und Anwesenheit",
           "humidity_entity_ids": "Feuchtigkeitssensoren",
           "exclude_from_supply": "Aus der Empfehlung heraushalten",
-          "control_thermostats": "Thermostate steuern",
-          "schedule_entity_id": "Wochenplan"
+          "control_thermostats": "Thermostate steuern"
         },
         "data_description": {
           "climate_entity_ids": "Heizkörperthermostate oder andere Climate-Entitäten im Raum.",
@@ -223,8 +208,7 @@
           "motion_entity_ids": "Zeigt, ob der Raum genutzt wird (später für Absenkung pro Raum).",
           "humidity_entity_ids": "Wird beim Raum angezeigt (später für den Schimmelschutz).",
           "exclude_from_supply": "Für Räume aktivieren, die die Empfehlung (Vorlauf oder Rücklaufgrenze) nicht bestimmen sollen, z. B. ein Bad mit Fußbodenheizung oder ein Raum, der immer kalt ist.",
-          "control_thermostats": "Degree Dealer steuert die Thermostate dieses Raums, sobald der Schalter Thermostate steuern an ist. Schalte vorher deine eigenen Automationen und den eigenen Zeitplan der Thermostate dafür aus.",
-          "schedule_entity_id": "Ein Zeitplan-Helfer (Einstellungen → Geräte & Dienste → Helfer). An: Tagestemperatur oder die Temperatur in den zusätzlichen Daten des Blocks (temperature: 22). Aus: abgesenkte Temperatur. Ohne Zeitplan hält der Raum außerhalb der Nacht die Tagestemperatur."
+          "control_thermostats": "Degree Dealer steuert die Thermostate dieses Raums, sobald der Schalter Thermostate steuern an ist. Schalte vorher deine eigenen Automationen und den eigenen Zeitplan der Thermostate dafür aus."
         }
       },
       "meter": {
@@ -256,8 +240,6 @@
           "min_room_temperature": "Niedrigste Raumtemperatur",
           "surface_temperature_factor": "Temperaturfaktor der kältesten Fläche",
           "max_setback": "Größte Absenkung",
-          "night_start": "Nacht beginnt",
-          "night_end": "Nacht endet",
           "manual_heat_loss_coefficient": "Wärmeverlustkoeffizient (W/K)",
           "setpoint_margin": "Sollwertmarge",
           "aconto_per_month": "Abschlagszahlung pro Monat",
@@ -271,7 +253,6 @@
           "min_room_temperature": "Die Absenkung lässt die Räume nie darunter fallen (Schimmel und Komfort).",
           "surface_temperature_factor": "Für die Schimmelgefahr: wo die kälteste Ecke zwischen Außen- (0) und Raumtemperatur (1) liegt. 0,7 ist das Mindestmaß der Bauvorschriften und passt für die meisten Häuser; bei kalten Ecken und Wärmebrücken (ein älteres Haus) niedriger, ein neues, gut gedämmtes Haus kann 0,8 verwenden.",
           "max_setback": "Größte Absenkung in K unter der Komforttemperatur.",
-          "night_end": "Zu dieser Zeit müssen die Räume wieder Komforttemperatur haben.",
           "manual_heat_loss_coefficient": "0, um ihn aus den Zählerdaten zu lernen. Setze ihn, wenn du keine Zählerdaten hast oder den Wert kennst.",
           "setpoint_margin": "Ein Raum, der höchstens so viele K unter seinem Sollwert liegt, hat ihn erreicht; weiter darunter gilt er als kalt.",
           "aconto_per_month": "Was du jeden Monat als Abschlag für die Wärme des Jahres an den Versorger zahlst. 0, wenn du keinen Abschlag zahlst; dann wird keine Abrechnung angezeigt.",
@@ -282,18 +263,10 @@
         "title": "Thermostatsteuerung",
         "description": "Wie Degree Dealer die Thermostate steuert. Es wird nichts an sie geschrieben, bis du den Schalter **Thermostate steuern** einschaltest.",
         "data": {
-          "recovery_mode": "Aufheizen nach der Nacht",
-          "room_regulation": "Raumregelung",
-          "presence_entity_id": "Anwesenheit",
-          "away_temperature": "Abwesenheitstemperatur",
-          "holiday_temperature": "Urlaubstemperatur"
+          "presence_entity_id": "Anwesenheit"
         },
         "data_description": {
-          "recovery_mode": "In Schritten öffnen die Ventile nicht alle auf einmal ganz, der Rücklauf bleibt kühler, aber das Aufheizen dauert länger und beginnt früher.",
-          "room_regulation": "Verschiebt den Sollwert der Thermostate um bis zu 3 K, damit der eigene Temperatursensor des Raums das Ziel erreicht. Nur in Räumen mit einem Sensor neben den Thermostaten.",
-          "presence_entity_id": "Wenn 30 Minuten lang niemand zu Hause war, gehen die Räume auf die Abwesenheitstemperatur.",
-          "away_temperature": "Gilt, solange niemand zu Hause ist. Ein Raum bleibt wärmer, wo sonst Schimmel wachsen würde.",
-          "holiday_temperature": "Gilt im Hausmodus Urlaub. Das Aufheizen beginnt früh genug für das Urlaubsende."
+          "presence_entity_id": "Personen, Zonen, Gerätetracker oder Helfer; einer oder mehrere. Wenn 30 Minuten lang niemand zu Hause war, gehen die Räume auf die Abwesenheitstemperatur. Einer zu Hause genügt zum Heizen."
         }
       },
       "dashboard": {
@@ -310,7 +283,6 @@
       "no_areas": "Wähle mindestens einen Bereich.",
       "room_empty": "Wähle mindestens ein Thermostat oder einen Temperatursensor.",
       "limits_reversed": "Die untere Grenze muss unter der oberen liegen.",
-      "night_empty": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden.",
       "thermostat_twice": "Eines der Thermostate ist schon für einen anderen Raum gewählt."
     }
   },
@@ -320,12 +292,6 @@
         "return": "Rücklauftemperaturgrenze (direkt angeschlossene Fernwärme)",
         "supply": "Vorlauftemperatur (Mischkreis, Wärmetauscher, Kessel, Wärmepumpe)",
         "none": "Nichts: nur überwachen und Absenkung empfehlen"
-      }
-    },
-    "recovery_mode": {
-      "options": {
-        "steps": "In Schritten von 0,5 °C, sobald die Räume folgen",
-        "direct": "Direkt auf die Tagestemperatur"
       }
     }
   },
@@ -374,6 +340,14 @@
       },
       "problems": {
         "name": "Heizungsprobleme"
+      },
+      "weekly_plan": {
+        "name": "Wochenplan",
+        "state": {
+          "day": "Tag",
+          "night": "Nacht",
+          "away": "Abwesend"
+        }
       }
     },
     "switch": {
@@ -391,6 +365,30 @@
       },
       "exclude_from_supply": {
         "name": "{room}: Aus der Empfehlung heraushalten"
+      },
+      "boost": {
+        "name": "{room} Boost"
+      },
+      "preheat": {
+        "name": "Vorheizen"
+      },
+      "early_stop": {
+        "name": "Früher stoppen"
+      },
+      "summer_stop": {
+        "name": "Sommerstopp"
+      },
+      "window_drop_lowers": {
+        "name": "Bei Temperatursturz absenken"
+      },
+      "valve_exercise": {
+        "name": "Ventilübung"
+      },
+      "notify_problems": {
+        "name": "Nachrichten über Fehler"
+      },
+      "weekly_report": {
+        "name": "Wochenbericht"
       }
     },
     "climate": {
@@ -412,15 +410,6 @@
       }
     },
     "number": {
-      "day_temperature": {
-        "name": "{room} Tagestemperatur"
-      },
-      "reduced_temperature": {
-        "name": "{room} abgesenkte Temperatur"
-      },
-      "away_temperature": {
-        "name": "Abwesenheitstemperatur"
-      },
       "holiday_temperature": {
         "name": "Urlaubstemperatur"
       },
@@ -474,6 +463,87 @@
       },
       "target_return_temperature": {
         "name": "Rücklaufziel"
+      },
+      "offset": {
+        "name": "{room} Abweichung"
+      },
+      "summer_temperature": {
+        "name": "Außentemperatur für den Sommerstopp"
+      },
+      "override_hours": {
+        "name": "Stunden, die eine Änderung von Hand gilt"
+      },
+      "boost_raise": {
+        "name": "Boost: zusätzliche Wärme"
+      },
+      "boost_minutes": {
+        "name": "Boost: Dauer"
+      },
+      "home_distance": {
+        "name": "Aufheizen innerhalb von"
+      },
+      "day_temperature_monday": {
+        "name": "Montag: Tagestemperatur"
+      },
+      "night_temperature_monday": {
+        "name": "Montag: Nachttemperatur"
+      },
+      "away_temperature_monday": {
+        "name": "Montag: Abwesenheitstemperatur"
+      },
+      "day_temperature_tuesday": {
+        "name": "Dienstag: Tagestemperatur"
+      },
+      "night_temperature_tuesday": {
+        "name": "Dienstag: Nachttemperatur"
+      },
+      "away_temperature_tuesday": {
+        "name": "Dienstag: Abwesenheitstemperatur"
+      },
+      "day_temperature_wednesday": {
+        "name": "Mittwoch: Tagestemperatur"
+      },
+      "night_temperature_wednesday": {
+        "name": "Mittwoch: Nachttemperatur"
+      },
+      "away_temperature_wednesday": {
+        "name": "Mittwoch: Abwesenheitstemperatur"
+      },
+      "day_temperature_thursday": {
+        "name": "Donnerstag: Tagestemperatur"
+      },
+      "night_temperature_thursday": {
+        "name": "Donnerstag: Nachttemperatur"
+      },
+      "away_temperature_thursday": {
+        "name": "Donnerstag: Abwesenheitstemperatur"
+      },
+      "day_temperature_friday": {
+        "name": "Freitag: Tagestemperatur"
+      },
+      "night_temperature_friday": {
+        "name": "Freitag: Nachttemperatur"
+      },
+      "away_temperature_friday": {
+        "name": "Freitag: Abwesenheitstemperatur"
+      },
+      "day_temperature_saturday": {
+        "name": "Samstag: Tagestemperatur"
+      },
+      "night_temperature_saturday": {
+        "name": "Samstag: Nachttemperatur"
+      },
+      "away_temperature_saturday": {
+        "name": "Samstag: Abwesenheitstemperatur"
+      },
+      "day_temperature_sunday": {
+        "name": "Sonntag: Tagestemperatur"
+      },
+      "night_temperature_sunday": {
+        "name": "Sonntag: Nachttemperatur"
+      },
+      "away_temperature_sunday": {
+        "name": "Sonntag: Abwesenheitstemperatur"
       }
     },
     "select": {
@@ -501,25 +571,89 @@
           "none": "Nichts: nur überwachen und Absenkung empfehlen"
         }
       },
-      "presence_entity_id": {
-        "name": "Anwesenheit",
+      "night_mode": {
+        "name": "Nachttemperatur",
+        "state": {
+          "plan": "Immer die des Wochenplans",
+          "economy": "Nur so tief, wie es sich lohnt, nie unter der des Wochenplans"
+        }
+      },
+      "override_mode": {
+        "name": "Eine Änderung von Hand gilt",
+        "state": {
+          "next_change": "Bis zum nächsten Wechsel des Plans",
+          "hours": "Eine Anzahl Stunden",
+          "until_resumed": "Bis der Plan wieder gewählt wird"
+        }
+      },
+      "day_off_plan": {
+        "name": "Ein freier Tag gilt als",
+        "state": {
+          "sunday": "Sonntag",
+          "saturday": "Samstag"
+        }
+      },
+      "distance_entity_id": {
+        "name": "Entfernung nach Hause",
         "state": {
           "none": "Keine"
         }
       },
-      "schedule_entity_id": {
-        "name": "{room}: Wochenplan",
+      "workday_entity_id": {
+        "name": "Werktagssensor",
+        "state": {
+          "none": "Keine"
+        }
+      },
+      "notify_target": {
+        "name": "Nachrichten an",
         "state": {
           "none": "Keine"
         }
       }
     },
     "time": {
-      "night_start": {
-        "name": "Nacht beginnt"
+      "night_end_monday": {
+        "name": "Montag: Nacht endet"
       },
-      "night_end": {
-        "name": "Nacht endet"
+      "night_start_monday": {
+        "name": "Montag: Nacht beginnt"
+      },
+      "night_end_tuesday": {
+        "name": "Dienstag: Nacht endet"
+      },
+      "night_start_tuesday": {
+        "name": "Dienstag: Nacht beginnt"
+      },
+      "night_end_wednesday": {
+        "name": "Mittwoch: Nacht endet"
+      },
+      "night_start_wednesday": {
+        "name": "Mittwoch: Nacht beginnt"
+      },
+      "night_end_thursday": {
+        "name": "Donnerstag: Nacht endet"
+      },
+      "night_start_thursday": {
+        "name": "Donnerstag: Nacht beginnt"
+      },
+      "night_end_friday": {
+        "name": "Freitag: Nacht endet"
+      },
+      "night_start_friday": {
+        "name": "Freitag: Nacht beginnt"
+      },
+      "night_end_saturday": {
+        "name": "Samstag: Nacht endet"
+      },
+      "night_start_saturday": {
+        "name": "Samstag: Nacht beginnt"
+      },
+      "night_end_sunday": {
+        "name": "Sonntag: Nacht endet"
+      },
+      "night_start_sunday": {
+        "name": "Sonntag: Nacht beginnt"
       }
     }
   },
@@ -566,6 +700,54 @@
     },
     "limits_reversed": {
       "message": "Die untere Grenze muss unter der oberen liegen."
+    },
+    "room_off": {
+      "message": "Der Raum ist ausgeschaltet: Schalte ihn zuerst ein."
+    },
+    "week_invalid": {
+      "message": "Der Wochenplan kann nicht verwendet werden: Zeiten sind HH:MM, Temperaturen 5-30 °C (41-86 °F), und eine Abwesenheit muss nach ihrem Beginn enden und darf keine andere überschneiden. Es können sechs pro Tag sein."
+    },
+    "night_overlap": {
+      "message": "Eine Nacht muss enden, bevor die nächste beginnt."
+    },
+    "not_a_weekly_plan": {
+      "message": "Wähle den Wochenplan-Sensor von Degree Dealer."
+    }
+  },
+  "services": {
+    "set_weekly_plan": {
+      "name": "Wochenplan setzen",
+      "description": "Ändert den Wochenplan des Hauses. Nur die angegebenen Tage und Felder werden geändert. Erfordert einen Administrator.",
+      "fields": {
+        "monday": {
+          "name": "Montag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature und away_periods (eine Liste mit from und to). Zeiten als HH:MM, Temperaturen in der Einheit von Home Assistant, höchstens sechs Zeiträume pro Tag."
+        },
+        "tuesday": {
+          "name": "Dienstag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature und away_periods (eine Liste mit from und to). Zeiten als HH:MM, Temperaturen in der Einheit von Home Assistant, höchstens sechs Zeiträume pro Tag."
+        },
+        "wednesday": {
+          "name": "Mittwoch",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature und away_periods (eine Liste mit from und to). Zeiten als HH:MM, Temperaturen in der Einheit von Home Assistant, höchstens sechs Zeiträume pro Tag."
+        },
+        "thursday": {
+          "name": "Donnerstag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature und away_periods (eine Liste mit from und to). Zeiten als HH:MM, Temperaturen in der Einheit von Home Assistant, höchstens sechs Zeiträume pro Tag."
+        },
+        "friday": {
+          "name": "Freitag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature und away_periods (eine Liste mit from und to). Zeiten als HH:MM, Temperaturen in der Einheit von Home Assistant, höchstens sechs Zeiträume pro Tag."
+        },
+        "saturday": {
+          "name": "Samstag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature und away_periods (eine Liste mit from und to). Zeiten als HH:MM, Temperaturen in der Einheit von Home Assistant, höchstens sechs Zeiträume pro Tag."
+        },
+        "sunday": {
+          "name": "Sonntag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature und away_periods (eine Liste mit from und to). Zeiten als HH:MM, Temperaturen in der Einheit von Home Assistant, höchstens sechs Zeiträume pro Tag."
+        }
+      }
     }
   }
 }

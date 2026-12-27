@@ -58,8 +58,7 @@
           "motion_entity_ids": "Liike ja läsnäolo",
           "humidity_entity_ids": "Kosteusanturit",
           "exclude_from_supply": "Pidä pois neuvosta",
-          "control_thermostats": "Ohjaa termostaatteja",
-          "schedule_entity_id": "Viikkoaikataulu"
+          "control_thermostats": "Ohjaa termostaatteja"
         },
         "data_description": {
           "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
@@ -69,8 +68,7 @@
           "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
           "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
           "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä.",
-          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu.",
-          "schedule_entity_id": "Aikatauluapuri (Asetukset → Laitteet ja palvelut → Apurit). Päällä: päivälämpötila tai lohkon lisätietojen lämpötila (temperature: 22). Pois: alennettu lämpötila. Ilman aikataulua huone pitää päivälämpötilan yön ulkopuolella."
+          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu."
         }
       },
       "meter": {
@@ -102,8 +100,6 @@
           "min_room_temperature": "Alin huonelämpötila",
           "surface_temperature_factor": "Kylmimmän pinnan lämpötilakerroin",
           "max_setback": "Suurin alennus",
-          "night_start": "Yö alkaa",
-          "night_end": "Yö päättyy",
           "manual_heat_loss_coefficient": "Lämpöhäviökerroin (W/K)",
           "setpoint_margin": "Asetusarvon marginaali",
           "aconto_per_month": "Ennakkomaksu kuukaudessa",
@@ -117,7 +113,6 @@
           "min_room_temperature": "Alennus ei koskaan laske huoneita tämän alle (homeen esto ja mukavuus).",
           "surface_temperature_factor": "Homeriskiä varten: missä kylmin nurkka on ulkolämpötilan (0) ja huonelämpötilan (1) välissä. 0,7 on rakennusmääräysten vähimmäisarvo ja sopii useimpiin taloihin; laske sitä kylmien nurkkien ja kylmäsiltojen kanssa (vanhempi talo), uusi hyvin eristetty talo voi käyttää arvoa 0,8.",
           "max_setback": "Suurin alennus K:na mukavuuslämpötilan alapuolella.",
-          "night_end": "Huoneiden on oltava takaisin mukavuuslämpötilassa tähän aikaan.",
           "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
           "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi.",
           "aconto_per_month": "Se, mitä maksat toimittajalle kuukausittain vuoden lämmön ennakkona. 0, jos et maksa ennakkoa; silloin tasausta ei näytetä.",
@@ -128,18 +123,10 @@
         "title": "Termostaattien ohjaus",
         "description": "Miten Degree Dealer ohjaa termostaatteja. Niille ei kirjoiteta mitään ennen kuin kytket päälle kytkimen **Ohjaa termostaatteja**.",
         "data": {
-          "recovery_mode": "Lämmitys yön jälkeen",
-          "room_regulation": "Huonesäätö",
-          "presence_entity_id": "Läsnäolo",
-          "away_temperature": "Poissaololämpötila",
-          "holiday_temperature": "Lomalämpötila"
+          "presence_entity_id": "Läsnäolo"
         },
         "data_description": {
-          "recovery_mode": "Portaittain venttiilit eivät avaudu kaikki täysin yhtä aikaa ja paluuvesi pysyy viileämpänä, mutta lämmitys kestää kauemmin ja alkaa aikaisemmin.",
-          "room_regulation": "Siirtää termostaattien asetusarvoa enintään 3 K, jotta huoneen oma lämpötila-anturi saavuttaa tavoitteen. Vain huoneissa, joissa on anturi termostaattien lisäksi.",
-          "presence_entity_id": "Kun kukaan ei ole ollut kotona 30 minuuttiin, huoneet siirtyvät poissaololämpötilaan.",
-          "away_temperature": "Käytössä, kun kukaan ei ole kotona. Huone pidetään lämpimämpänä, jos muuten kasvaisi hometta.",
-          "holiday_temperature": "Käytössä talon tilassa Loma. Lämmitys alkaa riittävän ajoissa ennen loman päättymistä."
+          "presence_entity_id": "Henkilöitä, vyöhykkeitä, laiteseurantoja tai apureita; yksi tai useampi. Kun kukaan ei ole ollut kotona 30 minuuttiin, huoneet siirtyvät poissaololämpötilaan. Yksi kotona riittää lämmittämiseen."
         }
       },
       "dashboard": {
@@ -156,7 +143,6 @@
       "no_areas": "Valitse vähintään yksi alue.",
       "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
       "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
-      "night_empty": "Yön on alettava ja päätyttävä eri aikoina.",
       "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen."
     }
   },
@@ -212,8 +198,7 @@
           "motion_entity_ids": "Liike ja läsnäolo",
           "humidity_entity_ids": "Kosteusanturit",
           "exclude_from_supply": "Pidä pois neuvosta",
-          "control_thermostats": "Ohjaa termostaatteja",
-          "schedule_entity_id": "Viikkoaikataulu"
+          "control_thermostats": "Ohjaa termostaatteja"
         },
         "data_description": {
           "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
@@ -223,8 +208,7 @@
           "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
           "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
           "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä.",
-          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu.",
-          "schedule_entity_id": "Aikatauluapuri (Asetukset → Laitteet ja palvelut → Apurit). Päällä: päivälämpötila tai lohkon lisätietojen lämpötila (temperature: 22). Pois: alennettu lämpötila. Ilman aikataulua huone pitää päivälämpötilan yön ulkopuolella."
+          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu."
         }
       },
       "meter": {
@@ -256,8 +240,6 @@
           "min_room_temperature": "Alin huonelämpötila",
           "surface_temperature_factor": "Kylmimmän pinnan lämpötilakerroin",
           "max_setback": "Suurin alennus",
-          "night_start": "Yö alkaa",
-          "night_end": "Yö päättyy",
           "manual_heat_loss_coefficient": "Lämpöhäviökerroin (W/K)",
           "setpoint_margin": "Asetusarvon marginaali",
           "aconto_per_month": "Ennakkomaksu kuukaudessa",
@@ -271,7 +253,6 @@
           "min_room_temperature": "Alennus ei koskaan laske huoneita tämän alle (homeen esto ja mukavuus).",
           "surface_temperature_factor": "Homeriskiä varten: missä kylmin nurkka on ulkolämpötilan (0) ja huonelämpötilan (1) välissä. 0,7 on rakennusmääräysten vähimmäisarvo ja sopii useimpiin taloihin; laske sitä kylmien nurkkien ja kylmäsiltojen kanssa (vanhempi talo), uusi hyvin eristetty talo voi käyttää arvoa 0,8.",
           "max_setback": "Suurin alennus K:na mukavuuslämpötilan alapuolella.",
-          "night_end": "Huoneiden on oltava takaisin mukavuuslämpötilassa tähän aikaan.",
           "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
           "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi.",
           "aconto_per_month": "Se, mitä maksat toimittajalle kuukausittain vuoden lämmön ennakkona. 0, jos et maksa ennakkoa; silloin tasausta ei näytetä.",
@@ -282,18 +263,10 @@
         "title": "Termostaattien ohjaus",
         "description": "Miten Degree Dealer ohjaa termostaatteja. Niille ei kirjoiteta mitään ennen kuin kytket päälle kytkimen **Ohjaa termostaatteja**.",
         "data": {
-          "recovery_mode": "Lämmitys yön jälkeen",
-          "room_regulation": "Huonesäätö",
-          "presence_entity_id": "Läsnäolo",
-          "away_temperature": "Poissaololämpötila",
-          "holiday_temperature": "Lomalämpötila"
+          "presence_entity_id": "Läsnäolo"
         },
         "data_description": {
-          "recovery_mode": "Portaittain venttiilit eivät avaudu kaikki täysin yhtä aikaa ja paluuvesi pysyy viileämpänä, mutta lämmitys kestää kauemmin ja alkaa aikaisemmin.",
-          "room_regulation": "Siirtää termostaattien asetusarvoa enintään 3 K, jotta huoneen oma lämpötila-anturi saavuttaa tavoitteen. Vain huoneissa, joissa on anturi termostaattien lisäksi.",
-          "presence_entity_id": "Kun kukaan ei ole ollut kotona 30 minuuttiin, huoneet siirtyvät poissaololämpötilaan.",
-          "away_temperature": "Käytössä, kun kukaan ei ole kotona. Huone pidetään lämpimämpänä, jos muuten kasvaisi hometta.",
-          "holiday_temperature": "Käytössä talon tilassa Loma. Lämmitys alkaa riittävän ajoissa ennen loman päättymistä."
+          "presence_entity_id": "Henkilöitä, vyöhykkeitä, laiteseurantoja tai apureita; yksi tai useampi. Kun kukaan ei ole ollut kotona 30 minuuttiin, huoneet siirtyvät poissaololämpötilaan. Yksi kotona riittää lämmittämiseen."
         }
       },
       "dashboard": {
@@ -310,7 +283,6 @@
       "no_areas": "Valitse vähintään yksi alue.",
       "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
       "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
-      "night_empty": "Yön on alettava ja päätyttävä eri aikoina.",
       "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen."
     }
   },
@@ -320,12 +292,6 @@
         "return": "Paluulämpötilan raja (suoraan kytketty kaukolämpö)",
         "supply": "Menoveden lämpötila (sekoitusventtiili, lämmönvaihdin, kattila, lämpöpumppu)",
         "none": "Ei mitään: vain seuranta ja neuvot alennukseen"
-      }
-    },
-    "recovery_mode": {
-      "options": {
-        "steps": "0,5 °C:n portaina huoneiden seuratessa",
-        "direct": "Suoraan päivälämpötilaan"
       }
     }
   },
@@ -374,6 +340,14 @@
       },
       "problems": {
         "name": "Lämmitysongelmat"
+      },
+      "weekly_plan": {
+        "name": "Viikkosuunnitelma",
+        "state": {
+          "day": "Päivä",
+          "night": "Yö",
+          "away": "Poissa"
+        }
       }
     },
     "switch": {
@@ -391,6 +365,30 @@
       },
       "exclude_from_supply": {
         "name": "{room}: Pidä pois neuvosta"
+      },
+      "boost": {
+        "name": "{room} tehostus"
+      },
+      "preheat": {
+        "name": "Esilämmitys"
+      },
+      "early_stop": {
+        "name": "Lopeta aikaisin"
+      },
+      "summer_stop": {
+        "name": "Kesätauko"
+      },
+      "window_drop_lowers": {
+        "name": "Alenna lämpötilan pudotessa"
+      },
+      "valve_exercise": {
+        "name": "Venttiilien liikuttelu"
+      },
+      "notify_problems": {
+        "name": "Viestit vioista"
+      },
+      "weekly_report": {
+        "name": "Viikkoraportti"
       }
     },
     "climate": {
@@ -412,15 +410,6 @@
       }
     },
     "number": {
-      "day_temperature": {
-        "name": "{room} päivälämpötila"
-      },
-      "reduced_temperature": {
-        "name": "{room} alennettu lämpötila"
-      },
-      "away_temperature": {
-        "name": "Poissaololämpötila"
-      },
       "holiday_temperature": {
         "name": "Lomalämpötila"
       },
@@ -474,6 +463,87 @@
       },
       "target_return_temperature": {
         "name": "Paluulämpötilan tavoite"
+      },
+      "offset": {
+        "name": "{room} poikkeama"
+      },
+      "summer_temperature": {
+        "name": "Kesätauon ulkolämpötila"
+      },
+      "override_hours": {
+        "name": "Käsin tehdyn muutoksen tunnit"
+      },
+      "boost_raise": {
+        "name": "Tehostus: lisälämpö"
+      },
+      "boost_minutes": {
+        "name": "Tehostus: kesto"
+      },
+      "home_distance": {
+        "name": "Lämmitä etäisyydellä"
+      },
+      "day_temperature_monday": {
+        "name": "Maanantai: päivälämpötila"
+      },
+      "night_temperature_monday": {
+        "name": "Maanantai: yölämpötila"
+      },
+      "away_temperature_monday": {
+        "name": "Maanantai: poissaololämpötila"
+      },
+      "day_temperature_tuesday": {
+        "name": "Tiistai: päivälämpötila"
+      },
+      "night_temperature_tuesday": {
+        "name": "Tiistai: yölämpötila"
+      },
+      "away_temperature_tuesday": {
+        "name": "Tiistai: poissaololämpötila"
+      },
+      "day_temperature_wednesday": {
+        "name": "Keskiviikko: päivälämpötila"
+      },
+      "night_temperature_wednesday": {
+        "name": "Keskiviikko: yölämpötila"
+      },
+      "away_temperature_wednesday": {
+        "name": "Keskiviikko: poissaololämpötila"
+      },
+      "day_temperature_thursday": {
+        "name": "Torstai: päivälämpötila"
+      },
+      "night_temperature_thursday": {
+        "name": "Torstai: yölämpötila"
+      },
+      "away_temperature_thursday": {
+        "name": "Torstai: poissaololämpötila"
+      },
+      "day_temperature_friday": {
+        "name": "Perjantai: päivälämpötila"
+      },
+      "night_temperature_friday": {
+        "name": "Perjantai: yölämpötila"
+      },
+      "away_temperature_friday": {
+        "name": "Perjantai: poissaololämpötila"
+      },
+      "day_temperature_saturday": {
+        "name": "Lauantai: päivälämpötila"
+      },
+      "night_temperature_saturday": {
+        "name": "Lauantai: yölämpötila"
+      },
+      "away_temperature_saturday": {
+        "name": "Lauantai: poissaololämpötila"
+      },
+      "day_temperature_sunday": {
+        "name": "Sunnuntai: päivälämpötila"
+      },
+      "night_temperature_sunday": {
+        "name": "Sunnuntai: yölämpötila"
+      },
+      "away_temperature_sunday": {
+        "name": "Sunnuntai: poissaololämpötila"
       }
     },
     "select": {
@@ -501,25 +571,89 @@
           "none": "Ei mitään: vain seuranta ja neuvot alennukseen"
         }
       },
-      "presence_entity_id": {
-        "name": "Läsnäolo",
+      "night_mode": {
+        "name": "Yölämpötila",
+        "state": {
+          "plan": "Aina viikkosuunnitelman",
+          "economy": "Vain niin matala kuin kannattaa, ei koskaan alle suunnitelman"
+        }
+      },
+      "override_mode": {
+        "name": "Käsin tehty muutos on voimassa",
+        "state": {
+          "next_change": "Suunnitelman seuraavaan muutokseen",
+          "hours": "Tietyn määrän tunteja",
+          "until_resumed": "Kunnes suunnitelma valitaan uudelleen"
+        }
+      },
+      "day_off_plan": {
+        "name": "Vapaapäivä noudattaa",
+        "state": {
+          "sunday": "Sunnuntai",
+          "saturday": "Lauantai"
+        }
+      },
+      "distance_entity_id": {
+        "name": "Etäisyys kotiin",
         "state": {
           "none": "Ei mitään"
         }
       },
-      "schedule_entity_id": {
-        "name": "{room}: Viikkoaikataulu",
+      "workday_entity_id": {
+        "name": "Työpäiväanturi",
+        "state": {
+          "none": "Ei mitään"
+        }
+      },
+      "notify_target": {
+        "name": "Viestit kohteeseen",
         "state": {
           "none": "Ei mitään"
         }
       }
     },
     "time": {
-      "night_start": {
-        "name": "Yö alkaa"
+      "night_end_monday": {
+        "name": "Maanantai: yö päättyy"
       },
-      "night_end": {
-        "name": "Yö päättyy"
+      "night_start_monday": {
+        "name": "Maanantai: yö alkaa"
+      },
+      "night_end_tuesday": {
+        "name": "Tiistai: yö päättyy"
+      },
+      "night_start_tuesday": {
+        "name": "Tiistai: yö alkaa"
+      },
+      "night_end_wednesday": {
+        "name": "Keskiviikko: yö päättyy"
+      },
+      "night_start_wednesday": {
+        "name": "Keskiviikko: yö alkaa"
+      },
+      "night_end_thursday": {
+        "name": "Torstai: yö päättyy"
+      },
+      "night_start_thursday": {
+        "name": "Torstai: yö alkaa"
+      },
+      "night_end_friday": {
+        "name": "Perjantai: yö päättyy"
+      },
+      "night_start_friday": {
+        "name": "Perjantai: yö alkaa"
+      },
+      "night_end_saturday": {
+        "name": "Lauantai: yö päättyy"
+      },
+      "night_start_saturday": {
+        "name": "Lauantai: yö alkaa"
+      },
+      "night_end_sunday": {
+        "name": "Sunnuntai: yö päättyy"
+      },
+      "night_start_sunday": {
+        "name": "Sunnuntai: yö alkaa"
       }
     }
   },
@@ -566,6 +700,54 @@
     },
     "limits_reversed": {
       "message": "Alimman rajan on oltava ylimmän alapuolella."
+    },
+    "room_off": {
+      "message": "Huone on pois päältä: kytke se ensin päälle."
+    },
+    "week_invalid": {
+      "message": "Viikkosuunnitelmaa ei voi käyttää: ajat ovat TT:MM, lämpötilat 5-30 °C (41-86 °F), ja poissaolon on päätyttävä alkamisensa jälkeen eikä se saa olla päällekkäin toisen kanssa. Niitä voi olla kuusi päivässä."
+    },
+    "night_overlap": {
+      "message": "Yön on päätyttävä ennen seuraavan alkua."
+    },
+    "not_a_weekly_plan": {
+      "message": "Valitse Degree Dealerin viikkosuunnitelma-anturi."
+    }
+  },
+  "services": {
+    "set_weekly_plan": {
+      "name": "Aseta viikkosuunnitelma",
+      "description": "Muuttaa talon viikkosuunnitelmaa. Vain annetut päivät ja kentät muuttuvat. Vaatii järjestelmänvalvojan.",
+      "fields": {
+        "monday": {
+          "name": "Maanantai",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature ja away_periods (luettelo, jossa from ja to). Ajat muodossa TT:MM, lämpötilat Home Assistantin yksikössä, enintään kuusi jaksoa päivässä."
+        },
+        "tuesday": {
+          "name": "Tiistai",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature ja away_periods (luettelo, jossa from ja to). Ajat muodossa TT:MM, lämpötilat Home Assistantin yksikössä, enintään kuusi jaksoa päivässä."
+        },
+        "wednesday": {
+          "name": "Keskiviikko",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature ja away_periods (luettelo, jossa from ja to). Ajat muodossa TT:MM, lämpötilat Home Assistantin yksikössä, enintään kuusi jaksoa päivässä."
+        },
+        "thursday": {
+          "name": "Torstai",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature ja away_periods (luettelo, jossa from ja to). Ajat muodossa TT:MM, lämpötilat Home Assistantin yksikössä, enintään kuusi jaksoa päivässä."
+        },
+        "friday": {
+          "name": "Perjantai",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature ja away_periods (luettelo, jossa from ja to). Ajat muodossa TT:MM, lämpötilat Home Assistantin yksikössä, enintään kuusi jaksoa päivässä."
+        },
+        "saturday": {
+          "name": "Lauantai",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature ja away_periods (luettelo, jossa from ja to). Ajat muodossa TT:MM, lämpötilat Home Assistantin yksikössä, enintään kuusi jaksoa päivässä."
+        },
+        "sunday": {
+          "name": "Sunnuntai",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature ja away_periods (luettelo, jossa from ja to). Ajat muodossa TT:MM, lämpötilat Home Assistantin yksikössä, enintään kuusi jaksoa päivässä."
+        }
+      }
     }
   }
 }

@@ -58,8 +58,7 @@
           "motion_entity_ids": "Motion and presence",
           "humidity_entity_ids": "Humidity sensors",
           "exclude_from_supply": "Keep out of the advice",
-          "control_thermostats": "Control the thermostats",
-          "schedule_entity_id": "Weekly schedule"
+          "control_thermostats": "Control the thermostats"
         },
         "data_description": {
           "climate_entity_ids": "Radiator thermostats or other climate entities in the room.",
@@ -69,8 +68,7 @@
           "motion_entity_ids": "Shows whether the room is in use (used for room setbacks later).",
           "humidity_entity_ids": "Shown with the room (used for mould protection later).",
           "exclude_from_supply": "Turn on for rooms that should not decide the advice (supply or return limit), e.g. a bathroom with floor heating or a room that is always cold.",
-          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first.",
-          "schedule_entity_id": "A schedule helper (Settings → Devices & services → Helpers). On: day temperature, or the temperature in the block's additional data (temperature: 22). Off: reduced temperature. Without one the room keeps the day temperature outside the night."
+          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first."
         }
       },
       "meter": {
@@ -102,8 +100,6 @@
           "min_room_temperature": "Lowest room temperature",
           "surface_temperature_factor": "Temperature factor of the coldest surface",
           "max_setback": "Largest setback",
-          "night_start": "Night starts",
-          "night_end": "Night ends",
           "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)",
           "setpoint_margin": "Setpoint margin",
           "aconto_per_month": "Aconto payment per month",
@@ -117,7 +113,6 @@
           "min_room_temperature": "The setback never lets the rooms go below this (mould and comfort).",
           "surface_temperature_factor": "For the mould risk: where the coldest corner lies between the outdoor (0) and the room temperature (1). 0.7 is the building code minimum and suits most houses; lower it for cold corners and thermal bridges (an older house), a new well-insulated house can use 0.8.",
           "max_setback": "Largest setback in K below the comfort temperature.",
-          "night_end": "The rooms must be back at comfort temperature at this time.",
           "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
           "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold.",
           "aconto_per_month": "What you pay the utility each month towards the year's heat (aconto). 0 if you pay no aconto; then no settlement is shown.",
@@ -128,18 +123,10 @@
         "title": "Thermostat control",
         "description": "How Degree Dealer controls the thermostats. Nothing is written to them until you turn on the **Control thermostats** switch.",
         "data": {
-          "recovery_mode": "Heating up after the night",
-          "room_regulation": "Room regulation",
-          "presence_entity_id": "Presence",
-          "away_temperature": "Away temperature",
-          "holiday_temperature": "Holiday temperature"
+          "presence_entity_id": "Presence"
         },
         "data_description": {
-          "recovery_mode": "In steps keeps the valves from opening fully at once, so the return stays lower, but the heat-up takes longer and starts earlier.",
-          "room_regulation": "Moves the thermostats' setpoint by up to 3 K so the room's own temperature sensor reaches the target. Only in rooms with a sensor besides the thermostats.",
-          "presence_entity_id": "When nobody has been home for 30 minutes, the rooms go to the away temperature.",
-          "away_temperature": "Used while nobody is home. A room is kept warmer where mould would grow.",
-          "holiday_temperature": "Used in the house mode Holiday. Heating starts early enough for the end of the holiday."
+          "presence_entity_id": "Persons, zones, device trackers or helpers; one or more. When nobody has been home for 30 minutes, the rooms go to the away temperature. One at home is enough to heat."
         }
       },
       "dashboard": {
@@ -156,7 +143,6 @@
       "no_areas": "Choose at least one area.",
       "room_empty": "Choose at least one thermostat or temperature sensor.",
       "limits_reversed": "The lowest limit must be below the highest.",
-      "night_empty": "The night must start and end at different times.",
       "thermostat_twice": "One of the thermostats is already chosen for another room."
     }
   },
@@ -212,8 +198,7 @@
           "motion_entity_ids": "Motion and presence",
           "humidity_entity_ids": "Humidity sensors",
           "exclude_from_supply": "Keep out of the advice",
-          "control_thermostats": "Control the thermostats",
-          "schedule_entity_id": "Weekly schedule"
+          "control_thermostats": "Control the thermostats"
         },
         "data_description": {
           "climate_entity_ids": "Radiator thermostats or other climate entities in the room.",
@@ -223,8 +208,7 @@
           "motion_entity_ids": "Shows whether the room is in use (used for room setbacks later).",
           "humidity_entity_ids": "Shown with the room (used for mould protection later).",
           "exclude_from_supply": "Turn on for rooms that should not decide the advice (supply or return limit), e.g. a bathroom with floor heating or a room that is always cold.",
-          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first.",
-          "schedule_entity_id": "A schedule helper (Settings → Devices & services → Helpers). On: day temperature, or the temperature in the block's additional data (temperature: 22). Off: reduced temperature. Without one the room keeps the day temperature outside the night."
+          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first."
         }
       },
       "meter": {
@@ -256,8 +240,6 @@
           "min_room_temperature": "Lowest room temperature",
           "surface_temperature_factor": "Temperature factor of the coldest surface",
           "max_setback": "Largest setback",
-          "night_start": "Night starts",
-          "night_end": "Night ends",
           "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)",
           "setpoint_margin": "Setpoint margin",
           "aconto_per_month": "Aconto payment per month",
@@ -271,7 +253,6 @@
           "min_room_temperature": "The setback never lets the rooms go below this (mould and comfort).",
           "surface_temperature_factor": "For the mould risk: where the coldest corner lies between the outdoor (0) and the room temperature (1). 0.7 is the building code minimum and suits most houses; lower it for cold corners and thermal bridges (an older house), a new well-insulated house can use 0.8.",
           "max_setback": "Largest setback in K below the comfort temperature.",
-          "night_end": "The rooms must be back at comfort temperature at this time.",
           "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
           "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold.",
           "aconto_per_month": "What you pay the utility each month towards the year's heat (aconto). 0 if you pay no aconto; then no settlement is shown.",
@@ -282,18 +263,10 @@
         "title": "Thermostat control",
         "description": "How Degree Dealer controls the thermostats. Nothing is written to them until you turn on the **Control thermostats** switch.",
         "data": {
-          "recovery_mode": "Heating up after the night",
-          "room_regulation": "Room regulation",
-          "presence_entity_id": "Presence",
-          "away_temperature": "Away temperature",
-          "holiday_temperature": "Holiday temperature"
+          "presence_entity_id": "Presence"
         },
         "data_description": {
-          "recovery_mode": "In steps keeps the valves from opening fully at once, so the return stays lower, but the heat-up takes longer and starts earlier.",
-          "room_regulation": "Moves the thermostats' setpoint by up to 3 K so the room's own temperature sensor reaches the target. Only in rooms with a sensor besides the thermostats.",
-          "presence_entity_id": "When nobody has been home for 30 minutes, the rooms go to the away temperature.",
-          "away_temperature": "Used while nobody is home. A room is kept warmer where mould would grow.",
-          "holiday_temperature": "Used in the house mode Holiday. Heating starts early enough for the end of the holiday."
+          "presence_entity_id": "Persons, zones, device trackers or helpers; one or more. When nobody has been home for 30 minutes, the rooms go to the away temperature. One at home is enough to heat."
         }
       },
       "dashboard": {
@@ -310,7 +283,6 @@
       "no_areas": "Choose at least one area.",
       "room_empty": "Choose at least one thermostat or temperature sensor.",
       "limits_reversed": "The lowest limit must be below the highest.",
-      "night_empty": "The night must start and end at different times.",
       "thermostat_twice": "One of the thermostats is already chosen for another room."
     }
   },
@@ -320,12 +292,6 @@
         "return": "Return temperature limit (directly connected district heating)",
         "supply": "Supply temperature (mixing loop, heat exchanger, boiler, heat pump)",
         "none": "Nothing: only monitor and advise on setbacks"
-      }
-    },
-    "recovery_mode": {
-      "options": {
-        "steps": "In steps of 0.5 °C as the rooms follow",
-        "direct": "Straight to the day temperature"
       }
     }
   },
@@ -374,6 +340,14 @@
       },
       "problems": {
         "name": "Heating problems"
+      },
+      "weekly_plan": {
+        "name": "Weekly plan",
+        "state": {
+          "day": "Day",
+          "night": "Night",
+          "away": "Away"
+        }
       }
     },
     "switch": {
@@ -391,6 +365,30 @@
       },
       "exclude_from_supply": {
         "name": "{room}: Keep out of the advice"
+      },
+      "boost": {
+        "name": "{room} boost"
+      },
+      "preheat": {
+        "name": "Preheat"
+      },
+      "early_stop": {
+        "name": "Stop early"
+      },
+      "summer_stop": {
+        "name": "Summer stop"
+      },
+      "window_drop_lowers": {
+        "name": "Lower at a temperature drop"
+      },
+      "valve_exercise": {
+        "name": "Valve exercise"
+      },
+      "notify_problems": {
+        "name": "Messages about faults"
+      },
+      "weekly_report": {
+        "name": "Weekly report"
       }
     },
     "climate": {
@@ -412,15 +410,6 @@
       }
     },
     "number": {
-      "day_temperature": {
-        "name": "{room} day temperature"
-      },
-      "reduced_temperature": {
-        "name": "{room} reduced temperature"
-      },
-      "away_temperature": {
-        "name": "Away temperature"
-      },
       "holiday_temperature": {
         "name": "Holiday temperature"
       },
@@ -474,6 +463,87 @@
       },
       "target_return_temperature": {
         "name": "Return temperature target"
+      },
+      "offset": {
+        "name": "{room} offset"
+      },
+      "summer_temperature": {
+        "name": "Outdoor temperature of the summer stop"
+      },
+      "override_hours": {
+        "name": "Hours a change by hand holds"
+      },
+      "boost_raise": {
+        "name": "Boost: extra heat"
+      },
+      "boost_minutes": {
+        "name": "Boost: duration"
+      },
+      "home_distance": {
+        "name": "Heat up within"
+      },
+      "day_temperature_monday": {
+        "name": "Monday: day temperature"
+      },
+      "night_temperature_monday": {
+        "name": "Monday: night temperature"
+      },
+      "away_temperature_monday": {
+        "name": "Monday: away temperature"
+      },
+      "day_temperature_tuesday": {
+        "name": "Tuesday: day temperature"
+      },
+      "night_temperature_tuesday": {
+        "name": "Tuesday: night temperature"
+      },
+      "away_temperature_tuesday": {
+        "name": "Tuesday: away temperature"
+      },
+      "day_temperature_wednesday": {
+        "name": "Wednesday: day temperature"
+      },
+      "night_temperature_wednesday": {
+        "name": "Wednesday: night temperature"
+      },
+      "away_temperature_wednesday": {
+        "name": "Wednesday: away temperature"
+      },
+      "day_temperature_thursday": {
+        "name": "Thursday: day temperature"
+      },
+      "night_temperature_thursday": {
+        "name": "Thursday: night temperature"
+      },
+      "away_temperature_thursday": {
+        "name": "Thursday: away temperature"
+      },
+      "day_temperature_friday": {
+        "name": "Friday: day temperature"
+      },
+      "night_temperature_friday": {
+        "name": "Friday: night temperature"
+      },
+      "away_temperature_friday": {
+        "name": "Friday: away temperature"
+      },
+      "day_temperature_saturday": {
+        "name": "Saturday: day temperature"
+      },
+      "night_temperature_saturday": {
+        "name": "Saturday: night temperature"
+      },
+      "away_temperature_saturday": {
+        "name": "Saturday: away temperature"
+      },
+      "day_temperature_sunday": {
+        "name": "Sunday: day temperature"
+      },
+      "night_temperature_sunday": {
+        "name": "Sunday: night temperature"
+      },
+      "away_temperature_sunday": {
+        "name": "Sunday: away temperature"
       }
     },
     "select": {
@@ -501,25 +571,89 @@
           "none": "Nothing: only monitor and advise on setbacks"
         }
       },
-      "presence_entity_id": {
-        "name": "Presence",
+      "night_mode": {
+        "name": "Night temperature",
+        "state": {
+          "plan": "Always the weekly plan's",
+          "economy": "Only as low as it pays, never below the plan's"
+        }
+      },
+      "override_mode": {
+        "name": "A change by hand holds",
+        "state": {
+          "next_change": "Until the plan's next change",
+          "hours": "For a number of hours",
+          "until_resumed": "Until the plan is chosen again"
+        }
+      },
+      "day_off_plan": {
+        "name": "A day off counts as",
+        "state": {
+          "sunday": "Sunday",
+          "saturday": "Saturday"
+        }
+      },
+      "distance_entity_id": {
+        "name": "Distance to home",
         "state": {
           "none": "None"
         }
       },
-      "schedule_entity_id": {
-        "name": "{room}: Weekly schedule",
+      "workday_entity_id": {
+        "name": "Workday sensor",
+        "state": {
+          "none": "None"
+        }
+      },
+      "notify_target": {
+        "name": "Messages to",
         "state": {
           "none": "None"
         }
       }
     },
     "time": {
-      "night_start": {
-        "name": "Night starts"
+      "night_end_monday": {
+        "name": "Monday: night ends"
       },
-      "night_end": {
-        "name": "Night ends"
+      "night_start_monday": {
+        "name": "Monday: night starts"
+      },
+      "night_end_tuesday": {
+        "name": "Tuesday: night ends"
+      },
+      "night_start_tuesday": {
+        "name": "Tuesday: night starts"
+      },
+      "night_end_wednesday": {
+        "name": "Wednesday: night ends"
+      },
+      "night_start_wednesday": {
+        "name": "Wednesday: night starts"
+      },
+      "night_end_thursday": {
+        "name": "Thursday: night ends"
+      },
+      "night_start_thursday": {
+        "name": "Thursday: night starts"
+      },
+      "night_end_friday": {
+        "name": "Friday: night ends"
+      },
+      "night_start_friday": {
+        "name": "Friday: night starts"
+      },
+      "night_end_saturday": {
+        "name": "Saturday: night ends"
+      },
+      "night_start_saturday": {
+        "name": "Saturday: night starts"
+      },
+      "night_end_sunday": {
+        "name": "Sunday: night ends"
+      },
+      "night_start_sunday": {
+        "name": "Sunday: night starts"
       }
     }
   },
@@ -566,6 +700,54 @@
     },
     "limits_reversed": {
       "message": "The lowest limit must be below the highest."
+    },
+    "room_off": {
+      "message": "The room is turned off: turn it on first."
+    },
+    "week_invalid": {
+      "message": "The weekly plan cannot be used: times are HH:MM, temperatures 5-30 °C (41-86 °F), and an away period must end after its start and not overlap another. There can be six a day."
+    },
+    "night_overlap": {
+      "message": "A night must end before the next one starts."
+    },
+    "not_a_weekly_plan": {
+      "message": "Choose the weekly plan sensor of Degree Dealer."
+    }
+  },
+  "services": {
+    "set_weekly_plan": {
+      "name": "Set weekly plan",
+      "description": "Changes the house's weekly plan. Only the days and fields given are changed. Needs an administrator.",
+      "fields": {
+        "monday": {
+          "name": "Monday",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature and away_periods (a list of from and to). Times as HH:MM, temperatures in Home Assistant's unit, at most six periods a day."
+        },
+        "tuesday": {
+          "name": "Tuesday",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature and away_periods (a list of from and to). Times as HH:MM, temperatures in Home Assistant's unit, at most six periods a day."
+        },
+        "wednesday": {
+          "name": "Wednesday",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature and away_periods (a list of from and to). Times as HH:MM, temperatures in Home Assistant's unit, at most six periods a day."
+        },
+        "thursday": {
+          "name": "Thursday",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature and away_periods (a list of from and to). Times as HH:MM, temperatures in Home Assistant's unit, at most six periods a day."
+        },
+        "friday": {
+          "name": "Friday",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature and away_periods (a list of from and to). Times as HH:MM, temperatures in Home Assistant's unit, at most six periods a day."
+        },
+        "saturday": {
+          "name": "Saturday",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature and away_periods (a list of from and to). Times as HH:MM, temperatures in Home Assistant's unit, at most six periods a day."
+        },
+        "sunday": {
+          "name": "Sunday",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature and away_periods (a list of from and to). Times as HH:MM, temperatures in Home Assistant's unit, at most six periods a day."
+        }
+      }
     }
   }
 }

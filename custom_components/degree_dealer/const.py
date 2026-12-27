@@ -1,7 +1,7 @@
 """Constants for Degree Dealer."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import time, timedelta
 from typing import Any
 
 from homeassistant.const import Platform
@@ -63,9 +63,8 @@ ROOM_MOTION = "motion_entity_ids"
 ROOM_HUMIDITY = "humidity_entity_ids"
 ROOM_EXCLUDE = "exclude_from_supply"
 # thermostat control: whether Degree Dealer controls the room's thermostats once the switch is on
-# (missing in rooms saved before it existed: yes), and the room's weekly schedule helper
+# (missing in rooms saved before it existed: yes)
 ROOM_CONTROL = "control_thermostats"
-ROOM_SCHEDULE = "schedule_entity_id"
 ROOM_ENTITY_KEYS = (ROOM_CLIMATES, ROOM_TEMPERATURES, ROOM_VALVES, ROOM_OPENINGS, ROOM_MOTION, ROOM_HUMIDITY)
 # a room counts as occupied this long after the last motion
 OCCUPIED_MINUTES = 30
@@ -95,8 +94,27 @@ CONF_MIN_ROOM_TEMP = "min_room_temperature"
 CONF_MAX_SETBACK = "max_setback"
 # mould: temperature factor of the coldest surface of a room (mould.SURFACE_FACTOR)
 CONF_SURFACE_FACTOR = "surface_temperature_factor"
+# the night's times by weekday are options too (night_keys), set by the time entities; these two hold for a day
+# without its own (saved by an earlier version)
 CONF_NIGHT_START = "night_start"
 CONF_NIGHT_END = "night_end"
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+NIGHT_KEYS = tuple(f"{key}_{day}" for day in WEEKDAYS for key in (CONF_NIGHT_START, CONF_NIGHT_END))
+# the weekly plan's base temperatures, by weekday too (these three hold for a day without its own), and the periods
+# of a day the house is expected to be empty: {weekday: [["08:00", "15:30"], ...]}
+CONF_DAY_TEMPERATURE = "day_temperature"
+CONF_NIGHT_TEMPERATURE = "night_temperature"
+CONF_AWAY_TEMPERATURE = "away_temperature"
+CONF_AWAY_PERIODS = "away_periods"
+TEMPERATURE_KEYS = tuple(
+    f"{key}_{day}" for day in WEEKDAYS for key in (CONF_DAY_TEMPERATURE, CONF_NIGHT_TEMPERATURE, CONF_AWAY_TEMPERATURE)
+)
+WEEK_KEYS = (*NIGHT_KEYS, *TEMPERATURE_KEYS, CONF_AWAY_PERIODS)
+# the night of rooms under control: always the plan's night temperature, or only as deep as pays (never below it)
+CONF_NIGHT_MODE = "night_mode"
+NIGHT_PLAN = "plan"
+NIGHT_ECONOMY = "economy"
+NIGHT_MODES = (NIGHT_PLAN, NIGHT_ECONOMY)
 CONF_MANUAL_UA = "manual_heat_loss_coefficient"
 # a room within this margin below its setpoint has reached it; further below it is cold
 CONF_SETPOINT_MARGIN = "setpoint_margin"
@@ -128,8 +146,6 @@ ECONOMY_KEYS = (
     CONF_MIN_ROOM_TEMP,
     CONF_SURFACE_FACTOR,
     CONF_MAX_SETBACK,
-    CONF_NIGHT_START,
-    CONF_NIGHT_END,
     CONF_MANUAL_UA,
     CONF_SETPOINT_MARGIN,
     CONF_ACONTO_PER_MONTH,
@@ -140,15 +156,58 @@ ECONOMY_KEYS = (
 CONF_RECOVERY_MODE = "recovery_mode"
 CONF_REGULATION = "room_regulation"
 CONF_PRESENCE = "presence_entity_id"
-CONF_AWAY_TEMPERATURE = "away_temperature"
 CONF_HOLIDAY_TEMPERATURE = "holiday_temperature"
+# the options of the plan and its automation (the dashboard's Automation section)
+CONF_PREHEAT = "preheat"
+CONF_EARLY_STOP = "early_stop"
+CONF_SUMMER_STOP = "summer_stop"
+CONF_SUMMER_TEMPERATURE = "summer_temperature"
+CONF_DROP_LOWERS = "window_drop_lowers"
+CONF_EXERCISE = "valve_exercise"
+CONF_BOOST_RAISE = "boost_raise"
+CONF_BOOST_MINUTES = "boost_minutes"
+CONF_OVERRIDE_MODE = "override_mode"
+CONF_OVERRIDE_HOURS = "override_hours"
+# the way home: a sensor with the distance to the house (Proximity), and from where heating starts (km)
+CONF_DISTANCE = "distance_entity_id"
+CONF_HOME_DISTANCE = "home_distance"
+# a workday sensor (on: a workday), and the weekday whose weekly plan a day off follows
+CONF_WORKDAY = "workday_entity_id"
+CONF_DAY_OFF_PLAN = "day_off_plan"
+DAY_OFF_PLANS = ("sunday", "saturday")
+AUTOMATION_KEYS = (
+    CONF_PREHEAT,
+    CONF_EARLY_STOP,
+    CONF_SUMMER_STOP,
+    CONF_SUMMER_TEMPERATURE,
+    CONF_DROP_LOWERS,
+    CONF_EXERCISE,
+    CONF_BOOST_RAISE,
+    CONF_BOOST_MINUTES,
+    CONF_OVERRIDE_MODE,
+    CONF_OVERRIDE_HOURS,
+    CONF_DISTANCE,
+    CONF_HOME_DISTANCE,
+    CONF_WORKDAY,
+    CONF_DAY_OFF_PLAN,
+)
+# messages (notifier.py): a notify entity or an action such as notify.mobile_app_phone; none: nothing is sent
+CONF_NOTIFY = "notify_target"
+CONF_NOTIFY_PROBLEMS = "notify_problems"
+CONF_WEEKLY_REPORT = "weekly_report"
+MESSAGE_KEYS = (CONF_NOTIFY, CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT)
 # settings that are also entities on the dashboard: a change applies at once, without a reload
 LIVE_KEYS = (
     *ECONOMY_KEYS,
+    CONF_NIGHT_START,
+    CONF_NIGHT_END,
+    *WEEK_KEYS,
+    CONF_NIGHT_MODE,
+    *AUTOMATION_KEYS,
+    *MESSAGE_KEYS,
     CONF_RECOVERY_MODE,
     CONF_REGULATION,
     CONF_PRESENCE,
-    CONF_AWAY_TEMPERATURE,
     CONF_HOLIDAY_TEMPERATURE,
     CONF_TARGET_RETURN,
     CONF_SUPPLY_MIN,
@@ -156,7 +215,8 @@ LIVE_KEYS = (
     CONF_RETURN_LIMIT_MIN,
     CONF_RETURN_LIMIT_MAX,
 )
-CONTROL_KEYS = (CONF_RECOVERY_MODE, CONF_REGULATION, CONF_PRESENCE, CONF_AWAY_TEMPERATURE, CONF_HOLIDAY_TEMPERATURE)
+# the settings page's control step: who lives here. The rest of the control is on the dashboard only
+CONTROL_KEYS = (CONF_PRESENCE,)
 
 # the limits of a control mode are shown only in that mode, as under Configure
 LIMIT_MODES = {
@@ -171,6 +231,21 @@ CONF_DASHBOARD = "dashboard"
 
 # used until the heat-up rate of the rooms has been learnt
 DEFAULT_HEAT_UP_RATE = 1.0  # K/h
+
+
+def presence_entities(options: dict[str, Any]) -> list[str]:
+    """The entities that say who is home (one alone was stored by an earlier version)."""
+    chosen = options.get(CONF_PRESENCE) or []
+    return [chosen] if isinstance(chosen, str) else list(chosen)
+
+
+def night_times(options: dict[str, Any]) -> tuple[tuple[time, ...], tuple[time, ...]]:
+    """When the night starts and ends on each weekday, Monday first."""
+    starts, ends = (
+        tuple(time.fromisoformat(options.get(f"{key}_{day}") or options[key]) for day in WEEKDAYS)
+        for key in (CONF_NIGHT_START, CONF_NIGHT_END)
+    )
+    return starts, ends
 
 
 def default_options() -> dict[str, Any]:
@@ -199,7 +274,24 @@ def default_options() -> dict[str, Any]:
         CONF_FIXED_CHARGES_PER_YEAR: 0.0,
         CONF_RECOVERY_MODE: "steps",
         CONF_REGULATION: True,
+        CONF_DAY_TEMPERATURE: 21.0,
+        CONF_NIGHT_TEMPERATURE: 18.0,
         CONF_AWAY_TEMPERATURE: 18.0,
+        CONF_NIGHT_MODE: NIGHT_PLAN,
         CONF_HOLIDAY_TEMPERATURE: 16.0,
+        CONF_PREHEAT: False,
+        CONF_EARLY_STOP: False,
+        CONF_SUMMER_STOP: False,
+        CONF_SUMMER_TEMPERATURE: 17.0,
+        CONF_DROP_LOWERS: False,
+        CONF_EXERCISE: False,
+        CONF_BOOST_RAISE: 2.0,
+        CONF_BOOST_MINUTES: 60,
+        CONF_OVERRIDE_MODE: "next_change",
+        CONF_OVERRIDE_HOURS: 3.0,
+        CONF_HOME_DISTANCE: 10.0,
+        CONF_DAY_OFF_PLAN: "sunday",
+        CONF_NOTIFY_PROBLEMS: True,
+        CONF_WEEKLY_REPORT: True,
         CONF_DASHBOARD: True,
     }

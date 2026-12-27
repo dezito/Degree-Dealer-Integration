@@ -87,6 +87,11 @@ alongside implementing the request. Point out assumptions that look wrong.
 - Rooms are Home Assistant areas. `discovery.py` pre-fills each room with the
   area's thermostats, temperature, valve, window/door, motion and humidity
   entities; the user can adjust them in the flow.
+- The weekly plan is the integration's own (`weekly.py`, `const.WEEK_KEYS`), never a schedule
+  helper; rooms only have an offset. The night times, the plan's temperatures and the control
+  options are set on the dashboard or by entities, not in the config flow. In night mode `plan`
+  the depth follows the plan's night temperature, still limited to 1 K until the heat-up rate is
+  learnt, by cold mornings, and to none without the night's outdoor temperature.
 - Night setback: Degree Dealer publishes tonight's depth and `recovery_start`. With the
   *Control thermostats* switch on (off by default, admin only) `controller.py` applies
   them; otherwise the user's own automation does. The learning must see the room's target,
@@ -129,7 +134,7 @@ alongside implementing the request. Point out assumptions that look wrong.
   Degree Dealer's part (`SPEC`, prefix `degree-dealer`, status card insights, debug demo) in the
   integration region. In-card texts are tables for all 12 dashboard languages with the same keys.
 - The generated dashboard uses only `custom:degree-dealer-heading-card` (`heading_style: title` for
-  a section, `subtitle` within it), `-markdown-card`, `-status-card` and `-chart-card`. No
+  a section, `subtitle` within it), `-markdown-card`, `-status-card`, `-chart-card` and `-weekly-plan-card`. No
   third-party cards, no `card_mod`. The debug tab (`custom:degree-dealer-effects`) is added only
   while `input_boolean.dezito_show_debug_button` exists; its texts may be Danish only.
 - Chart series: an entity series needs `history: true`, a name and a unit (the builder passes
@@ -165,11 +170,15 @@ custom_components/degree_dealer/
 ├── history.py       First start / button: statistics + replay of recorded states
 ├── control.py       Pure logic of the thermostat control: targets, heat-up in steps, regulation, what is written
 ├── controller.py    Thermostat control: reads, writes and stores (behind the Control thermostats switch)
+├── weekly.py        Pure logic of the house's weekly plan: what it gives now and next, preheat and early stop
+├── automation.py    Pure logic of the control's options: summer stop, way home, valve exercise
+├── notifier.py      Messages about faults and the weekly report
+├── services.yaml    The action set_weekly_plan (registered in __init__.async_setup)
 ├── climate.py       One climate entity per controlled room: its target
-├── number.py        Rooms' day and reduced temperature, settings with a value
+├── number.py        Rooms' offset, the weekly plan's temperatures per weekday, settings with a value
 ├── select.py        House mode, settings that are a choice
 ├── datetime.py      The holiday's end
-├── time.py          When the night starts and ends
+├── time.py          When the night starts and ends, per weekday
 ├── button.py        Learn from history
 ├── entity.py        Base entity (device, translation key)
 ├── learning.py      Stored learning: daily records, time constant, room heat-up rates

@@ -1,52 +1,59 @@
-"""Each controlled room's day and reduced temperature, and the settings with a value that the dashboard has."""
+"""Each controlled room's offset, the weekly plan's temperatures, and the settings with a value that the dashboard has."""
 from __future__ import annotations
 
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.const import EntityCategory, UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfLength, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import DegreeDealerConfigEntry
 from .const import (
     CONF_ACONTO_PER_MONTH,
-    CONF_AWAY_TEMPERATURE,
+    CONF_BOOST_MINUTES,
+    CONF_BOOST_RAISE,
     CONF_CONTROL_MODE,
     CONF_FIXED_CHARGES_PER_YEAR,
     CONF_HEAT_PRICE,
     CONF_HOLIDAY_TEMPERATURE,
+    CONF_HOME_DISTANCE,
     CONF_MANUAL_UA,
     CONF_MAX_SETBACK,
     CONF_METER_LAG,
     CONF_MIN_ROOM_TEMP,
     CONF_MIN_SAVING,
+    CONF_OVERRIDE_HOURS,
     CONF_RECOVERY_RETURN_RISE,
     CONF_RETURN_LIMIT_MAX,
     CONF_RETURN_LIMIT_MIN,
     CONF_RETURN_PENALTY,
     CONF_SETPOINT_MARGIN,
+    CONF_SUMMER_TEMPERATURE,
     CONF_SUPPLY_MAX,
     CONF_SUPPLY_MIN,
     CONF_SURFACE_FACTOR,
     CONF_TARGET_RETURN,
     LIMIT_MODES,
     ROOM_AREA,
-    ROOM_SCHEDULE,
+    TEMPERATURE_KEYS,
+    WEEKDAYS,
 )
 from .control import TARGET_MAX, TARGET_MIN
-from .controller import controlled_rooms, has_thermostats
+from .controller import OFFSET_MAX, controlled_rooms, has_thermostats
 from .entity import DegreeDealerRoomEntity, DegreeDealerSettingEntity
+from .weekly import house_plan
 
 PARALLEL_UPDATES = 0
 
-# entity key -> RoomControl field
-FIELDS = {"day_temperature": "comfort", "reduced_temperature": "reduced"}
-
 _TEMPERATURE = (UnitOfTemperature.CELSIUS, NumberDeviceClass.TEMPERATURE)
 _DIFFERENCE = (UnitOfTemperature.KELVIN, NumberDeviceClass.TEMPERATURE_DELTA)
-# the settings with a value: lowest, highest and step as in config_flow.py, the unit ($: the currency)
+# the settings with a value: lowest, highest and step (as in config_flow.py for those it has too), the unit ($: the currency)
 SETTINGS = (
-    (CONF_AWAY_TEMPERATURE, (5, 25, 0.5), *_TEMPERATURE),
     (CONF_HOLIDAY_TEMPERATURE, (5, 25, 0.5), *_TEMPERATURE),
+    (CONF_SUMMER_TEMPERATURE, (10, 25, 0.5), *_TEMPERATURE),
+    (CONF_OVERRIDE_HOURS, (0.5, 12, 0.5), UnitOfTime.HOURS, None),
+    (CONF_BOOST_RAISE, (0.5, 5, 0.5), *_DIFFERENCE),
+    (CONF_BOOST_MINUTES, (15, 240, 15), UnitOfTime.MINUTES, None),
+    (CONF_HOME_DISTANCE, (1, 200, 1), UnitOfLength.KILOMETERS, NumberDeviceClass.DISTANCE),
     (CONF_MIN_SAVING, (0, 1000, 0.1), "$", None),
     (CONF_MAX_SETBACK, (0.5, 10, 0.5), *_DIFFERENCE),
     (CONF_MIN_ROOM_TEMP, (5, 25, 0.5), *_TEMPERATURE),
@@ -65,7 +72,14 @@ SETTINGS = (
     (CONF_SUPPLY_MIN, (10, 90, 1), *_TEMPERATURE),
     (CONF_SUPPLY_MAX, (20, 130, 1), *_TEMPERATURE),
 )
-CONTROL_SETTINGS = (CONF_AWAY_TEMPERATURE, CONF_HOLIDAY_TEMPERATURE)
+CONTROL_SETTINGS = (
+    CONF_HOLIDAY_TEMPERATURE,
+    CONF_SUMMER_TEMPERATURE,
+    CONF_OVERRIDE_HOURS,
+    CONF_BOOST_RAISE,
+    CONF_BOOST_MINUTES,
+    CONF_HOME_DISTANCE,
+)
 
 
 async def async_setup_entry(
@@ -79,34 +93,30 @@ async def async_setup_entry(
         if (key not in CONTROL_SETTINGS or has_thermostats(coordinator.options))
         and (key not in LIMIT_MODES or LIMIT_MODES[key] == mode)
     )
-    async_add_entities(
-        RoomTemperature(coordinator, room[ROOM_AREA], key)
-        for room in controlled_rooms(coordinator.options)
-        for key in FIELDS
-        # without a schedule the reduced temperature is never used
-        if key == "day_temperature" or room.get(ROOM_SCHEDULE)
-    )
+    async_add_entities(PlanTemperature(coordinator, key, TARGET_MIN, TARGET_MAX, 0.5, *_TEMPERATURE) for key in TEMPERATURE_KEYS)
+    async_add_entities(RoomOffset(coordinator, room[ROOM_AREA]) for room in controlled_rooms(coordinator.options))
 
 
-class RoomTemperature(DegreeDealerRoomEntity, NumberEntity):
-    _attr_device_class = NumberDeviceClass.TEMPERATURE
-    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_native_min_value = TARGET_MIN
-    _attr_native_max_value = TARGET_MAX
+class RoomOffset(DegreeDealerRoomEntity, NumberEntity):
+    """How much warmer than the weekly plan's temperatures the room is kept."""
+
+    _attr_device_class = NumberDeviceClass.TEMPERATURE_DELTA
+    _attr_native_unit_of_measurement = UnitOfTemperature.KELVIN
+    _attr_native_min_value = -OFFSET_MAX
+    _attr_native_max_value = OFFSET_MAX
     _attr_native_step = 0.5
     _attr_mode = NumberMode.BOX
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, coordinator, area_id: str, key: str) -> None:  # type: ignore[no-untyped-def]
-        super().__init__(coordinator, area_id, key)
-        self._field = FIELDS[key]
+    def __init__(self, coordinator, area_id: str) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(coordinator, area_id, "offset")
 
     @property
     def native_value(self) -> float | None:
-        return getattr(self.room, self._field)
+        return self.room.offset
 
     async def async_set_native_value(self, value: float) -> None:
-        await self.controller.async_set_temperature(self.area_id, self._field, value)
+        await self.controller.async_set_offset(self.area_id, value)
 
 
 class SettingNumber(DegreeDealerSettingEntity, NumberEntity):
@@ -128,3 +138,14 @@ class SettingNumber(DegreeDealerSettingEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self._async_set_setting(int(value) if self._attr_translation_key == CONF_METER_LAG else value)
+
+
+class PlanTemperature(SettingNumber):
+    """A weekday's day, night or away temperature of the weekly plan."""
+
+    @property
+    def native_value(self) -> float:
+        kind, _, day = self._attr_translation_key.rpartition("_")  # day_temperature_monday
+        plan = house_plan(self.coordinator.options)
+        values = {"day_temperature": plan.day, "night_temperature": plan.night, "away_temperature": plan.away}
+        return values[kind][WEEKDAYS.index(day)]

@@ -9,73 +9,134 @@ from custom_components.degree_dealer.control import (
     FROST,
     MAX_TRIES,
     OFFSET_LIMIT,
+    OVERRIDE_CHANGE,
+    OVERRIDE_HOURS,
+    OVERRIDE_KEEP,
     Decision,
     Night,
+    Plan,
     RoomControl,
     ThermostatState,
     changed_by_hand,
     decide,
+    hold_boost,
     hold_floor,
+    hold_override,
     is_away,
     mark_sent,
     note_reported,
     plan_room,
     regulate,
+    set_override,
     set_target,
     step_up,
 )
+from custom_components.degree_dealer.weekly import Level
 
 NOW = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
 NIGHT = Night(NOW, NOW + timedelta(hours=8), 2.0, NOW + timedelta(hours=5))
 
 
-def _plan(room: RoomControl, now: datetime = NOW, schedule=None, block=None, night=None, away=None, floor=None, min_room=16.0):  # type: ignore[no-untyped-def]
-    return plan_room(room, now, schedule, block, night, away, "away", floor, min_room)
+DAY, OUT = Level(False, 21, 21), Level(True, 18, 21)
 
 
-def test_the_day_follows_the_schedule() -> None:
-    room = RoomControl(comfort=21, reduced=18)
-    assert _plan(room).target == 21
-    assert _plan(room, schedule=True).target == 21
-    assert _plan(room, schedule=True, block=22.5).target == 22.5
-    assert _plan(room, schedule=False).target == 18
+def _plan(room: RoomControl, now: datetime = NOW, level=DAY, night=None, away=None, floor=None, min_room=16.0, **more):  # type: ignore[no-untyped-def]
+    return plan_room(room, now, level, night, away, "away", floor, min_room, **more)
+
+
+def test_the_day_follows_the_weekly_plan_with_the_rooms_offset() -> None:
+    room = RoomControl(offset=1)
+    assert _plan(room).target == 22
+    assert (_plan(room, level=OUT).target, _plan(room, level=OUT).reason) == (19, "away_period")
     # kept warmer where mould would grow, but never above the day temperature
-    assert _plan(room, schedule=False, floor=19.2).target == 19.2
-    assert _plan(room, schedule=False, floor=25).target == 21
+    assert _plan(room, level=OUT, floor=20.2).target == 20.2
+    assert _plan(room, level=OUT, floor=25).target == 22
+    assert _plan(RoomControl(offset=-10), level=Level(False, 8, 8)).target == 5
 
 
 def test_the_night_sets_back_and_heats_up_again() -> None:
-    room = RoomControl(comfort=21, reduced=18)
-    _plan(room, schedule=True)
-    # the schedule goes off with the night: the night still sets back from what the day ended with
-    assert _plan(room, schedule=False, night=NIGHT).target == 19
-    later = _plan(room, NOW + timedelta(hours=5), schedule=False, night=NIGHT)
+    room = RoomControl(offset=0)
+    assert _plan(room, night=NIGHT).target == 19
+    later = _plan(room, NOW + timedelta(hours=5), night=NIGHT)
     assert (later.target, later.recovering) == (21, True)
+    # not warmer than the morning is meant to be
+    assert _plan(room, NOW + timedelta(hours=5), night=NIGHT, morning=Level(True, 20, 21)).target == 20
+    # and never below the night's own before it ends
+    assert _plan(room, NOW + timedelta(hours=5), night=NIGHT, morning=Level(True, 18, 21)).target == 19
+    # from an away period to a warm morning
+    assert _plan(room, NOW + timedelta(hours=5), level=OUT, night=NIGHT, morning=DAY).target == 21
     # a night without a fixed setback is no setback
     assert _plan(room, night=Night(NOW, NOW + timedelta(hours=8))).target == 21
 
 
-def test_a_room_already_reduced_is_not_set_back_below_the_lowest_room_temperature() -> None:
-    room = RoomControl(comfort=21, reduced=17)
-    _plan(room, schedule=False)
-    assert _plan(room, schedule=False, night=NIGHT).target == 16
-    room = RoomControl(comfort=21, reduced=15)
-    _plan(room, schedule=False)
-    assert _plan(room, schedule=False, night=NIGHT).target == 15
+def test_the_night_is_never_below_the_plans_night_temperature() -> None:
+    night = Night(NOW, NIGHT.end, 4.0, NIGHT.recovery_start, 18.0)
+    assert _plan(RoomControl(offset=0), night=night).target == 18
+    assert _plan(RoomControl(offset=2), night=night).target == 20
+    # lower than the lowest room temperature is not possible
+    assert _plan(RoomControl(offset=-4), night=night).target == 16
+
+
+def test_a_room_already_lowered_is_not_set_back_below_the_lowest_room_temperature() -> None:
+    assert _plan(RoomControl(offset=-1), level=OUT, night=NIGHT).target == 16
+    assert _plan(RoomControl(offset=-3), level=OUT, night=NIGHT).target == 15
 
 
 def test_the_night_keeps_the_mould_limit_whatever_the_depth_was_fixed_for() -> None:
-    room = RoomControl(comfort=21)
-    _plan(room)
-    assert _plan(room, night=Night(NOW, NIGHT.end, 4.0, NIGHT.recovery_start), floor=18.5).target == 18.5
+    assert _plan(RoomControl(offset=0), night=Night(NOW, NIGHT.end, 4.0, NIGHT.recovery_start), floor=18.5).target == 18.5
 
 
 def test_leaving_in_the_night_does_not_raise_the_heat() -> None:
-    room = RoomControl(comfort=21)
-    _plan(room)
+    room = RoomControl(offset=0)
     night = Night(NOW, NIGHT.end, 4.0, NIGHT.recovery_start)
     assert _plan(room, night=night, away=18).target == 17
     assert _plan(room, NIGHT.recovery_start, night=night, away=18).target == 18
+
+
+def test_the_next_temperature_ahead_of_time_and_the_summer() -> None:
+    room = RoomControl(offset=0)
+    ahead = _plan(room, level=OUT, ahead=(DAY, "preheat"))
+    assert (ahead.target, ahead.reason, ahead.key, ahead.recovering) == (21, "preheat", "day", True)
+    assert _plan(room, ahead=(OUT, "early_stop")).target == 18
+    # nobody home goes before it, a stopped heating before both
+    assert _plan(room, level=OUT, ahead=(DAY, "preheat"), away=17).target == 17
+    assert (_plan(room, summer=True, away=17).target, _plan(room, summer=True).reason) == (FROST, "summer")
+
+
+def _override(room: RoomControl, plan: Plan, hours: float, mode: str) -> float | None:
+    return hold_override(room, plan, NOW + timedelta(hours=hours), mode, 3)
+
+
+def test_how_long_a_change_by_hand_holds() -> None:
+    day, out, gone = Plan(21, "day", "day"), Plan(18, "away_period", "day:away"), Plan(17, "away", "away")
+    for mode, until_change, after in ((OVERRIDE_CHANGE, None, None), (OVERRIDE_HOURS, 23, None), (OVERRIDE_KEEP, 23, 23)):
+        room = RoomControl(offset=0)
+        set_override(room, NOW, 23, None)
+        assert _override(room, day, 0, mode) == 23
+        assert _override(room, out, 2, mode) == until_change
+        assert _override(room, out, 3.1, mode) == after
+    # the longer ones wait while nobody is home, and come back
+    room = RoomControl(offset=0)
+    set_override(room, NOW, 23, "day")
+    assert _override(room, gone, 1, OVERRIDE_KEEP) is None
+    assert _override(room, day, 9, OVERRIDE_KEEP) == 23
+    # while the heating rests it ends with the plan's day too, or after its hours
+    summer, summer_night = _plan(room, summer=True), _plan(room, summer=True, night=NIGHT)
+    set_override(room, NOW, 23, summer.key)
+    assert _override(room, summer_night, 1, OVERRIDE_HOURS) == 23
+    assert _override(room, summer_night, 1, OVERRIDE_CHANGE) is None
+    # set while nobody is home: meant for now
+    set_override(room, NOW, 22, "away")
+    assert _override(room, gone, 1, OVERRIDE_HOURS) == 22
+
+
+def test_a_boost_ends_by_itself_and_with_a_change_by_hand() -> None:
+    room = RoomControl(boost=23, boost_until=(NOW + timedelta(hours=1)).isoformat())
+    assert hold_boost(room, NOW) == 23
+    assert hold_boost(room, NOW + timedelta(hours=1)) is None and room.boost_until is None
+    room = RoomControl(boost=23, boost_until=(NOW + timedelta(hours=1)).isoformat())
+    set_override(room, NOW, 20, None)
+    assert hold_boost(room, NOW) is None
 
 
 def test_a_wavering_mould_limit_does_not_move_the_target() -> None:
@@ -85,6 +146,7 @@ def test_a_wavering_mould_limit_does_not_move_the_target() -> None:
     assert hold_floor(room, 18.1, NOW) == 18.5
     # not known for a while: kept; for long: none
     assert hold_floor(room, None, NOW + timedelta(hours=5)) == 18.5
+    assert hold_floor(room, None, NOW + timedelta(hours=7), keep=True) == 18.5  # not during a night
     assert hold_floor(room, None, NOW + timedelta(hours=7)) is None
 
 
@@ -141,15 +203,15 @@ def test_fine_steps_are_not_written_for_every_tenth_and_rounding_is_no_change_by
 
 
 def test_away_wins_and_never_heats_more_than_home() -> None:
-    room = RoomControl(comfort=21, reduced=16)
+    room = RoomControl(offset=0)
     assert _plan(room, away=17).target == 17
     assert _plan(room, away=17, floor=18.5).target == 18.5
-    assert _plan(room, schedule=False, away=17).target == 16
-    assert _plan(RoomControl(comfort=21, enabled=False), away=17).target == FROST
+    assert _plan(room, level=Level(True, 16, 21), away=17).target == 16
+    assert _plan(RoomControl(offset=0, enabled=False), away=17).target == FROST
 
 
 def test_heating_up_in_steps_follows_the_room() -> None:
-    room = RoomControl(comfort=21, target=19)
+    room = RoomControl(offset=0, target=19)
     _plan(room)
     now = NIGHT.recovery_start
     assert now is not None
@@ -162,11 +224,11 @@ def test_heating_up_in_steps_follows_the_room() -> None:
     # the night's end gives the full target, whatever step it was at
     assert step_up(room, _plan(room, NIGHT.end), NIGHT.end, 19.3, steps=True) == 21
     assert room.step is None
-    assert step_up(RoomControl(comfort=21, target=19), plan, now, 19.1, steps=False) == 21
+    assert step_up(RoomControl(offset=0, target=19), plan, now, 19.1, steps=False) == 21
 
 
 def test_a_room_that_did_not_cool_starts_its_steps_where_it_is() -> None:
-    room = RoomControl(comfort=21, target=18)
+    room = RoomControl(offset=0, target=18)
     plan = _plan(room, NOW + timedelta(hours=5), night=NIGHT)
     assert step_up(room, plan, NOW, 20.2, steps=True) == 20.5
 

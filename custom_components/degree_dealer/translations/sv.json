@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Stoppa i förtid"
       },
+      "learn_return": {
+        "name": "Värm upp till den vanliga hemkomsten"
+      },
       "summer_stop": {
         "name": "Sommarstopp"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "Fjärrvärme kräver både framlednings- och retursensorn."
+    },
+    "hold_end": {
+      "message": "Ange antingen ett klockslag eller en varaktighet på högst 7 dagar."
+    },
+    "hold_temperature": {
+      "message": "Temperaturen måste vara 5-30 °C (41-86 °F)."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Söndag",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature och away_periods (en lista med from och to). Tider som TT:MM, temperaturer i Home Assistants enhet, högst sex perioder per dag."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Håll temperatur",
+      "description": "Ställer in ett rums temperatur med ett eget slut. Sedan fortsätter veckoplanen. Ange antingen ett klockslag eller en varaktighet.",
+      "fields": {
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Rummets temperatur i Home Assistants enhet."
+        },
+        "until": {
+          "name": "Till",
+          "description": "Nästa gång klockan visar detta."
+        },
+        "duration": {
+          "name": "Varaktighet",
+          "description": "Så länge, högst 7 dagar."
         }
       }
     }

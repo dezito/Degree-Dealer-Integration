@@ -1,3 +1,29 @@
+hold_temperature:
+  target:
+    entity:
+      integration: degree_dealer
+      domain: climate
+  fields:
+    temperature:
+      required: true
+      example: 21
+      selector:
+        number:
+          min: 5
+          max: 86
+          step: 0.5
+          mode: box
+    until:
+      required: false
+      example: "22:30"
+      selector:
+        time:
+    duration:
+      required: false
+      example: "01:30:00"
+      selector:
+        duration:
+          enable_day: true
 set_weekly_plan:
   target:
     entity:

@@ -6,10 +6,11 @@ explain it; what cannot be judged (a sensor missing, a restart, an open window) 
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from statistics import mean, median
 from typing import Any
 
+from .model import _predict, fit_heat_loss, fit_heat_loss_sun
 from .mould import saturation_pressure
 
 VALVE_OPEN, VALVE_CLOSED = 95.0, 5.0  # %
@@ -42,6 +43,15 @@ EXTRA_HOLD = timedelta(hours=1)
 EXTRA_STEP = 0.1  # K
 EXTRA_MAX = timedelta(hours=24)
 EXTRA_AFTER = timedelta(minutes=30)  # the valve closed, or a window was open, this recently: not extra heat
+
+MORE_WEEK = 7  # days, against the MORE_BEFORE before them
+MORE_BEFORE = 83
+MORE_DAYS, MORE_DAYS_BEFORE = 5, 14  # with a measurement
+MORE_FRESH = timedelta(days=4)  # the newest day of a late meter
+MORE_SHARE = 0.2
+MORE_KWH = 3.0  # a day
+MORE_SPREAD = 1.5  # times what a day usually differs from the fit
+MORE_COLDER = 1.0  # K further from outdoors than any day before: not known what the house uses then
 
 AIRING_HUMIDITY = 60.0  # %: a room this humid, or with an elevated mould risk
 AIRING_DRIER = 2.0  # g/m³ the outdoor air holds less
@@ -272,6 +282,40 @@ def extra_heat(
     if now - last < EXTRA_HOLD:
         result.update(since=since.isoformat(), last=last.isoformat(), kind=kind, peak=peak)
     return result
+
+
+# -- more heat than the weather explains ------------------------------------------------------------
+
+
+def uses_more(days: list[tuple[date, float, float | None, float]], today: date) -> int | None:
+    """How many % more heat the house used in its last week with a measurement than the weeks before it say for the
+    same weather and room temperature; None unless it is clearly more, on nearly every day.
+
+    days: (day, indoor - outdoor in K, sunshine or None where it is not used, kWh), oldest first."""
+    if not days or today - days[-1][0] > MORE_FRESH:
+        return None
+    split = days[-1][0] - timedelta(days=MORE_WEEK)
+    before = [item for item in days if split - timedelta(days=MORE_BEFORE) < item[0] <= split]
+    if len(before) < MORE_DAYS_BEFORE:
+        return None
+    if all(sun is not None for _, _, sun, _ in days):
+        fit = fit_heat_loss_sun([(difference, sun, kwh) for _, difference, sun, kwh in before])  # type: ignore[misc]
+    else:
+        fit = fit_heat_loss([(difference, kwh) for _, difference, _, kwh in before])
+    if fit is None:
+        return None
+    furthest = max(difference for _, difference, _, _ in before) + MORE_COLDER
+    week = [(kwh, _predict(fit, difference, sun or 0.0)) for day, difference, sun, kwh in days if day > split and difference <= furthest]
+    if len(week) < MORE_DAYS or (expected := sum(item[1] for item in week)) <= 0:
+        return None
+    more = [kwh - predicted for kwh, predicted in week]
+    spread = 1.4826 * median(abs(kwh - _predict(fit, difference, sun or 0.0)) for _, difference, sun, kwh in before)
+    share = sum(more) / expected
+    # not by one day alone: after an outage the meter's whole use lands on the day before it
+    highest = max(range(len(more)), key=more.__getitem__)
+    others = sum(more) - more[highest] >= MORE_SHARE * (expected - week[highest][1])
+    clear = others and share >= MORE_SHARE and mean(more) >= max(MORE_KWH, MORE_SPREAD * spread) and sum(item > 0 for item in more) >= len(more) - 1
+    return round(100 * share) if clear else None
 
 
 # -- airing -----------------------------------------------------------------------------------

@@ -231,6 +231,8 @@ CONF_OVERRIDE_HOURS = "override_hours"
 # the way home: a sensor with the distance to the house (Proximity), and from where heating starts (km)
 CONF_DISTANCE = "distance_entity_id"
 CONF_HOME_DISTANCE = "home_distance"
+# heat up before the time somebody is usually back (returns.py)
+CONF_LEARN_RETURN = "learn_return"
 # a workday sensor (on: a workday), and the weekday whose weekly plan a day off follows
 CONF_WORKDAY = "workday_entity_id"
 CONF_DAY_OFF_PLAN = "day_off_plan"
@@ -248,6 +250,7 @@ AUTOMATION_KEYS = (
     CONF_OVERRIDE_HOURS,
     CONF_DISTANCE,
     CONF_HOME_DISTANCE,
+    CONF_LEARN_RETURN,
     CONF_WORKDAY,
     CONF_DAY_OFF_PLAN,
 )
@@ -404,6 +407,7 @@ def default_options() -> dict[str, Any]:
         CONF_OVERRIDE_MODE: "next_change",
         CONF_OVERRIDE_HOURS: 3.0,
         CONF_HOME_DISTANCE: 10.0,
+        CONF_LEARN_RETURN: False,
         CONF_DAY_OFF_PLAN: "sunday",
         CONF_HEATERS: False,
         CONF_HEATER_MARGIN: 5.0,

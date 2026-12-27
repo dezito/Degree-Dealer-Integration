@@ -1,6 +1,7 @@
 """One climate entity per room under control: the room's target, whatever its thermostats are told."""
 from __future__ import annotations
 
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACAction, HVACMode
@@ -8,6 +9,8 @@ from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import DegreeDealerConfigEntry
 from .const import DOMAIN, ROOM_AREA
@@ -19,6 +22,7 @@ PARALLEL_UPDATES = 0
 
 PRESET_PLAN = "plan"
 PRESET_MANUAL = "manual"
+HOLD_MAX = timedelta(days=7)
 
 
 async def async_setup_entry(
@@ -87,6 +91,8 @@ class RoomClimate(DegreeDealerRoomEntity, ClimateEntity):
             # °C: what the plan gives it outside the night and an absence (savings.py, also from the history)
             "day_temperature": self.room.usual,
             "offset": round(self.room.integral, 2),
+            # the end of a temperature set with hold_temperature
+            "held_until": self.room.override_until if self.room.override is not None else None,
             "sent": {entity_id: item.sent for entity_id, item in self.room.thermostats.items()},
         }
 
@@ -100,6 +106,27 @@ class RoomClimate(DegreeDealerRoomEntity, ClimateEntity):
             await self.async_set_hvac_mode(mode)
         if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
             await self.controller.async_set_target(self.area_id, float(temperature))
+
+    async def async_hold_temperature(self, temperature: float, until: time | None = None, duration: timedelta | None = None) -> None:
+        """The action hold_temperature: a temperature in Home Assistant's unit with an end of its own."""
+        self._require_control()
+        if not self.room.enabled:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="room_off")
+        if (until is None) == (duration is None) or (duration is not None and not timedelta() < duration <= HOLD_MAX):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="hold_end")
+        target = TemperatureConverter.convert(temperature, self.hass.config.units.temperature_unit, UnitOfTemperature.CELSIUS)
+        if not TARGET_MIN - 0.01 <= target <= TARGET_MAX + 0.01:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="hold_temperature")
+        now = dt_util.now()
+        if duration is not None:
+            end = now.astimezone(dt_util.UTC) + duration
+        else:
+            assert until is not None
+            # the next time the clock shows it
+            end = datetime.combine(now.date(), until, tzinfo=now.tzinfo)
+            if end.astimezone(dt_util.UTC) <= now.astimezone(dt_util.UTC):
+                end = datetime.combine(now.date() + timedelta(days=1), until, tzinfo=now.tzinfo)
+        await self.controller.async_set_target(self.area_id, target, end)
 
     async def async_set_preset_mode(self, preset_mode: str) -> None:
         self._require_control()

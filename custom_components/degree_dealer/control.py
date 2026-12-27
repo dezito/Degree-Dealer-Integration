@@ -163,6 +163,8 @@ class RoomControl:
     override: float | None = None
     override_key: str | None = None
     override_at: str | None = None
+    # its own end (the action hold_temperature); None: as chosen for changes by hand
+    override_until: str | None = None
     # extra heat for a while: goes before the plan and a change by hand
     boost: float | None = None
     boost_until: str | None = None
@@ -260,30 +262,37 @@ def clamp(value: float, low: float, high: float) -> float:
 def set_override(room: RoomControl, now: datetime, target: float, key: str | None) -> None:
     """A change by hand: it ends a boost too."""
     room.override, room.override_key, room.override_at = clamp(target, TARGET_MIN, TARGET_MAX), key, now.isoformat()
+    room.override_until = None
     room.boost = room.boost_until = None
 
 
 def clear_override(room: RoomControl) -> None:
-    room.override = room.override_key = room.override_at = None
+    room.override = room.override_key = room.override_at = room.override_until = None
     room.boost = room.boost_until = None
 
 
-def hold_override(room: RoomControl, plan: Plan, now: datetime, mode: str, hours: float) -> float | None:
+def hold_override(room: RoomControl, plan: Plan, now: datetime, mode: str, hours: float, empty: bool = False) -> float | None:
     """The temperature set by hand while it holds: until the plan's next change, for some hours or until the
-    plan is chosen again. The longer ones wait while the plan is for the whole house (nobody home)."""
+    plan is chosen again, or its own end (hold_temperature). The longer ones wait while the plan is for the whole house (nobody home).
+    empty: nobody is home; one with its own end waits then also when it was set meanwhile, as an automation may do it every day."""
     if room.override is None:
         return None
     if room.override_key is None:
         room.override_key = plan.key  # just set: until this plan's next change
     if room.override_at is None:
         room.override_at = now.isoformat()
-    if mode == OVERRIDE_CHANGE:
+    if room.override_until is not None:
+        until = _parse(room.override_until)
+        ended = until is None or now >= until
+    elif mode == OVERRIDE_CHANGE:
         ended = room.override_key != plan.key
     else:
         since = _parse(room.override_at)
         ended = mode == OVERRIDE_HOURS and (since is None or now - since >= timedelta(hours=hours))
     if ended:
-        room.override = room.override_key = room.override_at = None
+        room.override = room.override_key = room.override_at = room.override_until = None
+        return None
+    if empty and room.override_until is not None:
         return None
     # set while the heating rested or nobody was home: meant for then
     now_for = plan.key.partition(":")[0]

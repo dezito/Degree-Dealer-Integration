@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Eerder stoppen"
       },
+      "learn_return": {
+        "name": "Opwarmen voor de gebruikelijke thuiskomst"
+      },
       "summer_stop": {
         "name": "Zomerstop"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "Stadsverwarming heeft zowel de aanvoer- als de retoursensor nodig."
+    },
+    "hold_end": {
+      "message": "Geef een tijdstip of een duur van hoogstens 7 dagen op."
+    },
+    "hold_temperature": {
+      "message": "De temperatuur moet 5-30 °C (41-86 °F) zijn."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Zondag",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature en away_periods (een lijst met from en to). Tijden als UU:MM, temperaturen in de eenheid van Home Assistant, hoogstens zes periodes per dag."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Temperatuur vasthouden",
+      "description": "Stelt de temperatuur van een kamer in met een eigen einde. Daarna gaat het weekplan verder. Geef een tijdstip of een duur op.",
+      "fields": {
+        "temperature": {
+          "name": "Temperatuur",
+          "description": "De temperatuur van de kamer, in de eenheid van Home Assistant."
+        },
+        "until": {
+          "name": "Tot",
+          "description": "De volgende keer dat de klok dit aangeeft."
+        },
+        "duration": {
+          "name": "Duur",
+          "description": "Zo lang, hoogstens 7 dagen."
         }
       }
     }

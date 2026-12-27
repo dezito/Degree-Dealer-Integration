@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Arresto anticipato"
       },
+      "learn_return": {
+        "name": "Riscalda per il rientro abituale"
+      },
       "summer_stop": {
         "name": "Pausa estiva"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "Il teleriscaldamento richiede sia il sensore di mandata sia quello di ritorno."
+    },
+    "hold_end": {
+      "message": "Indica un orario oppure una durata di al massimo 7 giorni."
+    },
+    "hold_temperature": {
+      "message": "La temperatura deve essere 5-30 °C (41-86 °F)."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Domenica",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature e away_periods (un elenco di from e to). Orari come HH:MM, temperature nell’unità di Home Assistant, al massimo sei periodi al giorno."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Mantieni temperatura",
+      "description": "Imposta la temperatura di una stanza con una propria fine. Poi riprende il programma settimanale. Indica un orario oppure una durata.",
+      "fields": {
+        "temperature": {
+          "name": "Temperatura",
+          "description": "La temperatura della stanza, nell’unità di Home Assistant."
+        },
+        "until": {
+          "name": "Fino a",
+          "description": "La prossima volta che l’orologio segna quest’ora."
+        },
+        "duration": {
+          "name": "Durata",
+          "description": "Per questo tempo, al massimo 7 giorni."
         }
       }
     }

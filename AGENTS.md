@@ -148,6 +148,10 @@ alongside implementing the request. Point out assumptions that look wrong.
   then held at its lowest temperature (`ThermostatState.held`), not at frost.
 - A room's presence uses the house's rule (`control.presence_state`). A room that is away must not lower the comfort
   temperature the night sets back from.
+- Learnt absences (`returns.py`) are off by default, never logged, recorded or in diagnostics, and deleted when switched off.
+  A preheat for a guessed return starts no extra heat source, holds back `hold_temperature`, and lets the plant control
+  lower nothing.
+- House-wide problems (`no_heat`, `uses_more`) have `area_id` and `room` None and raise no repair.
 - Cold snap (off by default) limits the night and the away periods, never a holiday; no early stop runs meanwhile.
 - `comfort.py` only measures: nothing may be controlled by it.
 
@@ -207,9 +211,11 @@ custom_components/degree_dealer/
 ├── plant_control.py  Writes the return limit or supply reference and runs a boiler's relay, giving both back
 ├── cold.py          Pure logic: whether a cold spell is on
 ├── openings.py      A window contact's last state while it does not answer
+├── open_window.py   Pure logic: when an open window only costs heat; informs only, never controls
+├── returns.py       Pure logic: the usual return, learnt from past absences
 ├── comfort.py       Pure logic, measurement only: time each room held its target, check of 1/3/6 h predictions
 ├── notifier.py      Messages about faults and the weekly report
-├── services.yaml    The action set_weekly_plan (registered in __init__.async_setup)
+├── services.yaml    The actions set_weekly_plan and hold_temperature (registered in __init__.async_setup)
 ├── climate.py       One climate entity per controlled room: its target
 ├── number.py        Rooms' offset, the weekly plan's temperatures per weekday, settings with a value
 ├── select.py        House mode, settings that are a choice

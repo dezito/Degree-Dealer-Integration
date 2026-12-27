@@ -239,6 +239,20 @@ is offline at that moment, or fails, gets it when it is back within a day, unles
 | Night temperature (select) | *Always the weekly plan's* (the default): each night has the plan's night temperature, whatever it saves, as deep as the night leaves time to heat up from. The minimum saving and the largest setback are not used, but the safe limits are: at most 1 K until the heat-up rate is learnt, less after cold mornings, no setback without an outdoor temperature. *Only as low as it pays*: the setback that saves most, never below the plan's night temperature |
 | Holiday temperature (number), heating up after the night (select), room regulation (switch) | For administrators; a change applies at once |
 
+### A temperature with its own end
+
+The action `degree_dealer.hold_temperature` sets a room (its climate entity) until a time of day or for a duration, at
+most 7 days, whatever is chosen for changes by hand. It waits while nobody is home. The attribute `held_until` shows the end.
+
+```yaml
+action: degree_dealer.hold_temperature
+target:
+  entity_id: climate.degree_dealer_living_room
+data:
+  temperature: 21
+  until: "22:30"  # or duration: "01:30:00"
+```
+
 ### The weekly plan
 
 One plan for the house, on the dashboard's settings page. Each weekday has:
@@ -284,6 +298,7 @@ All off or as before from the start, on the dashboard's settings page, for admin
 | Lower at a temperature drop | In rooms without a window contact: 7 °C while the room counts as open by a fall of 1 °C within 15 minutes |
 | Valve exercise | Once a week between 10 and 16 the valves of one room at a time open for about 5 minutes. A change by hand in those minutes is lost |
 | Distance to home, heat up within | Starts the heating when somebody on the way home is within the distance and has come clearly closer, for at most 2 hours. Any distance sensor, such as the *Proximity* integration's |
+| Heat up for the usual return | Learns from the house's own absences (1 to 24 hours) when somebody is usually back, and heats up in time, at most 6 hours before. Needs 3 alike on the same weekday, or 5 on weekdays or in the weekend. An hour after the time without anybody home the house is lowered again. Not for a time the plan has as night or away, and it starts no extra heat source. The times are kept for 8 weeks and deleted when it is turned off. The expected time is shown on the overview to every user, and is not recorded |
 | Workday sensor, a day off follows | A weekday that is a day off (the *Workday* integration) has the temperatures and away periods of Sunday or Saturday. The night's times stay the weekday's |
 
 ### How it works
@@ -410,16 +425,16 @@ fails: on (the boiler's own thermostat decides) or off.
 
 Choose a receiver under *Messages to* on the settings page: a `notify` entity or action, such as the Home
 Assistant app on a phone. Nothing is sent until then. *Messages about faults* sends each fault below, a
-thermostat that does not take its setpoint, and a window that has been open for half an hour below 15 °C
-outdoors: once, after it has lasted 10 minutes, and again only after it has been gone for a day (a window: an
-hour). *Weekly report* comes on Sunday evening after 18: the week's heat, per degree day against the week
+thermostat that does not take its setpoint, and an open window that only costs heat (below): once, after it has
+lasted 10 minutes (a window at once), and again only after it has been gone for a day (a window: an hour, more
+heat than the weather explains: a week). *Weekly report* comes on Sunday evening after 18: the week's heat, per degree day against the week
 before, what the night setback saved by the house model, and how much needs attention. The messages name your
 rooms, and the receiver's service can see them.
 
 ## Faults and hints
 
 These work without the *Control thermostats* switch, except the suggested changes to the plan. All but
-*no progress* also raise a repair, which goes away by itself.
+*no progress*, *no heat to the house*, *more heat than the weather explains* and *aired enough* also raise a repair, which goes away by itself.
 
 - **Cold radiator**: the valve opened from closed and has been fully open for four hours, the room is
   below its setpoint and the supply is at least 8 K warmer than the radiator was, but the thermostat
@@ -432,6 +447,14 @@ These work without the *Control thermostats* switch, except the suggested change
   closings, so a valve that has never closed is not found. Needs a temperature sensor in the room apart from
   the thermostat. The dashboard names the rooms these two cannot be checked in.
 - **No progress**: heated for two hours without getting 0.3 K warmer, 0.5 K or more below the setpoint.
+- **No heat to the house**: at least two rooms want heat, and none of those gets warmer (no progress). Told as one
+  fault instead of one for each room, unless the supply is measured to be hot.
+- **More heat than the weather explains**: the last 7 days on the meter are at least 20 % and 3 kWh a day above what the
+  up to 12 weeks before say for the same outdoor and room temperature, clearly more than a day usually differs.
+  Needs 5 of the days and 14 before them. Guests, hot water or wind can be the reason too.
+- **Aired enough**: a window or door contact has been on for so long that the open window only costs heat: when the air has
+  dried (1 g/m³ or more, and hardly any in the last 10 minutes; needs a humidity sensor), the room is 3 K colder,
+  or after 10 minutes at 0 °C outdoors to 30 at 15 °C, never above that. While the air is still drying it waits, at most 30 minutes.
 - **Slower heat-up**: the median of the last 14 days is at least 25 % lower than in the 45 days before, at
   about the same outdoor temperature and heated up in the same way, with six heat-ups in each.
 - **Thermostat**: no answer for an hour, nothing reported for a day, or a battery entity on its device below 20 %.

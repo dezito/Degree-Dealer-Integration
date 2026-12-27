@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Wcześniejsze zatrzymanie"
       },
+      "learn_return": {
+        "name": "Nagrzewaj na zwykły powrót"
+      },
       "summer_stop": {
         "name": "Przerwa letnia"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "Ciepło sieciowe wymaga czujnika zasilania i czujnika powrotu."
+    },
+    "hold_end": {
+      "message": "Podaj godzinę albo czas trwania nie dłuższy niż 7 dni."
+    },
+    "hold_temperature": {
+      "message": "Temperatura musi wynosić 5-30 °C (41-86 °F)."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Niedziela",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature i away_periods (lista z from i to). Godziny jako GG:MM, temperatury w jednostce Home Assistant, najwyżej sześć okresów dziennie."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Utrzymaj temperaturę",
+      "description": "Ustawia temperaturę pokoju z własnym końcem. Potem dalej działa plan tygodniowy. Podaj godzinę albo czas trwania.",
+      "fields": {
+        "temperature": {
+          "name": "Temperatura",
+          "description": "Temperatura pokoju w jednostce Home Assistant."
+        },
+        "until": {
+          "name": "Do",
+          "description": "Gdy zegar następnym razem pokaże tę godzinę."
+        },
+        "duration": {
+          "name": "Czas trwania",
+          "description": "Przez taki czas, najwyżej 7 dni."
         }
       }
     }

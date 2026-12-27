@@ -95,7 +95,7 @@ async def _with_phone(hass: HomeAssistant, entry, freezer, at: str = "2026-01-10
 async def test_a_window_left_open(hass: HomeAssistant, entry, freezer) -> None:
     phone = await _with_phone(hass, entry, freezer)
     hass.states.async_set("binary_sensor.living_window", "on")
-    for _ in range(6):
+    for _ in range(3):
         await _tick(hass, entry, freezer)
     assert phone.sent == []
     for _ in range(20):

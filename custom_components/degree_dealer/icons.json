@@ -187,6 +187,9 @@
       "early_stop": {
         "default": "mdi:clock-end"
       },
+      "learn_return": {
+        "default": "mdi:home-clock-outline"
+      },
       "summer_stop": {
         "default": "mdi:white-balance-sunny"
       },
@@ -273,6 +276,9 @@
     }
   },
   "services": {
+    "hold_temperature": {
+      "service": "mdi:thermometer-lines"
+    },
     "set_weekly_plan": {
       "service": "mdi:calendar-edit"
     }

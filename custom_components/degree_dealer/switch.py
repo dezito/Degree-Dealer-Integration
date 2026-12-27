@@ -20,6 +20,7 @@ from .const import (
     CONF_EXERCISE,
     CONF_HEATER_HOLD,
     CONF_HEATERS,
+    CONF_LEARN_RETURN,
     CONF_NOTIFY_PROBLEMS,
     CONF_PREHEAT,
     CONF_REGULATION,
@@ -40,7 +41,7 @@ from .valves import room_valves
 from .entity import DegreeDealerAdminEntity, DegreeDealerRoomEntity, DegreeDealerRoomSettingEntity, DegreeDealerSettingEntity
 
 # the options that are on or off, for the control and for the messages
-CONTROL_SWITCHES = (CONF_REGULATION, CONF_PREHEAT, CONF_EARLY_STOP, CONF_SUMMER_STOP, CONF_DROP_LOWERS, CONF_EXERCISE)
+CONTROL_SWITCHES = (CONF_REGULATION, CONF_PREHEAT, CONF_EARLY_STOP, CONF_LEARN_RETURN, CONF_SUMMER_STOP, CONF_DROP_LOWERS, CONF_EXERCISE)
 MESSAGE_SWITCHES = (CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT)
 
 # the entities read the coordinator's data and change only the integration's own settings

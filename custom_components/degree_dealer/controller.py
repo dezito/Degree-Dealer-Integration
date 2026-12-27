@@ -49,6 +49,7 @@ from .const import (
     CONF_EXERCISE,
     CONF_HOLIDAY_TEMPERATURE,
     CONF_HOME_DISTANCE,
+    CONF_LEARN_RETURN,
     CONF_MIN_ROOM_TEMP,
     CONF_OUTDOOR,
     CONF_OVERRIDE_HOURS,
@@ -110,11 +111,12 @@ from .control import (
     to_step,
 )
 from .learning import DROP_SETPOINT_MIN
-from .model import recovery_lead
+from .model import in_window, recovery_lead
 from .heater_control import STOP_TIMEOUT, HeaterControl, heater_rooms
+from .returns import Absences
 from .plant_control import STOP_TIMEOUT as PLANT_STOP_TIMEOUT, PlantControl
 from .valves import VALVE_MARGIN, VALVE_SILENT, ValveControl
-from .weekly import EARLY_STOP, PREHEAT, Change, HousePlan, Level, act_ahead, house_plan, level_at, next_change, night_base, plan_date
+from .weekly import EARLY_STOP, PREHEAT, PREHEAT_MAX, Change, HousePlan, Level, act_ahead, house_plan, level_at, next_change, night_base, plan_date
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator, DegreeDealerData, RoomReading, RoomStatus
@@ -123,6 +125,8 @@ _LOGGER = logging.getLogger(__name__)
 
 STORAGE_VERSION = 1
 CALL_TIMEOUT = 20  # seconds
+# nobody back this long after the usual time: the away temperature again
+RETURN_GRACE = timedelta(hours=1)
 DEFAULT_COMFORT = 21.0  # °C, only for the lead of a holiday's end
 OFFSET_MAX = 10.0  # K from the weekly plan
 # a room sensor that has not reported for this long does not regulate: a value that hangs would
@@ -177,6 +181,9 @@ class ThermostatController:
         self.plant = PlantControl(self)
         self.summer = SummerStop()
         self.approach = Approach()
+        self.absences = Absences()
+        # when somebody is usually back from the absence now running, (Absences.heated_for: the absence that is heated up for)
+        self.expected_return: datetime | None = None
         self.days_off: set[date] = set()
         # nothing is written before the entry is set up: the thermostats may not be there yet
         self.ready = False
@@ -197,6 +204,7 @@ class ThermostatController:
         self.holiday_end = dt_util.parse_datetime(data.get("holiday_end") or "")
         self.home_until = dt_util.parse_datetime(data.get("home_until") or "")
         self.summer = SummerStop.from_dict(data.get("summer"))
+        self.absences = Absences.from_dict(data.get("absences"))
         self.heaters.load(data.get("heaters"))
         self.plant.load(data.get("plant"))
         self.days_off = {day for item in data.get("days_off") or [] if (day := dt_util.parse_date(item)) is not None}
@@ -213,6 +221,7 @@ class ThermostatController:
             "holiday_end": self.holiday_end.isoformat() if self.holiday_end else None,
             "home_until": self.home_until.isoformat() if self.home_until else None,
             "summer": self.summer.to_dict(),
+            "absences": self.absences.to_dict(),
             "heaters": self.heaters.to_dict(),
             "plant": self.plant.to_dict(),
             "days_off": sorted(day.isoformat() for day in self.days_off),
@@ -507,6 +516,10 @@ class ThermostatController:
         # no answer for hours must not keep a house cold that somebody has come home to (presence_state)
         flags, changed = self._presence_of(presence_entities(self.coordinator.options))
         self.away, self._silent_since, home = presence_state(self.away, self._silent_since, flags, changed, now)
+        if self.coordinator.options[CONF_LEARN_RETURN]:
+            self.absences.update(now, self.away, changed, home, self._silent_since is None)
+        else:
+            self.absences = Absences()  # switched off: forgotten
         if home:
             self.home_until = None
         if self.home_until is not None and now >= self.home_until:
@@ -535,27 +548,63 @@ class ThermostatController:
         """End the holiday early enough for the house to be warm when it ends."""
         if self.mode != MODE_HOLIDAY or self.holiday_end is None:
             return
-        temperature = float(self.coordinator.options[CONF_HOLIDAY_TEMPERATURE])
+        lead = self._heat_up_lead(data, float(self.coordinator.options[CONF_HOLIDAY_TEMPERATURE]), HOLIDAY_LEAD_MAX)
+        if now >= self.holiday_end - timedelta(hours=lead):
+            self.mode, self.home_until, self.holiday_end = MODE_AUTO, self.holiday_end + ARRIVAL_GRACE, None
+
+    def _heat_up_lead(self, data: DegreeDealerData, kept: float, longest: float) -> float:
+        """The hours the coldest room needs to its day temperature. kept: °C of a room without a measurement."""
         depth = 0.0
         for config in controlled_rooms(self.coordinator.options):
             comfort = self.room(config[ROOM_AREA]).comfort or DEFAULT_COMFORT
             reading = self._readings.get(config[ROOM_AREA])
+            if not self.room(config[ROOM_AREA]).enabled or (reading is not None and (reading.heating_off or reading.opening_on)):
+                continue  # it is not heated: however cold it is, the others need no longer for it
             measured = reading.temperature if reading is not None else None
-            depth = max(depth, comfort - (measured if measured is not None else temperature))
+            depth = max(depth, comfort - (measured if measured is not None else kept))
         rate = data.heat_up_rate or 1.0
-        lead = min(depth / rate + recovery_lead(data.dead_time), HOLIDAY_LEAD_MAX) if depth > 0 else 0.0
-        if now >= self.holiday_end - timedelta(hours=lead):
-            self.mode, self.home_until, self.holiday_end = MODE_AUTO, self.holiday_end + ARRIVAL_GRACE, None
+        return min(depth / rate + recovery_lead(data.dead_time), longest) if depth > 0 else 0.0
+
+    def _update_return(self, now: datetime, data: DegreeDealerData, house: HousePlan) -> None:
+        """Heat up for the time somebody is usually back (returns.py). Once begun it goes on until RETURN_GRACE after it:
+        a room that gets warmer needs less time, which must not stop it again."""
+        since, begun = self.absences.since, self.absences.heated_for
+        self.expected_return = self.absences.heated_for = None
+        if not self.away or self.mode != MODE_AUTO or since is None or (expected := self.absences.expected(now)) is None:
+            return
+        if now >= expected + RETURN_GRACE:
+            return
+        self.expected_return = expected
+        if in_window(expected, house.starts, house.ends) or level_at(house, expected, self.special_days()).away:
+            return  # the plan has a low temperature then: nothing to heat up for
+        if begun != since:
+            day = plan_date(house, now)
+            away = house.away[self.special_days().get(day, day.weekday())]
+            if now < expected - timedelta(hours=self._heat_up_lead(data, away, PREHEAT_MAX)):
+                return
+        self.absences.heated_for = since
 
     def _away(self) -> str | None:
         """Why the house is kept lower for nobody being home, or None."""
         if self.mode == MODE_HOLIDAY:
             return "holiday"
         if self.mode == MODE_AWAY or (
-            self.mode == MODE_AUTO and self.away and self.home_until is None and self.approach.since is None
+            self.mode == MODE_AUTO and self.away and self.home_until is None and self.approach.since is None and self.absences.heated_for is None
         ):
             return "away"
         return None
+
+    @property
+    def heating_for_return(self) -> bool:
+        """A room is heated up now only because somebody is usually back soon: not while nothing is controlled, the
+        heating rests for the summer, or the plan has a low temperature until then."""
+        areas = [config[ROOM_AREA] for config in controlled_rooms(self.coordinator.options)]
+        return self.enabled and self._guessed_home and any((plan := self.plans.get(area)) is not None and plan.reason in ("day", "preheat") for area in areas)
+
+    @property
+    def _guessed_home(self) -> bool:
+        """The house counts as lived in, but only by the guess of the usual return: nobody is home yet."""
+        return self.absences.heated_for is not None and self.mode == MODE_AUTO and self.away and self.home_until is None and self.approach.since is None
 
     def _first_offset(self, area_id: str, room: RoomControl, day: float, night: bool) -> None:
         """A new room keeps the temperature its thermostats have now, or had last: its offset from the plan."""
@@ -587,6 +636,7 @@ class ThermostatController:
             self.summer.update(now, self._outdoor(data, now), float(self.coordinator.options[CONF_SUMMER_TEMPERATURE]))
             self._update_days_off(now)
             house, special = house_plan(self.coordinator.options), self.special_days()
+            self._update_return(now, data, house)
             night = None
             # from the time now: the last calculation may be from before the night started or ended
             if data.window is not None and data.window[0] <= now < data.window[1]:
@@ -620,7 +670,7 @@ class ThermostatController:
             if self.ready:
                 calls += self.heaters.finish()
                 try:
-                    unsettled = level.away or self._away() is not None or (bool(self.coordinator.options[CONF_SUMMER_STOP]) and self.summer.active)
+                    unsettled = level.away or self._away() is not None or self._guessed_home or (bool(self.coordinator.options[CONF_SUMMER_STOP]) and self.summer.active)
                     calls += self.plant.update(now, data, self._readings, night is not None, unsettled)
                 except Exception:  # noqa: BLE001 - as a room: the thermostats go on
                     _LOGGER.exception("Controlling the heating plant failed")
@@ -684,7 +734,7 @@ class ThermostatController:
             morning,
             cold,
         )
-        held = hold_override(room, plan, now, options[CONF_OVERRIDE_MODE], float(options[CONF_OVERRIDE_HOURS]))
+        held = hold_override(room, plan, now, options[CONF_OVERRIDE_MODE], float(options[CONF_OVERRIDE_HOURS]), self._away() is not None or self._guessed_home)
         boost = hold_boost(room, now)
         self.plans[area_id] = plan
         target = step_up(room, plan, now, temperature, options[CONF_RECOVERY_MODE] == RECOVERY_STEPS)
@@ -785,6 +835,8 @@ class ThermostatController:
             blocked = "room_off"
         elif resting:
             blocked = "summer"
+        elif self._guessed_home:
+            blocked = "nobody_home"  # a guess starts no source, one with its own thermostat neither
         elif window_open or (reading is not None and reading.opening_on) or (status is not None and status.window_open):
             blocked = "window"
         elif status is not None and status.extra_heat:
@@ -1108,15 +1160,17 @@ class ThermostatController:
         self.holiday_end = end
         await self._async_changed()
 
-    async def async_set_target(self, area_id: str, target: float) -> None:
-        """A change on the room's climate entity: until the plan's next change."""
+    async def async_set_target(self, area_id: str, target: float, until: datetime | None = None) -> None:
+        """A change on the room's climate entity: until the plan's next change, or its own end."""
         room = self.room(area_id)
         if (plan := self.plans.get(area_id)) is not None:
             # the target itself is set by the update that follows, which then writes at once
-            if room.target is None or abs(target - room.target) > 0.01:
+            # one with its own end is an automation's or for once: no hint for the weekly plan
+            if until is None and (room.target is None or abs(target - room.target) > 0.01):
                 note_manual(room, dt_util.now(), target, plan.reason)
             # bound to the plan as the update works it out: this one may be from before a change
             set_override(room, dt_util.now(), target, None)
+            room.override_until = until.isoformat() if until is not None else None
         await self._async_changed()
 
     async def async_resume_plan(self, area_id: str) -> None:

@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Arrêt anticipé"
       },
+      "learn_return": {
+        "name": "Chauffer pour le retour habituel"
+      },
       "summer_stop": {
         "name": "Arrêt d’été"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "Le chauffage urbain nécessite les capteurs de départ et de retour."
+    },
+    "hold_end": {
+      "message": "Indiquez soit une heure, soit une durée de 7 jours au plus."
+    },
+    "hold_temperature": {
+      "message": "La température doit être de 5-30 °C (41-86 °F)."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Dimanche",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature et away_periods (une liste de from et to). Heures en HH:MM, températures dans l’unité de Home Assistant, six périodes par jour au plus."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Maintenir la température",
+      "description": "Règle la température d’une pièce avec sa propre fin. Ensuite le programme hebdomadaire reprend. Indiquez soit une heure, soit une durée.",
+      "fields": {
+        "temperature": {
+          "name": "Température",
+          "description": "La température de la pièce, dans l’unité de Home Assistant."
+        },
+        "until": {
+          "name": "Jusqu’à",
+          "description": "La prochaine fois que l’horloge indique cette heure."
+        },
+        "duration": {
+          "name": "Durée",
+          "description": "Pendant ce temps, 7 jours au plus."
         }
       }
     }

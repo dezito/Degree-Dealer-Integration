@@ -448,9 +448,14 @@ HEALTH = (
     + UNITS.partition("%}")[2]
     + """
 {% set items = state_attr(e, 'problems') %}{% if items %}
-{% for p in items %}- **{{ p.room }}**{% if p.entity_id %} ({{ p.entity_id }}){% endif %}: {% if p.kind == 'cold_radiator' %}[[problem_cold_radiator]]{% elif p.kind == 'leaking_valve' %}[[problem_leaking_valve]]{% elif p.kind == 'no_progress' %}[[problem_no_progress]]{% elif p.kind == 'slower' %}[[problem_slower]]{% elif p.kind == 'offline' %}[[problem_offline]]{% elif p.kind == 'silent' %}[[problem_silent]]{% elif p.kind == 'battery' %}[[problem_battery]]{% endif %}{% if p.percent is not none %} ({{ p.percent }} %){% endif %}
+{% for p in items %}- {% if p.room %}**{{ p.room }}**{% if p.entity_id %} ({{ p.entity_id }}){% endif %}: {% endif %}{% if p.kind == 'no_heat' %}[[problem_no_heat]]{% elif p.kind == 'uses_more' %}[[problem_uses_more]]{% elif p.kind == 'cold_radiator' %}[[problem_cold_radiator]]{% elif p.kind == 'leaking_valve' %}[[problem_leaking_valve]]{% elif p.kind == 'no_progress' %}[[problem_no_progress]]{% elif p.kind == 'slower' %}[[problem_slower]]{% elif p.kind == 'offline' %}[[problem_offline]]{% elif p.kind == 'silent' %}[[problem_silent]]{% elif p.kind == 'battery' %}[[problem_battery]]{% endif %}{% if p.percent is not none %} ({{ p.percent }} %){% endif %}
 
 {% endfor %}{% elif items is not none %}[[health_ok]]{% endif %}
+{% for name in state_attr(e, 'aired') or [] %}- **{{ name }}**: [[message_window]]
+
+{% endfor %}{% set back = state_attr('<<house_mode>>', 'expected_return') %}{% if back %}
+[[expected_return]]: {{ as_timestamp(back) | timestamp_custom('%H:%M') }}{% if state_attr('<<house_mode>>', 'heating_for_return') %} ([[heating_for_return]]){% endif %}
+{% endif %}
 {% set un = state_attr(e, 'unchecked') or [] %}{% if un %}
 [[health_unchecked]] {{ un | join(', ') }}
 {% endif %}
@@ -629,7 +634,7 @@ SETTINGS_GROUPS = (
                 "easy_cold_snap",
                 (("switch", "cold_snap"), ("number", "cold_snap_temperature"), ("number", "cold_snap_setback")),
             ),
-            ("section_in_time", "mdi:clock-check-outline", "easy_in_time", (("switch", "preheat"), ("switch", "early_stop"))),
+            ("section_in_time", "mdi:clock-check-outline", "easy_in_time", (("switch", "preheat"), ("switch", "early_stop"), ("switch", "learn_return"))),
             (
                 "section_by_hand",
                 "mdi:hand-back-right-outline",
@@ -911,6 +916,7 @@ def build_dashboard(
         "mould": sensors.get("mould_risk") or "",
         "return_excess": sensors.get("return_excess") or "",
         "problems": sensors.get("problems") or "",
+        "house_mode": sensors.get("house_mode") or "",
         "saved": sensors.get("lowering_saved") or "",
         "comfort": sensors.get("comfort") or "",
         "currency": currency,

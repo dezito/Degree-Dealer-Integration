@@ -1,6 +1,8 @@
 """The house mode (automatic, home, away or holiday), and the settings that are a choice."""
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
@@ -66,6 +68,8 @@ async def async_setup_entry(
 
 class HouseModeSelect(DegreeDealerEntity, SelectEntity):
     _attr_options = list(HOUSE_MODES)
+    # says when the house is empty: not in the recorder
+    _unrecorded_attributes = frozenset({"expected_return", "heating_for_return"})
 
     def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
         super().__init__(coordinator, "house_mode")
@@ -73,6 +77,14 @@ class HouseModeSelect(DegreeDealerEntity, SelectEntity):
     @property
     def current_option(self) -> str:
         return self.coordinator.control.mode
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        control = self.coordinator.control
+        return {
+            "expected_return": control.expected_return.isoformat() if control.expected_return else None,
+            "heating_for_return": control.heating_for_return,
+        }
 
     async def async_select_option(self, option: str) -> None:
         await self.coordinator.control.async_set_mode(option)

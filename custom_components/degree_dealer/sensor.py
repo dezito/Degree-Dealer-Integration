@@ -438,6 +438,8 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
         attrs_fn=lambda data: {
             "problems": data.problems,
             "airing": [{"room": room.name, **room.airing} for room in data.rooms if room.airing],
+            # rooms whose window has been open long enough
+            "aired": [room.name for room in data.rooms if room.aired],
             "suggestions": data.suggestions,
             # rooms where a cold radiator or a valve that does not close cannot be found
             "unchecked": data.unchecked,
@@ -545,7 +547,7 @@ class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
     # recorder need not store them for each state change. Named, not MATCH_ALL, so that
     # unit_of_measurement and state_class are still recorded for the statistics.
     _unrecorded_attributes = frozenset(
-        {"problems", "airing", "suggestions", "unchecked", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "history", "total", "months", "plan_curve", "last_night_curve", "house", "predictions"}
+        {"problems", "airing", "aired", "suggestions", "unchecked", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "history", "total", "months", "plan_curve", "last_night_curve", "house", "predictions"}
     )
 
     def __init__(self, coordinator: DegreeDealerCoordinator, description: DegreeDealerSensorDescription) -> None:

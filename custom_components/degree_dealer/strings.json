@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Stop early"
       },
+      "learn_return": {
+        "name": "Heat up for the usual return"
+      },
       "summer_stop": {
         "name": "Summer stop"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "District heating needs both the supply and the return sensor."
+    },
+    "hold_end": {
+      "message": "Give either a time of day or a duration of at most 7 days."
+    },
+    "hold_temperature": {
+      "message": "The temperature must be 5-30 °C (41-86 °F)."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Sunday",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature and away_periods (a list of from and to). Times as HH:MM, temperatures in Home Assistant's unit, at most six periods a day."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Hold temperature",
+      "description": "Sets a room's temperature with an end of its own. Then the weekly plan goes on. Give either a time of day or a duration.",
+      "fields": {
+        "temperature": {
+          "name": "Temperature",
+          "description": "The room's temperature, in Home Assistant's unit."
+        },
+        "until": {
+          "name": "Until",
+          "description": "The next time the clock shows this."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "For this long, at most 7 days."
         }
       }
     }

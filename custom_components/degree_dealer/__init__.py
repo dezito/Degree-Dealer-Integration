@@ -74,6 +74,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         schema={vol.Optional(day): dict for day in WEEKDAYS},
         func=_async_set_weekly_plan,
     )
+    async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        "hold_temperature",
+        entity_domain=Platform.CLIMATE,
+        schema={
+            vol.Required("temperature"): vol.Coerce(float),
+            vol.Optional("until"): cv.time,
+            vol.Optional("duration"): cv.positive_time_period,
+        },
+        func="async_hold_temperature",
+    )
     return True
 
 

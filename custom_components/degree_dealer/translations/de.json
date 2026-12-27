@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Früher stoppen"
       },
+      "learn_return": {
+        "name": "Zur üblichen Rückkehr aufheizen"
+      },
       "summer_stop": {
         "name": "Sommerstopp"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "Fernwärme braucht den Vorlauf- und den Rücklaufsensor."
+    },
+    "hold_end": {
+      "message": "Gib entweder eine Uhrzeit oder eine Dauer von höchstens 7 Tagen an."
+    },
+    "hold_temperature": {
+      "message": "Die Temperatur muss 5-30 °C (41-86 °F) betragen."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Sonntag",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature und away_periods (eine Liste mit from und to). Zeiten als HH:MM, Temperaturen in der Einheit von Home Assistant, höchstens sechs Zeiträume pro Tag."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Temperatur halten",
+      "description": "Stellt die Temperatur eines Raums mit eigenem Ende ein. Danach gilt wieder der Wochenplan. Gib entweder eine Uhrzeit oder eine Dauer an.",
+      "fields": {
+        "temperature": {
+          "name": "Temperatur",
+          "description": "Die Temperatur des Raums in der Einheit von Home Assistant."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Wenn die Uhr das nächste Mal diese Zeit zeigt."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "So lange, höchstens 7 Tage."
         }
       }
     }

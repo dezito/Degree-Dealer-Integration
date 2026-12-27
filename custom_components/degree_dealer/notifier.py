@@ -15,10 +15,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_METER_LAG, CONF_NOTIFY, CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT, DOMAIN, ROOM_AREA, SAVE_DELAY, heat_price
+from .const import CONF_METER_LAG, CONF_NOTIFY, CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT, DOMAIN, SAVE_DELAY, heat_price
 
 if TYPE_CHECKING:
-    from .coordinator import DegreeDealerCoordinator, DegreeDealerData, RoomReading
+    from .coordinator import DegreeDealerCoordinator, DegreeDealerData
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,9 +26,8 @@ NOTIFY = "notify"
 SEND = "send_message"
 CALL_TIMEOUT = 30  # seconds
 LASTING = timedelta(minutes=10)  # a fault must last this long
-WINDOW_LONG = timedelta(minutes=30)
-WINDOW_MILD = 15.0  # °C outdoors: an open window costs no heat
-GONE = {"window": timedelta(hours=1)}  # a fault back after this long is a new one
+AT_ONCE = ("window",)  # judged over time already (open_window.py)
+GONE = {"window": timedelta(hours=1), "uses_more": timedelta(days=7)}  # a fault back after this long is a new one
 GONE_DEFAULT = timedelta(days=1)
 RETRY = timedelta(minutes=30)
 REPORT_WEEKDAY, REPORT_HOUR = 6, 18  # Sunday evening
@@ -63,7 +62,11 @@ class Notices:
             wait = GONE.get(key.partition(":")[0], GONE_DEFAULT) if sent else timedelta(0)
             if key not in found and now - datetime.fromisoformat(seen) >= wait:
                 del self.known[key]
-        return sorted(key for key in found if not self.known[key][2] and now - datetime.fromisoformat(self.known[key][0]) >= LASTING)
+        return sorted(
+            key
+            for key in found
+            if not self.known[key][2] and (key.partition(":")[0] in AT_ONCE or now - datetime.fromisoformat(self.known[key][0]) >= LASTING)
+        )
 
     def mark(self, keys: list[str]) -> None:
         for key in keys:
@@ -98,7 +101,6 @@ class Notifier:
         self._store = notify_store(hass, coordinator.entry.entry_id)
         self.notices = Notices()
         self.reported: str | None = None  # the day of the last weekly report
-        self._windows: dict[str, datetime] = {}
         self._failed_at: datetime | None = None
         self._lock = asyncio.Lock()
         self._texts: dict[str, str] | None = None
@@ -125,9 +127,7 @@ class Notifier:
             self._language = language
         return self._texts
 
-    async def async_update(
-        self, now: datetime, data: DegreeDealerData, readings: list[tuple[dict[str, Any], RoomReading]]
-    ) -> None:
+    async def async_update(self, now: datetime, data: DegreeDealerData) -> None:
         """After each calculation, in the background: a phone service that hangs must not stop the control."""
         if self._lock.locked():
             return
@@ -135,7 +135,7 @@ class Notifier:
             options = self.coordinator.options
             target = options.get(CONF_NOTIFY)
             texts = await self._async_texts()
-            faults = self._faults(now, data, readings, texts)
+            faults = self._faults(data, texts)
             due = self.notices.update(now, set(faults))
             wait = self._failed_at is not None and now - self._failed_at < RETRY
             if target and not wait:
@@ -149,26 +149,20 @@ class Notifier:
                         await self.async_save()
             self._store.async_delay_save(self._to_dict, SAVE_DELAY)
 
-    def _faults(
-        self, now: datetime, data: DegreeDealerData, readings: list[tuple[dict[str, Any], RoomReading]], texts: dict[str, str]
-    ) -> dict[str, str]:
+    def _faults(self, data: DegreeDealerData, texts: dict[str, str]) -> dict[str, str]:
         faults = {}
         for item in data.problems:
             text = texts[f"problem_{item['kind']}"]
             if item.get("percent") is not None:
                 text = f"{text} ({item['percent']} %)"
-            faults[f"{item['kind']}:{item['area_id']}:{item['entity_id'] or ''}"] = f"{item['room']}: {text}"
+            # one without a room is the whole house's
+            faults[f"{item['kind']}:{item['area_id'] or ''}:{item['entity_id'] or ''}"] = f"{item['room']}: {text}" if item["room"] else text
         for entity_id in self.coordinator.control.rejecting():
             state = self.hass.states.get(entity_id)
             faults[f"rejecting::{entity_id}"] = f"{state.name if state is not None else entity_id}: {texts['problem_rejecting']}"
-        for room, reading in readings:
-            area_id = room[ROOM_AREA]
-            if not reading.window_open:
-                self._windows.pop(area_id, None)
-                continue
-            since = self._windows.setdefault(area_id, now)
-            if now - since >= WINDOW_LONG and (data.outdoor is None or data.outdoor < WINDOW_MILD):
-                faults[f"window:{area_id}"] = f"{reading.name}: {texts['message_window']}"
+        for room in data.rooms:
+            if room.aired:
+                faults[f"window:{room.area_id}"] = f"{room.name}: {texts['message_window']}"
         return faults
 
     def _report_due(self, now: datetime) -> bool:

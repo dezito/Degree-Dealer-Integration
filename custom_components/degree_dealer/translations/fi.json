@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Lopeta aikaisin"
       },
+      "learn_return": {
+        "name": "Lämmitä tavalliseen kotiinpaluuseen"
+      },
       "summer_stop": {
         "name": "Kesätauko"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "Kaukolämpö tarvitsee sekä meno- että paluuveden anturin."
+    },
+    "hold_end": {
+      "message": "Anna joko kellonaika tai enintään 7 päivän kesto."
+    },
+    "hold_temperature": {
+      "message": "Lämpötilan on oltava 5-30 °C (41-86 °F)."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Sunnuntai",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature ja away_periods (luettelo, jossa from ja to). Ajat muodossa TT:MM, lämpötilat Home Assistantin yksikössä, enintään kuusi jaksoa päivässä."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Pidä lämpötila",
+      "description": "Asettaa huoneen lämpötilan omalla päättymisajalla. Sen jälkeen viikkosuunnitelma jatkuu. Anna joko kellonaika tai kesto.",
+      "fields": {
+        "temperature": {
+          "name": "Lämpötila",
+          "description": "Huoneen lämpötila Home Assistantin yksikössä."
+        },
+        "until": {
+          "name": "Asti",
+          "description": "Kun kello seuraavan kerran näyttää tätä."
+        },
+        "duration": {
+          "name": "Kesto",
+          "description": "Näin kauan, enintään 7 päivää."
         }
       }
     }

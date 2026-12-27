@@ -879,6 +879,12 @@ the general ones (`night_start`, `day_temperature`...), which older entries have
 
 - **Summer stop** (`Plan.key` changes with the plan, so a change by hand ends as usual): the outdoor temperature, not from a sensor silent for 6 h, damped over 24 h, measured for as long before a stop; 6 h without one heats
   again. A room without a temperature is never stopped.
+- **Usual return** (`returns.py`): the option off deletes what was learnt. A return only counts when somebody answers home and the
+  absence was followed until then (neither Home Assistant nor the presence silent for more than 20 minutes: `lost`). The median return of alike absences, with 70 % of them
+  within 45 minutes of it, else none. Begun, it goes on until an hour after the time (`Absences.heated_for`, stored): the lead shrinks as the rooms warm.
+  It is a guess, so it starts no extra heat source, holds back `hold_temperature`, and the plant control lowers nothing. The times are in the
+  control's store only: not in the log, the recorder or the diagnostics. `expected_return` on the house mode is not recorded either, but every user
+  can see it. Rooms with their own presence are heated up too, as on the way home: who comes first is not known.
 - **Way home**: the distance must have become clearly smaller, so somebody working within it is not on the way all day.
 - **Valve exercise**: one room at a time. `ThermostatState.exercise` keeps the opened setpoint from being read as
   a change by hand, whatever the thermostat shows. Taken late, it is recognised for an hour (`opened`). If Home Assistant stops during it, the setpoint stays until it is back.
@@ -954,6 +960,11 @@ saved money = saved kWh * heat price - return tariff of the heat put back
 Run as a background task after the calculation, so a phone service that hangs cannot stop the control. What was sent is
 stored apart from the learning. The log never has the message or the error's text: both can name rooms and people.
 
+## An open window (`open_window.py`)
+
+Only informs. The opening is the contact's own time, and a contact that stops answering keeps it. The water in the air counts only
+from a humidity sensor that has reported since: a room that cools lowers the water worked out from a value that stands still.
+
 ## Faults and hints (`health.py`)
 
 Pure logic; the state is stored in `RoomLearner` (`valve`, `extra`, `heat_ups`) and `RoomControl.manual`.
@@ -972,6 +983,9 @@ replay Home Assistant's own downtime looks like hours in which nothing moved.
   on a thermostat looks the same.
 - Heat-ups are only compared with those of the same kind (own thermostat, direct, steps; replayed ones of a controlled
   room are never judged, as the history does not say which): steps are slower by design.
+- Two faults have no room (`area_id` and `room` are None): `no_heat` replaces the rooms' `no_progress`, and `uses_more` compares the
+  meter's last week with the fit of the days before it. Colder days than any of those are left out, as what the house uses then is not known.
+  Without its highest day the week must still be over the limit: an outage books all its heat on one day.
 - Extra heat drops the running measurements and pauses the regulation and the comfort samples, never the
   mould mean.
 

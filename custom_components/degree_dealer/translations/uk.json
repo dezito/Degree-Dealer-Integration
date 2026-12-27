@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Рання зупинка"
       },
+      "learn_return": {
+        "name": "Нагрівати до звичного повернення"
+      },
       "summer_stop": {
         "name": "Літня пауза"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "Для централізованого тепла потрібні датчики подачі та зворотки."
+    },
+    "hold_end": {
+      "message": "Укажіть або час доби, або тривалість щонайбільше 7 днів."
+    },
+    "hold_temperature": {
+      "message": "Температура має бути 5-30 °C (41-86 °F)."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Неділя",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature і away_periods (список із from і to). Час як ГГ:ХХ, температури в одиницях Home Assistant, щонайбільше шість періодів на день."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Утримувати температуру",
+      "description": "Задає температуру кімнати з власним завершенням. Потім знову діє тижневий план. Укажіть або час доби, або тривалість.",
+      "fields": {
+        "temperature": {
+          "name": "Температура",
+          "description": "Температура кімнати в одиницях Home Assistant."
+        },
+        "until": {
+          "name": "До",
+          "description": "Коли годинник наступного разу покаже цей час."
+        },
+        "duration": {
+          "name": "Тривалість",
+          "description": "Протягом цього часу, щонайбільше 7 днів."
         }
       }
     }

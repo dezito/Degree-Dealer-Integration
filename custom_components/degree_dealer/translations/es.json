@@ -485,6 +485,9 @@
       "early_stop": {
         "name": "Parada anticipada"
       },
+      "learn_return": {
+        "name": "Calentar para la vuelta habitual"
+      },
       "summer_stop": {
         "name": "Parada de verano"
       },
@@ -902,6 +905,12 @@
     },
     "plant_sensors_required": {
       "message": "La calefacción urbana necesita los sensores de impulsión y de retorno."
+    },
+    "hold_end": {
+      "message": "Indica una hora o una duración de como máximo 7 días."
+    },
+    "hold_temperature": {
+      "message": "La temperatura debe ser de 5-30 °C (41-86 °F)."
     }
   },
   "services": {
@@ -936,6 +945,24 @@
         "sunday": {
           "name": "Domingo",
           "description": "night_end, night_start, day_temperature, night_temperature, away_temperature y away_periods (una lista de from y to). Horas como HH:MM, temperaturas en la unidad de Home Assistant, seis periodos al día como mucho."
+        }
+      }
+    },
+    "hold_temperature": {
+      "name": "Mantener temperatura",
+      "description": "Ajusta la temperatura de una habitación con su propio final. Después sigue el plan semanal. Indica una hora o una duración.",
+      "fields": {
+        "temperature": {
+          "name": "Temperatura",
+          "description": "La temperatura de la habitación, en la unidad de Home Assistant."
+        },
+        "until": {
+          "name": "Hasta",
+          "description": "La próxima vez que el reloj marque esta hora."
+        },
+        "duration": {
+          "name": "Duración",
+          "description": "Durante este tiempo, como máximo 7 días."
         }
       }
     }

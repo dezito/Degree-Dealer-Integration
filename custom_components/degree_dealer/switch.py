@@ -27,9 +27,11 @@ from .const import (
     ROOM_CLIMATES,
     ROOM_CONTROL,
     ROOM_EXCLUDE,
+    ROOM_VALVE_CONTROL,
 )
 from .controller import controlled_rooms, has_thermostats
 from .heater_control import heater_rooms
+from .valves import room_valves
 from .entity import DegreeDealerAdminEntity, DegreeDealerRoomEntity, DegreeDealerRoomSettingEntity, DegreeDealerSettingEntity
 
 # the options that are on or off, for the control and for the messages
@@ -58,6 +60,7 @@ async def async_setup_entry(
     async_add_entities(
         BoostSwitch(coordinator, room[ROOM_AREA]) for room in controlled_rooms(coordinator.options)
     )
+    async_add_entities(ValveControlSwitch(coordinator, room[ROOM_AREA]) for room in controlled_rooms(coordinator.options) if room_valves(room))
 
 
 class ExploreSetbackSwitch(DegreeDealerAdminEntity, SwitchEntity):
@@ -131,6 +134,22 @@ class RoomSettingSwitch(DegreeDealerRoomSettingEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._async_set_setting(False)
+
+
+class ValveControlSwitch(RoomSettingSwitch):
+    """Whether Degree Dealer sets the opening of the room's valves itself (valves.py). Off until an administrator turns it on."""
+
+    def __init__(self, coordinator, area_id: str) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(coordinator, area_id, ROOM_VALVE_CONTROL, False)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        room, enabled = self.room, self.controller.enabled
+        return {
+            "active": enabled and room.valve_driven,
+            "opening": room.valve_opening if enabled and room.valve_driven else None,
+            "reason": room.valve_reason if enabled else "control_off",
+        }
 
 
 class BoostSwitch(DegreeDealerRoomEntity, SwitchEntity):

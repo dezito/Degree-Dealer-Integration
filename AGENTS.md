@@ -6,8 +6,9 @@ that writes to the heating controller or thermostats.
 ## Project scope
 
 Degree Dealer is a Home Assistant custom integration installed through HACS. It
-optimises district heating: low return temperature, no room overshoot, and
-setbacks only when they pay off. The design lives in `docs/design.md`.
+optimises the heating of a house with district heating, a gas boiler, a heat pump or an
+older boiler that only the thermostats control: low return temperature (district heating),
+no room overshoot, and setbacks only when they pay off. The design lives in `docs/design.md`.
 
 - Integration code: `custom_components/degree_dealer/`
 - Tests: `tests/`
@@ -132,6 +133,12 @@ alongside implementing the request. Point out assumptions that look wrong.
   waiting at its setpoint is on), never by `heater_running` (heat now, for the learning). One the user switched on is never
   taken over. Predicted prices and prices in another currency are never used, and a saving that is not measured or known is
   not counted. The room's target is not changed while one runs, only the setpoint sent (`RoomControl.backup`).
+- Valves set directly (`valves.py`): off by default per room. Every way out gives the valve the opening it had, also a failed
+  update and a fault in the room, and takes the margin off the thermostat's setpoint. That opening is forgotten only once the
+  valve shows it, is gone, or is set by something else.
+- Heat sources: `const.source_options` is the only place that hides what a source does not have; the stored options stay.
+  Only district heating has a return tariff and a return limit. The heat per unit on the meter is never guessed: unset it is
+  1, and a fuel meter is not read. Choosing another source clears it and the fuel price.
 - `battmind.hold_battery` (`config_entry_id`, `minutes`, `source`, answer `held`) is a contract with BattMind: change both.
 - A window contact that does not answer keeps its last state for `OPENING_KEEP`; one with no state at all is closed. The room is
   then held at its lowest temperature (`ThermostatState.held`), not at frost.
@@ -192,6 +199,7 @@ custom_components/degree_dealer/
 ├── automation.py    Pure logic of the control's options: summer stop, way home, valve exercise
 ├── heat_source.py   Pure logic of an extra heat source: prices, when it runs, what it has saved
 ├── heater_control.py  Runs the extra heat sources: prices, calls, BattMind's battery hold, repair
+├── valves.py        Sets the rooms' valves directly: the opening, whether the valve keeps it, giving it back
 ├── cold.py          Pure logic: whether a cold spell is on
 ├── openings.py      A window contact's last state while it does not answer
 ├── comfort.py       Pure logic, measurement only: time each room held its target, check of 1/3/6 h predictions

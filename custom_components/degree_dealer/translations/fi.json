@@ -12,6 +12,7 @@
         "title": "Lämmitysjärjestelmä",
         "description": "Lämmityksen säätimesi anturit ja se, mitä se voi ohjata. Suoraan liitetty kaukolämpö voi yleensä vain rajoittaa paluuveden lämpötilaa; sekoitusventtiilisilmukka, lämmönvaihdin, kattila tai lämpöpumppu ohjaa menoa.",
         "data": {
+          "heat_source": "Lämmönlähde",
           "supply_temperature_entity_id": "Menoveden lämpötila",
           "return_temperature_entity_id": "Paluuveden lämpötila",
           "outdoor_temperature_entity_id": "Ulkolämpötila (valinnainen)",
@@ -26,8 +27,9 @@
           "supply_max_temperature": "Ylin menoveden lämpötila"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Mitattu menoveden (lähtevän) lämpötila pattereille.",
-          "return_temperature_entity_id": "Mitattu paluuveden lämpötila pattereilta.",
+          "heat_source": "Mikä lämmittää talon. Se määrää, mitä tietoja kysytään ja onko paluuvedellä tariffi.",
+          "supply_temperature_entity_id": "Mitattu menoveden (lähtevän) lämpötila pattereille. Pakollinen kaukolämmössä, muuten valinnainen.",
+          "return_temperature_entity_id": "Mitattu paluuveden lämpötila pattereilta. Pakollinen kaukolämmössä, muuten valinnainen.",
           "outdoor_temperature_entity_id": "Ulkolämpötilan anturi. Tämä tai sää-entiteetti on pakollinen.",
           "weather_entity_id": "Käytetään ulkolämpötilaan, kun ulkoanturia ei ole valittu. Jos sillä on tuntiennuste, yöpudotus käyttää sitä myös ulkoanturin kanssa ja lisää nykyiseen ulkolämpötilaan ennusteen muutoksen nykyhetkestä yöhön.",
           "sun_entity_id": "Kuinka aurinkoinen päivä on, lämpöhäviölaskentaa varten: aurinkopaneelien tuottama teho (DC-tulo, ilman akkua) tai säteilyanturi. Ilman sitä aurinko lasketaan sään pilvisyydestä. Yöllä se lasketaan nollaksi, myös silloin kun invertterillä ei ole arvoa.",
@@ -65,7 +67,7 @@
         "data_description": {
           "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
           "temperature_entity_ids": "Keskiarvoa käytetään huoneen lämpötilana. Ilman niitä käytetään termostaattien omaa lämpötilaa.",
-          "valve_entity_ids": "Anturit, joilla on venttiilin aukeama tai lämmitystarve prosentteina (0–100 %). Käytetään suurinta. Ilman niitä käytetään termostaattien lämmitys-/lepotilaa.",
+          "valve_entity_ids": "Anturit, joilla on venttiilin aukeama tai lämmitystarve prosentteina (0–100 %). Käytetään suurinta. Ilman niitä käytetään termostaattien lämmitys-/lepotilaa. Number- tai valve-entiteettiä, joka asettaa venttiilin aukeaman (0–100 %), voi myös ohjata suoraan: ota sen jälkeen huoneelle käyttöön Ohjaa venttiiliä suoraan.",
           "opening_entity_ids": "Kun yksi on ollut auki 3 minuuttia, huone keskeyttää oppimisen eikä päätä syöttölämpötilasta. Lyhyesti auki ollut ovi ei lasketa. Jos kontakti lakkaa vastaamasta, sen viimeinen tila säilytetään 6 tuntia.",
           "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
           "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
@@ -80,13 +82,15 @@
         "description": "Valinnainen tieto lämpömittarista tai energiayhtiöstä. Sitä käytetään oppimaan, kuinka paljon lämpöä talo menettää asteelta.",
         "data": {
           "heat_energy_entity_id": "Lämpömittari (valinnainen)",
+          "heat_per_unit": "Lämpö mittarin yksikköä kohti",
           "meter_lag_days": "Mittaritietojen viive",
           "expected_return_entity_id": "Odotettu paluulämpötila (valinnainen)",
           "return_tariff_entity_id": "Paluulämpötilan tariffi (valinnainen)",
           "target_return_temperature": "Paluulämpötilan tavoite"
         },
         "data_description": {
-          "heat_energy_entity_id": "Dansk Fjernvarme -energia-anturi, esim. Energy (latest day): kunkin päivän lämpö luetaan silloin sen päivätilastosta niin pitkälle kuin se ulottuu. Muuten anturi, jonka mittarilukema on Wh, kWh, MWh, MJ tai GJ (kasvava kokonaismäärä), tai anturi, jolla on yhden päivän lämpö ja se päivä päivämääräattribuutissa.",
+          "heat_energy_entity_id": "Dansk Fjernvarme -energia-anturi, esim. Energy (latest day): kunkin päivän lämpö luetaan silloin sen päivätilastosta niin pitkälle kuin se ulottuu. Muuten anturi, jonka mittarilukema on Wh, kWh, MWh, MJ tai GJ (kasvava kokonaismäärä), tai anturi, jolla on yhden päivän lämpö ja se päivä päivämääräattribuutissa. Kaasulle tai kattilalle myös anturi, jolla on kulutus yksikössä m³, ft³, CCF, MCF, L, gal tai kg.",
+          "heat_per_unit": "Montako kWh lämpöä talo saa yhdestä mittarin yksiköstä: noin 10,5 kaasukuutiosta (m³), 8,5 öljylitrasta, 4,5 pellettikilosta ja lämpöpumpulla sen vuosihyötysuhde (noin 3 sähkön kWh:sta). Käytä arvoa 1, jos mittari laskee itse lämmön. Noin 1 myös kaasulle, joka mitataan kilowattitunteina.",
           "meter_lag_days": "Kuinka monta päivää mittarilukemat tulevat myöhässä. 0 paikalliselle mittarille, usein 1 energiayhtiön tiedoille. Ei käytetä päiville, joilla on päivämäärä.",
           "expected_return_entity_id": "Paluuveden lämpötila, jonka energiayhtiösi odottaa. Käytetään tavoitteena kiinteän arvon sijaan.",
           "return_tariff_entity_id": "Dansk Fjernvarmen Motivation-tariffianturi. Tariffi tasataan vuoden paluulämpötilan mukaan: yöalennus maksaa tariffia vain silloin, kun se nostaa vuoden paluun sakkolämpötilan yli, ja sen hinta per K korvaa kiinteän tariffin. Jos energiayhtiö antaa bonuksen, yöalennus menettää bonusta, kun vuoden paluu on bonuslämpötilan alapuolella. Se tarvitsee mittarin, jossa on päiväkohtaista dataa (esim. Dansk Fjernvarmen), ja sitä luotetaan vain, kun data on enintään kolmen päivän vanhaa. Ilman käyttökelpoista tariffia koko nousu veloitetaan kiinteällä tariffilla tai tariffin viimeisellä hinnalla, sen mukaan kumpi on korkeampi.",
@@ -98,6 +102,7 @@
         "description": "Hinnat ja rajat yöalennukselle. Hinnat ovat Home Assistantin valuutassa.",
         "data": {
           "heat_price": "Lämmön hinta per kWh",
+          "fuel_price": "Yksikön hinta",
           "return_penalty": "Paluulämpötilan tariffi",
           "recovery_return_rise": "Paluun nousu palautumisen aikana",
           "min_saving": "Vähimmäissäästö",
@@ -112,6 +117,7 @@
         },
         "data_description": {
           "heat_price": "Oma muuttuva hinta per kWh lämmölle veroineen.",
+          "fuel_price": "Mitä yksi mittarin yksikkö maksaa veroineen: kuutio (m³) kaasua, litra öljyä, kilo pellettiä tai kWh sähköä. Jos mittari on Wh, MWh, MJ tai GJ: hinta kilowattitunnilta.",
           "return_penalty": "Lisäkustannus per K, jolla paluu on odotettua paluuta korkeampi, per MWh (motivaatiotariffi). Käytetään, kun käyttökelpoista tariffia ei ole saatavilla; palautus veloitetaan silloin koko nousunsa. 0, jos energiayhtiöllä ei ole sitä.",
           "recovery_return_rise": "Kuinka monta K paluulämpötila nousee, kun talo lämpenee takaisin alennuksen jälkeen.",
           "min_saving": "Alennus suositellaan vain, kun se säästää vähintään tämän verran per yö.",
@@ -164,7 +170,9 @@
       "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
       "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
       "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen.",
-      "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa."
+      "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa.",
+      "plant_sensors_required": "Kaukolämpö tarvitsee sekä meno- että paluuveden anturin.",
+      "valve_twice": "Venttiili on jo käytössä toisessa huoneessa."
     }
   },
   "options": {
@@ -173,6 +181,7 @@
         "title": "Lämmitysjärjestelmä",
         "description": "Lämmityksen säätimesi anturit ja se, mitä se voi ohjata. Suoraan liitetty kaukolämpö voi yleensä vain rajoittaa paluuveden lämpötilaa; sekoitusventtiilisilmukka, lämmönvaihdin, kattila tai lämpöpumppu ohjaa menoa.",
         "data": {
+          "heat_source": "Lämmönlähde",
           "supply_temperature_entity_id": "Menoveden lämpötila",
           "return_temperature_entity_id": "Paluuveden lämpötila",
           "outdoor_temperature_entity_id": "Ulkolämpötila (valinnainen)",
@@ -187,8 +196,9 @@
           "supply_max_temperature": "Ylin menoveden lämpötila"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Mitattu menoveden (lähtevän) lämpötila pattereille.",
-          "return_temperature_entity_id": "Mitattu paluuveden lämpötila pattereilta.",
+          "heat_source": "Mikä lämmittää talon. Se määrää, mitä tietoja kysytään ja onko paluuvedellä tariffi.",
+          "supply_temperature_entity_id": "Mitattu menoveden (lähtevän) lämpötila pattereille. Pakollinen kaukolämmössä, muuten valinnainen.",
+          "return_temperature_entity_id": "Mitattu paluuveden lämpötila pattereilta. Pakollinen kaukolämmössä, muuten valinnainen.",
           "outdoor_temperature_entity_id": "Ulkolämpötilan anturi. Tämä tai sää-entiteetti on pakollinen.",
           "weather_entity_id": "Käytetään ulkolämpötilaan, kun ulkoanturia ei ole valittu. Jos sillä on tuntiennuste, yöpudotus käyttää sitä myös ulkoanturin kanssa ja lisää nykyiseen ulkolämpötilaan ennusteen muutoksen nykyhetkestä yöhön.",
           "sun_entity_id": "Kuinka aurinkoinen päivä on, lämpöhäviölaskentaa varten: aurinkopaneelien tuottama teho (DC-tulo, ilman akkua) tai säteilyanturi. Ilman sitä aurinko lasketaan sään pilvisyydestä. Yöllä se lasketaan nollaksi, myös silloin kun invertterillä ei ole arvoa.",
@@ -226,7 +236,7 @@
         "data_description": {
           "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
           "temperature_entity_ids": "Keskiarvoa käytetään huoneen lämpötilana. Ilman niitä käytetään termostaattien omaa lämpötilaa.",
-          "valve_entity_ids": "Anturit, joilla on venttiilin aukeama tai lämmitystarve prosentteina (0–100 %). Käytetään suurinta. Ilman niitä käytetään termostaattien lämmitys-/lepotilaa.",
+          "valve_entity_ids": "Anturit, joilla on venttiilin aukeama tai lämmitystarve prosentteina (0–100 %). Käytetään suurinta. Ilman niitä käytetään termostaattien lämmitys-/lepotilaa. Number- tai valve-entiteettiä, joka asettaa venttiilin aukeaman (0–100 %), voi myös ohjata suoraan: ota sen jälkeen huoneelle käyttöön Ohjaa venttiiliä suoraan.",
           "opening_entity_ids": "Kun yksi on ollut auki 3 minuuttia, huone keskeyttää oppimisen eikä päätä syöttölämpötilasta. Lyhyesti auki ollut ovi ei lasketa. Jos kontakti lakkaa vastaamasta, sen viimeinen tila säilytetään 6 tuntia.",
           "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
           "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
@@ -241,13 +251,15 @@
         "description": "Valinnainen tieto lämpömittarista tai energiayhtiöstä. Sitä käytetään oppimaan, kuinka paljon lämpöä talo menettää asteelta.",
         "data": {
           "heat_energy_entity_id": "Lämpömittari (valinnainen)",
+          "heat_per_unit": "Lämpö mittarin yksikköä kohti",
           "meter_lag_days": "Mittaritietojen viive",
           "expected_return_entity_id": "Odotettu paluulämpötila (valinnainen)",
           "return_tariff_entity_id": "Paluulämpötilan tariffi (valinnainen)",
           "target_return_temperature": "Paluulämpötilan tavoite"
         },
         "data_description": {
-          "heat_energy_entity_id": "Dansk Fjernvarme -energia-anturi, esim. Energy (latest day): kunkin päivän lämpö luetaan silloin sen päivätilastosta niin pitkälle kuin se ulottuu. Muuten anturi, jonka mittarilukema on Wh, kWh, MWh, MJ tai GJ (kasvava kokonaismäärä), tai anturi, jolla on yhden päivän lämpö ja se päivä päivämääräattribuutissa.",
+          "heat_energy_entity_id": "Dansk Fjernvarme -energia-anturi, esim. Energy (latest day): kunkin päivän lämpö luetaan silloin sen päivätilastosta niin pitkälle kuin se ulottuu. Muuten anturi, jonka mittarilukema on Wh, kWh, MWh, MJ tai GJ (kasvava kokonaismäärä), tai anturi, jolla on yhden päivän lämpö ja se päivä päivämääräattribuutissa. Kaasulle tai kattilalle myös anturi, jolla on kulutus yksikössä m³, ft³, CCF, MCF, L, gal tai kg.",
+          "heat_per_unit": "Montako kWh lämpöä talo saa yhdestä mittarin yksiköstä: noin 10,5 kaasukuutiosta (m³), 8,5 öljylitrasta, 4,5 pellettikilosta ja lämpöpumpulla sen vuosihyötysuhde (noin 3 sähkön kWh:sta). Käytä arvoa 1, jos mittari laskee itse lämmön. Noin 1 myös kaasulle, joka mitataan kilowattitunteina.",
           "meter_lag_days": "Kuinka monta päivää mittarilukemat tulevat myöhässä. 0 paikalliselle mittarille, usein 1 energiayhtiön tiedoille. Ei käytetä päiville, joilla on päivämäärä.",
           "expected_return_entity_id": "Paluuveden lämpötila, jonka energiayhtiösi odottaa. Käytetään tavoitteena kiinteän arvon sijaan.",
           "return_tariff_entity_id": "Dansk Fjernvarmen Motivation-tariffianturi. Tariffi tasataan vuoden paluulämpötilan mukaan: yöalennus maksaa tariffia vain silloin, kun se nostaa vuoden paluun sakkolämpötilan yli, ja sen hinta per K korvaa kiinteän tariffin. Jos energiayhtiö antaa bonuksen, yöalennus menettää bonusta, kun vuoden paluu on bonuslämpötilan alapuolella. Se tarvitsee mittarin, jossa on päiväkohtaista dataa (esim. Dansk Fjernvarmen), ja sitä luotetaan vain, kun data on enintään kolmen päivän vanhaa. Ilman käyttökelpoista tariffia koko nousu veloitetaan kiinteällä tariffilla tai tariffin viimeisellä hinnalla, sen mukaan kumpi on korkeampi.",
@@ -259,6 +271,7 @@
         "description": "Hinnat ja rajat yöalennukselle. Hinnat ovat Home Assistantin valuutassa.",
         "data": {
           "heat_price": "Lämmön hinta per kWh",
+          "fuel_price": "Yksikön hinta",
           "return_penalty": "Paluulämpötilan tariffi",
           "recovery_return_rise": "Paluun nousu palautumisen aikana",
           "min_saving": "Vähimmäissäästö",
@@ -273,6 +286,7 @@
         },
         "data_description": {
           "heat_price": "Oma muuttuva hinta per kWh lämmölle veroineen.",
+          "fuel_price": "Mitä yksi mittarin yksikkö maksaa veroineen: kuutio (m³) kaasua, litra öljyä, kilo pellettiä tai kWh sähköä. Jos mittari on Wh, MWh, MJ tai GJ: hinta kilowattitunnilta.",
           "return_penalty": "Lisäkustannus per K, jolla paluu on odotettua paluuta korkeampi, per MWh (motivaatiotariffi). Käytetään, kun käyttökelpoista tariffia ei ole saatavilla; palautus veloitetaan silloin koko nousunsa. 0, jos energiayhtiöllä ei ole sitä.",
           "recovery_return_rise": "Kuinka monta K paluulämpötila nousee, kun talo lämpenee takaisin alennuksen jälkeen.",
           "min_saving": "Alennus suositellaan vain, kun se säästää vähintään tämän verran per yö.",
@@ -325,10 +339,20 @@
       "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
       "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
       "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen.",
-      "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa."
+      "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa.",
+      "plant_sensors_required": "Kaukolämpö tarvitsee sekä meno- että paluuveden anturin.",
+      "valve_twice": "Venttiili on jo käytössä toisessa huoneessa."
     }
   },
   "selector": {
+    "heat_source": {
+      "options": {
+        "district_heating": "Kaukolämpö",
+        "gas_boiler": "Maakaasu",
+        "heat_pump": "Lämpöpumppu",
+        "boiler": "Kattila (öljy, puu, pelletti)"
+      }
+    },
     "control_mode": {
       "options": {
         "return": "Paluulämpötilan raja (suoraan kytketty kaukolämpö)",
@@ -440,6 +464,9 @@
       "room_control": {
         "name": "{room}: Ohjaa termostaatteja"
       },
+      "valve_control": {
+        "name": "{room}: Ohjaa venttiiliä suoraan"
+      },
       "exclude_from_supply": {
         "name": "{room}: Pidä pois neuvosta"
       },
@@ -510,6 +537,12 @@
       },
       "heat_price": {
         "name": "Lämmön hinta per kWh"
+      },
+      "fuel_price": {
+        "name": "Yksikön hinta"
+      },
+      "heat_per_unit": {
+        "name": "Lämpö mittarin yksikköä kohti"
       },
       "return_penalty": {
         "name": "Paluulämpötilan tariffi"
@@ -651,6 +684,15 @@
       }
     },
     "select": {
+      "heat_source": {
+        "name": "Lämmönlähde",
+        "state": {
+          "district_heating": "Kaukolämpö",
+          "gas_boiler": "Maakaasu",
+          "heat_pump": "Lämpöpumppu",
+          "boiler": "Kattila (öljy, puu, pelletti)"
+        }
+      },
       "house_mode": {
         "name": "Talon tila",
         "state": {
@@ -770,6 +812,10 @@
       "title": "Termostaatti ei ota asetusarvoa vastaan",
       "description": "Degree Dealer on lähettänyt asetusarvon kolme kertaa ilman, että termostaatti näyttää sitä: {thermostats}. Tarkista, että se on verkossa, sen paristo on kunnossa ja se sallii lämpötilan. Degree Dealer yrittää uudelleen joka tunti, ja ilmoitus poistuu, kun se onnistuu."
     },
+    "valve_not_keeping": {
+      "title": "Venttiili ei pidä aukeamaansa",
+      "description": "Degree Dealer ohjaa näitä venttiilejä suoraan, mutta ne eivät pidä lähetettyä aukeamaa: {valves}. Termostaatti luultavasti liikuttaa venttiiliä itse. Huonetta ohjataan nyt termostaatin asetusarvolla, ja venttiiliä kokeillaan uudelleen vuorokauden kuluttua. Jos tämä toistuu, poista huoneelta käytöstä Ohjaa venttiiliä suoraan."
+    },
     "cold_radiator": {
       "title": "Patteri ei lämpene",
       "description": "{rooms}: venttiili on ollut auki tunteja ja menovesi on kuumaa, mutta patteri pysyy kylmänä. Ilmaa patteri ja tarkista, ettei venttiilin tappi ole jumissa ja että paluuventtiili on auki. Jos useimmat patterit ovat kylmiä, tarkista sen sijaan pumppu ja menovesi."
@@ -820,6 +866,9 @@
     },
     "not_a_weekly_plan": {
       "message": "Valitse Degree Dealerin viikkosuunnitelma-anturi."
+    },
+    "plant_sensors_required": {
+      "message": "Kaukolämpö tarvitsee sekä meno- että paluuveden anturin."
     }
   },
   "services": {

@@ -12,6 +12,7 @@
         "title": "Verwarmingsinstallatie",
         "description": "De sensoren van je verwarmingsregelaar, en wat die kan regelen. Rechtstreeks aangesloten stadsverwarming kan meestal alleen de retourtemperatuur begrenzen; een mengcircuit, warmtewisselaar, ketel of warmtepomp regelt de aanvoer.",
         "data": {
+          "heat_source": "Warmtebron",
           "supply_temperature_entity_id": "Aanvoertemperatuur",
           "return_temperature_entity_id": "Retourtemperatuur",
           "outdoor_temperature_entity_id": "Buitentemperatuur (optioneel)",
@@ -26,8 +27,9 @@
           "supply_max_temperature": "Hoogste aanvoertemperatuur"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Gemeten aanvoertemperatuur (flow) naar de radiatoren.",
-          "return_temperature_entity_id": "Gemeten retourtemperatuur van de radiatoren.",
+          "heat_source": "Waarmee het huis wordt verwarmd. Dit bepaalt welke gegevens worden gevraagd en of er een retourtarief is.",
+          "supply_temperature_entity_id": "Gemeten aanvoertemperatuur (flow) naar de radiatoren. Verplicht bij stadsverwarming; anders optioneel.",
+          "return_temperature_entity_id": "Gemeten retourtemperatuur van de radiatoren. Verplicht bij stadsverwarming; anders optioneel.",
           "outdoor_temperature_entity_id": "Sensor voor de buitentemperatuur. Dit of een weerentiteit is verplicht.",
           "weather_entity_id": "Wordt gebruikt voor de buitentemperatuur als er geen buitensensor is gekozen. Heeft ze een uurverwachting, dan gebruikt de nachtverlaging die ook met een buitensensor en telt ze de verwachte verandering van nu tot de nacht op bij de huidige buitentemperatuur.",
           "sun_entity_id": "Hoe zonnig de dag is, voor de warmteverliesberekening: het vermogen dat de zonnepanelen leveren (de DC-ingang, zonder batterij) of een instralingssensor. Zonder die wordt de zon berekend uit de bewolking van het weer. 's Nachts telt ze als 0, ook zolang de omvormer geen waarde heeft.",
@@ -65,7 +67,7 @@
         "data_description": {
           "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
           "temperature_entity_ids": "Het gemiddelde wordt gebruikt als kamertemperatuur. Zonder die worden de temperaturen van de thermostaten zelf gebruikt.",
-          "valve_entity_ids": "Sensoren met de klepopening of warmtevraag in procent (0-100 %). De hoogste wordt gebruikt. Zonder die wordt de verwarmings- of stand-bystatus van de thermostaten gebruikt.",
+          "valve_entity_ids": "Sensoren met de klepopening of warmtevraag in procent (0-100 %). De hoogste wordt gebruikt. Zonder die wordt de verwarmings- of stand-bystatus van de thermostaten gebruikt. Een number- of valve-entiteit die bepaalt hoe ver de klep opent (0-100 %) kan ook rechtstreeks worden bediend: zet daarna Klep rechtstreeks bedienen aan voor de kamer.",
           "opening_entity_ids": "Staat er één 3 minuten open, dan pauzeert de kamer het leren en bepaalt ze niet de aanvoertemperatuur. Een deur die maar kort open staat telt niet mee. Antwoordt het contact niet meer, dan blijft de laatste stand 6 uur gelden.",
           "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
           "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
@@ -80,13 +82,15 @@
         "description": "Optionele gegevens van je warmtemeter of nutsbedrijf. Ze worden gebruikt om te leren hoeveel warmte het huis per graad verliest.",
         "data": {
           "heat_energy_entity_id": "Warmtemeter (optioneel)",
+          "heat_per_unit": "Warmte per eenheid op de meter",
           "meter_lag_days": "Vertraging meterdata",
           "expected_return_entity_id": "Verwachte retourtemperatuur (optioneel)",
           "return_tariff_entity_id": "Retourtemperatuurtarief (optioneel)",
           "target_return_temperature": "Doel retourtemperatuur"
         },
         "data_description": {
-          "heat_energy_entity_id": "Een energiesensor van Dansk Fjernvarme, bijvoorbeeld Energie (laatste dag): de warmte van elke dag wordt dan gelezen uit de dagstatistiek, zo ver als die teruggaat. Anders een sensor met de meterstand in Wh, kWh, MWh, MJ of GJ (een totaal dat toeneemt), of een sensor met de warmte van één dag en die dag in een datumattribuut.",
+          "heat_energy_entity_id": "Een energiesensor van Dansk Fjernvarme, bijvoorbeeld Energie (laatste dag): de warmte van elke dag wordt dan gelezen uit de dagstatistiek, zo ver als die teruggaat. Anders een sensor met de meterstand in Wh, kWh, MWh, MJ of GJ (een totaal dat toeneemt), of een sensor met de warmte van één dag en die dag in een datumattribuut. Voor gas of een ketel ook een sensor met het verbruik in m³, ft³, CCF, MCF, L, gal of kg.",
+          "heat_per_unit": "Hoeveel kWh warmte het huis krijgt uit één eenheid op de meter: ongeveer 10,5 per m³ gas, 8,5 per liter olie, 4,5 per kg pellets, en voor een warmtepomp het jaarrendement (ongeveer 3 per kWh stroom). Gebruik 1 als de meter de warmte zelf telt. Ook ongeveer 1 voor gas gemeten in kWh.",
           "meter_lag_days": "Hoeveel dagen de meterstanden te laat binnenkomen. 0 voor een lokale meter, vaak 1 voor gegevens van het nutsbedrijf. Wordt niet gebruikt voor dagen met een datum.",
           "expected_return_entity_id": "De retourtemperatuur die je nutsbedrijf verwacht. Wordt als doel gebruikt in plaats van de vaste waarde.",
           "return_tariff_entity_id": "De sensor van het Motivation-tarief van Dansk Fjernvarme. Het tarief wordt verrekend op de retourtemperatuur van het jaar: een nachtverlaging kost alleen tarief wanneer ze de retour van het jaar boven de strafwaarde tilt, en de prijs per K vervangt het vaste tarief. Geeft het nutsbedrijf een bonus, dan verliest een nachtverlaging bonus zolang de retour van het jaar onder de bonusgrens ligt. Het heeft een meter met dagelijkse gegevens nodig (bijvoorbeeld die van Dansk Fjernvarme) en wordt alleen vertrouwd zolang die gegevens hoogstens drie dagen oud zijn. Zonder bruikbaar tarief wordt de hele stijging berekend tegen het vaste tarief of de laatste prijs van het tarief, welke het hoogst is.",
@@ -98,6 +102,7 @@
         "description": "Prijzen en grenzen voor de nachtverlaging. Prijzen zijn in de valuta van je Home Assistant.",
         "data": {
           "heat_price": "Warmteprijs per kWh",
+          "fuel_price": "Prijs per eenheid",
           "return_penalty": "Retourtemperatuurtarief",
           "recovery_return_rise": "Stijging retour tijdens herstel",
           "min_saving": "Minimale besparing",
@@ -112,6 +117,7 @@
         },
         "data_description": {
           "heat_price": "Je variabele prijs per kWh warmte, inclusief belastingen.",
+          "fuel_price": "Wat één eenheid op de meter kost inclusief belastingen: een m³ gas, een liter olie, een kg pellets of een kWh stroom. Bij een meter in Wh, MWh, MJ of GJ: de prijs per kWh.",
           "return_penalty": "Extra kost per K dat de retour boven de verwachte retour ligt, per MWh (Motivation-tarief). Wordt gebruikt wanneer er geen bruikbaar tarief is; een herstel wordt dan voor de hele stijging berekend. 0 als je nutsbedrijf er geen heeft.",
           "recovery_return_rise": "Hoeveel K de retourtemperatuur stijgt terwijl het huis weer opwarmt na een verlaging.",
           "min_saving": "Een verlaging wordt alleen geadviseerd als ze per nacht minstens dit bespaart.",
@@ -164,7 +170,9 @@
       "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
       "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
       "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer.",
-      "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer."
+      "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer.",
+      "plant_sensors_required": "Stadsverwarming heeft zowel de aanvoer- als de retoursensor nodig.",
+      "valve_twice": "De klep wordt al in een andere kamer gebruikt."
     }
   },
   "options": {
@@ -173,6 +181,7 @@
         "title": "Verwarmingsinstallatie",
         "description": "De sensoren van je verwarmingsregelaar, en wat die kan regelen. Rechtstreeks aangesloten stadsverwarming kan meestal alleen de retourtemperatuur begrenzen; een mengcircuit, warmtewisselaar, ketel of warmtepomp regelt de aanvoer.",
         "data": {
+          "heat_source": "Warmtebron",
           "supply_temperature_entity_id": "Aanvoertemperatuur",
           "return_temperature_entity_id": "Retourtemperatuur",
           "outdoor_temperature_entity_id": "Buitentemperatuur (optioneel)",
@@ -187,8 +196,9 @@
           "supply_max_temperature": "Hoogste aanvoertemperatuur"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Gemeten aanvoertemperatuur (flow) naar de radiatoren.",
-          "return_temperature_entity_id": "Gemeten retourtemperatuur van de radiatoren.",
+          "heat_source": "Waarmee het huis wordt verwarmd. Dit bepaalt welke gegevens worden gevraagd en of er een retourtarief is.",
+          "supply_temperature_entity_id": "Gemeten aanvoertemperatuur (flow) naar de radiatoren. Verplicht bij stadsverwarming; anders optioneel.",
+          "return_temperature_entity_id": "Gemeten retourtemperatuur van de radiatoren. Verplicht bij stadsverwarming; anders optioneel.",
           "outdoor_temperature_entity_id": "Sensor voor de buitentemperatuur. Dit of een weerentiteit is verplicht.",
           "weather_entity_id": "Wordt gebruikt voor de buitentemperatuur als er geen buitensensor is gekozen. Heeft ze een uurverwachting, dan gebruikt de nachtverlaging die ook met een buitensensor en telt ze de verwachte verandering van nu tot de nacht op bij de huidige buitentemperatuur.",
           "sun_entity_id": "Hoe zonnig de dag is, voor de warmteverliesberekening: het vermogen dat de zonnepanelen leveren (de DC-ingang, zonder batterij) of een instralingssensor. Zonder die wordt de zon berekend uit de bewolking van het weer. 's Nachts telt ze als 0, ook zolang de omvormer geen waarde heeft.",
@@ -226,7 +236,7 @@
         "data_description": {
           "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
           "temperature_entity_ids": "Het gemiddelde wordt gebruikt als kamertemperatuur. Zonder die worden de temperaturen van de thermostaten zelf gebruikt.",
-          "valve_entity_ids": "Sensoren met de klepopening of warmtevraag in procent (0-100 %). De hoogste wordt gebruikt. Zonder die wordt de verwarmings- of stand-bystatus van de thermostaten gebruikt.",
+          "valve_entity_ids": "Sensoren met de klepopening of warmtevraag in procent (0-100 %). De hoogste wordt gebruikt. Zonder die wordt de verwarmings- of stand-bystatus van de thermostaten gebruikt. Een number- of valve-entiteit die bepaalt hoe ver de klep opent (0-100 %) kan ook rechtstreeks worden bediend: zet daarna Klep rechtstreeks bedienen aan voor de kamer.",
           "opening_entity_ids": "Staat er één 3 minuten open, dan pauzeert de kamer het leren en bepaalt ze niet de aanvoertemperatuur. Een deur die maar kort open staat telt niet mee. Antwoordt het contact niet meer, dan blijft de laatste stand 6 uur gelden.",
           "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
           "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
@@ -241,13 +251,15 @@
         "description": "Optionele gegevens van je warmtemeter of nutsbedrijf. Ze worden gebruikt om te leren hoeveel warmte het huis per graad verliest.",
         "data": {
           "heat_energy_entity_id": "Warmtemeter (optioneel)",
+          "heat_per_unit": "Warmte per eenheid op de meter",
           "meter_lag_days": "Vertraging meterdata",
           "expected_return_entity_id": "Verwachte retourtemperatuur (optioneel)",
           "return_tariff_entity_id": "Retourtemperatuurtarief (optioneel)",
           "target_return_temperature": "Doel retourtemperatuur"
         },
         "data_description": {
-          "heat_energy_entity_id": "Een energiesensor van Dansk Fjernvarme, bijvoorbeeld Energie (laatste dag): de warmte van elke dag wordt dan gelezen uit de dagstatistiek, zo ver als die teruggaat. Anders een sensor met de meterstand in Wh, kWh, MWh, MJ of GJ (een totaal dat toeneemt), of een sensor met de warmte van één dag en die dag in een datumattribuut.",
+          "heat_energy_entity_id": "Een energiesensor van Dansk Fjernvarme, bijvoorbeeld Energie (laatste dag): de warmte van elke dag wordt dan gelezen uit de dagstatistiek, zo ver als die teruggaat. Anders een sensor met de meterstand in Wh, kWh, MWh, MJ of GJ (een totaal dat toeneemt), of een sensor met de warmte van één dag en die dag in een datumattribuut. Voor gas of een ketel ook een sensor met het verbruik in m³, ft³, CCF, MCF, L, gal of kg.",
+          "heat_per_unit": "Hoeveel kWh warmte het huis krijgt uit één eenheid op de meter: ongeveer 10,5 per m³ gas, 8,5 per liter olie, 4,5 per kg pellets, en voor een warmtepomp het jaarrendement (ongeveer 3 per kWh stroom). Gebruik 1 als de meter de warmte zelf telt. Ook ongeveer 1 voor gas gemeten in kWh.",
           "meter_lag_days": "Hoeveel dagen de meterstanden te laat binnenkomen. 0 voor een lokale meter, vaak 1 voor gegevens van het nutsbedrijf. Wordt niet gebruikt voor dagen met een datum.",
           "expected_return_entity_id": "De retourtemperatuur die je nutsbedrijf verwacht. Wordt als doel gebruikt in plaats van de vaste waarde.",
           "return_tariff_entity_id": "De sensor van het Motivation-tarief van Dansk Fjernvarme. Het tarief wordt verrekend op de retourtemperatuur van het jaar: een nachtverlaging kost alleen tarief wanneer ze de retour van het jaar boven de strafwaarde tilt, en de prijs per K vervangt het vaste tarief. Geeft het nutsbedrijf een bonus, dan verliest een nachtverlaging bonus zolang de retour van het jaar onder de bonusgrens ligt. Het heeft een meter met dagelijkse gegevens nodig (bijvoorbeeld die van Dansk Fjernvarme) en wordt alleen vertrouwd zolang die gegevens hoogstens drie dagen oud zijn. Zonder bruikbaar tarief wordt de hele stijging berekend tegen het vaste tarief of de laatste prijs van het tarief, welke het hoogst is.",
@@ -259,6 +271,7 @@
         "description": "Prijzen en grenzen voor de nachtverlaging. Prijzen zijn in de valuta van je Home Assistant.",
         "data": {
           "heat_price": "Warmteprijs per kWh",
+          "fuel_price": "Prijs per eenheid",
           "return_penalty": "Retourtemperatuurtarief",
           "recovery_return_rise": "Stijging retour tijdens herstel",
           "min_saving": "Minimale besparing",
@@ -273,6 +286,7 @@
         },
         "data_description": {
           "heat_price": "Je variabele prijs per kWh warmte, inclusief belastingen.",
+          "fuel_price": "Wat één eenheid op de meter kost inclusief belastingen: een m³ gas, een liter olie, een kg pellets of een kWh stroom. Bij een meter in Wh, MWh, MJ of GJ: de prijs per kWh.",
           "return_penalty": "Extra kost per K dat de retour boven de verwachte retour ligt, per MWh (Motivation-tarief). Wordt gebruikt wanneer er geen bruikbaar tarief is; een herstel wordt dan voor de hele stijging berekend. 0 als je nutsbedrijf er geen heeft.",
           "recovery_return_rise": "Hoeveel K de retourtemperatuur stijgt terwijl het huis weer opwarmt na een verlaging.",
           "min_saving": "Een verlaging wordt alleen geadviseerd als ze per nacht minstens dit bespaart.",
@@ -325,10 +339,20 @@
       "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
       "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
       "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer.",
-      "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer."
+      "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer.",
+      "plant_sensors_required": "Stadsverwarming heeft zowel de aanvoer- als de retoursensor nodig.",
+      "valve_twice": "De klep wordt al in een andere kamer gebruikt."
     }
   },
   "selector": {
+    "heat_source": {
+      "options": {
+        "district_heating": "Stadsverwarming",
+        "gas_boiler": "Aardgas",
+        "heat_pump": "Warmtepomp",
+        "boiler": "Ketel (olie, hout, pellets)"
+      }
+    },
     "control_mode": {
       "options": {
         "return": "Limiet retourtemperatuur (rechtstreeks aangesloten stadsverwarming)",
@@ -440,6 +464,9 @@
       "room_control": {
         "name": "{room}: Thermostaten bedienen"
       },
+      "valve_control": {
+        "name": "{room}: Klep rechtstreeks bedienen"
+      },
       "exclude_from_supply": {
         "name": "{room}: Buiten het advies houden"
       },
@@ -510,6 +537,12 @@
       },
       "heat_price": {
         "name": "Warmteprijs per kWh"
+      },
+      "fuel_price": {
+        "name": "Prijs per eenheid"
+      },
+      "heat_per_unit": {
+        "name": "Warmte per eenheid op de meter"
       },
       "return_penalty": {
         "name": "Retourtemperatuurtarief"
@@ -651,6 +684,15 @@
       }
     },
     "select": {
+      "heat_source": {
+        "name": "Warmtebron",
+        "state": {
+          "district_heating": "Stadsverwarming",
+          "gas_boiler": "Aardgas",
+          "heat_pump": "Warmtepomp",
+          "boiler": "Ketel (olie, hout, pellets)"
+        }
+      },
       "house_mode": {
         "name": "Huismodus",
         "state": {
@@ -770,6 +812,10 @@
       "title": "Een thermostaat neemt zijn instelpunt niet over",
       "description": "Degree Dealer heeft drie keer een instelpunt gestuurd zonder dat de thermostaat het toont: {thermostats}. Controleer of hij online is, batterij heeft en de temperatuur toestaat. Degree Dealer probeert het elk uur opnieuw; deze melding verdwijnt zodra het lukt."
     },
+    "valve_not_keeping": {
+      "title": "Een klep houdt zijn opening niet vast",
+      "description": "Degree Dealer bedient deze kleppen rechtstreeks, maar ze houden de verzonden opening niet vast: {valves}. Waarschijnlijk beweegt de thermostaat de klep zelf. De kamer wordt nu met het instelpunt van de thermostaat geregeld en de klep wordt na een dag opnieuw geprobeerd. Blijft het gebeuren, zet dan Klep rechtstreeks bedienen uit voor de kamer."
+    },
     "cold_radiator": {
       "title": "Een radiator wordt niet warm",
       "description": "{rooms}: de klep staat al uren open en de aanvoer is heet, maar de radiator blijft koud. Ontlucht hem en controleer of de klepstift niet vastzit en het voetventiel open is. Zijn de meeste radiatoren koud, kijk dan naar de pomp en de aanvoer."
@@ -820,6 +866,9 @@
     },
     "not_a_weekly_plan": {
       "message": "Kies de weekplansensor van Degree Dealer."
+    },
+    "plant_sensors_required": {
+      "message": "Stadsverwarming heeft zowel de aanvoer- als de retoursensor nodig."
     }
   },
   "services": {

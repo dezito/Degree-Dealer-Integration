@@ -65,6 +65,8 @@ ROOM_EXCLUDE = "exclude_from_supply"
 # thermostat control: whether Degree Dealer controls the room's thermostats once the switch is on
 # (missing in rooms saved before it existed: yes)
 ROOM_CONTROL = "control_thermostats"
+# whether the room's valves (a number or valve entity) are set directly (valves.py); missing: no
+ROOM_VALVE_CONTROL = "valve_control"
 # an extra heat source (heat_source.py): a switch or a climate entity, the power it uses (W), its own meter (energy or
 # power) and the kWh of heat a kWh of power gives
 ROOM_HEATER = "heater_entity_id"
@@ -87,6 +89,23 @@ OPENING_KEEP = timedelta(hours=6)
 FORECAST_REFRESH = timedelta(minutes=30)
 # a forecast read longer ago than this is not used (the current outdoor temperature is)
 FORECAST_MAX_AGE = timedelta(hours=3)
+
+# what heats the house. Only district heating has a return tariff and must have the supply and return sensors
+CONF_HEAT_SOURCE = "heat_source"
+SOURCE_DISTRICT = "district_heating"
+SOURCE_GAS = "gas_boiler"
+SOURCE_HEAT_PUMP = "heat_pump"
+SOURCE_BOILER = "boiler"  # oil, wood, pellets: often only the thermostats can be controlled
+HEAT_SOURCES = (SOURCE_DISTRICT, SOURCE_GAS, SOURCE_HEAT_PUMP, SOURCE_BOILER)
+# what to control for a new source while the return limit, which only district heating has, is chosen
+SOURCE_CONTROL = {SOURCE_GAS: CONTROL_SUPPLY, SOURCE_HEAT_PUMP: CONTROL_SUPPLY, SOURCE_BOILER: CONTROL_NONE}
+# kWh of heat from a unit on the meter (m³ gas, litre oil, kWh power), and the price of that unit
+CONF_HEAT_PER_UNIT = "heat_per_unit"
+CONF_FUEL_PRICE = "fuel_price"
+HEAT_PER_UNIT = {SOURCE_GAS: 10.5, SOURCE_HEAT_PUMP: 3.0, SOURCE_BOILER: 8.5}
+# the share of the heat put back after a setback that is lost: hotter water lowers a heat pump's efficiency and a
+# condensing boiler's gain
+RECOVERY_LOSS = {SOURCE_GAS: 0.05, SOURCE_HEAT_PUMP: 0.15}
 
 # Meter data
 CONF_HEAT_ENERGY = "heat_energy_entity_id"
@@ -142,6 +161,7 @@ CONF_FIXED_CHARGES_PER_YEAR = "fixed_charges_per_year"
 CONF_POWER_PRICE = "power_price_entity_id"
 
 PLANT_KEYS = (
+    CONF_HEAT_SOURCE,
     CONF_SUPPLY,
     CONF_RETURN,
     CONF_OUTDOOR,
@@ -155,7 +175,7 @@ PLANT_KEYS = (
     CONF_RETURN_LIMIT_MIN,
     CONF_RETURN_LIMIT_MAX,
 )
-METER_KEYS = (CONF_HEAT_ENERGY, CONF_METER_LAG, CONF_EXPECTED_RETURN, CONF_RETURN_TARIFF, CONF_TARGET_RETURN)
+METER_KEYS = (CONF_HEAT_ENERGY, CONF_HEAT_PER_UNIT, CONF_METER_LAG, CONF_EXPECTED_RETURN, CONF_RETURN_TARIFF, CONF_TARGET_RETURN)
 ECONOMY_KEYS = (
     CONF_HEAT_PRICE,
     CONF_RETURN_PENALTY,
@@ -168,7 +188,17 @@ ECONOMY_KEYS = (
     CONF_SETPOINT_MARGIN,
     CONF_ACONTO_PER_MONTH,
     CONF_FIXED_CHARGES_PER_YEAR,
+    CONF_FUEL_PRICE,
 )
+# the settings that only some heat sources have
+SOURCE_SETTINGS = {
+    CONF_HEAT_PRICE: (SOURCE_DISTRICT,),
+    CONF_RETURN_PENALTY: (SOURCE_DISTRICT,),
+    CONF_RECOVERY_RETURN_RISE: (SOURCE_DISTRICT,),
+    CONF_TARGET_RETURN: (SOURCE_DISTRICT, SOURCE_GAS),
+    CONF_FUEL_PRICE: (SOURCE_GAS, SOURCE_HEAT_PUMP, SOURCE_BOILER),
+    CONF_HEAT_PER_UNIT: (SOURCE_GAS, SOURCE_HEAT_PUMP, SOURCE_BOILER),
+}
 
 # Thermostat control (controller.py)
 CONF_RECOVERY_MODE = "recovery_mode"
@@ -265,6 +295,35 @@ CONF_DASHBOARD = "dashboard"
 DEFAULT_HEAT_UP_RATE = 1.0  # K/h
 
 
+def heat_per_unit(options: dict[str, Any]) -> float:
+    """The kWh of heat a unit on the meter gives: 1 for district heating, whose meter counts heat, and until it is entered
+    (a guess of 3 or 10 would make the heat and the savings that much larger for a meter that counts heat)."""
+    if options.get(CONF_HEAT_SOURCE, SOURCE_DISTRICT) == SOURCE_DISTRICT:
+        return 1.0
+    return float(options.get(CONF_HEAT_PER_UNIT) or 1.0)
+
+
+def heat_price(options: dict[str, Any]) -> float:
+    """The price of a kWh of heat in the rooms. A fuel's comes from the price of its unit."""
+    district = options.get(CONF_HEAT_SOURCE, SOURCE_DISTRICT) == SOURCE_DISTRICT
+    if district or options.get(CONF_FUEL_PRICE) is None or not options.get(CONF_HEAT_PER_UNIT):
+        return float(options[CONF_HEAT_PRICE])
+    return float(options[CONF_FUEL_PRICE]) / heat_per_unit(options)
+
+
+def source_options(options: dict[str, Any]) -> dict[str, Any]:
+    """The options in use: without a return tariff and a return limit for a heat source that has none, though they are
+    still stored."""
+    source = options.get(CONF_HEAT_SOURCE, SOURCE_DISTRICT)
+    if source == SOURCE_DISTRICT:
+        return options
+    hidden = (CONF_RETURN_TARIFF, CONF_EXPECTED_RETURN)
+    used = {**{key: value for key, value in options.items() if key not in hidden}, CONF_RETURN_PENALTY: 0.0}
+    if used.get(CONF_CONTROL_MODE) == CONTROL_RETURN:
+        used[CONF_CONTROL_MODE] = SOURCE_CONTROL[source]
+    return used
+
+
 def presence_entities(options: dict[str, Any]) -> list[str]:
     """The entities that say who is home (one alone was stored by an earlier version)."""
     chosen = options.get(CONF_PRESENCE) or []
@@ -283,6 +342,7 @@ def night_times(options: dict[str, Any]) -> tuple[tuple[time, ...], tuple[time, 
 def default_options() -> dict[str, Any]:
     """Options with a default value (entity ids have none)."""
     return {
+        CONF_HEAT_SOURCE: SOURCE_DISTRICT,
         CONF_CONTROL_MODE: CONTROL_RETURN,
         CONF_SUPPLY_MIN: 20.0,
         CONF_SUPPLY_MAX: 80.0,

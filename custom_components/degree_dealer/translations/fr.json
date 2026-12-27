@@ -12,6 +12,7 @@
         "title": "Installation de chauffage",
         "description": "Les capteurs de votre régulateur de chauffage, et ce qu’il peut commander. Le chauffage urbain directement raccordé ne peut en général que limiter la température de retour; une boucle de mélange, un échangeur, une chaudière ou une pompe à chaleur commande le départ.",
         "data": {
+          "heat_source": "Source de chaleur",
           "supply_temperature_entity_id": "Température de départ",
           "return_temperature_entity_id": "Température de retour",
           "outdoor_temperature_entity_id": "Température extérieure (facultative)",
@@ -26,8 +27,9 @@
           "supply_max_temperature": "Température de départ maximale"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Température mesurée de départ vers les radiateurs.",
-          "return_temperature_entity_id": "Température mesurée de retour des radiateurs.",
+          "heat_source": "Ce qui chauffe la maison. Cela détermine les données demandées et s’il existe un tarif de retour.",
+          "supply_temperature_entity_id": "Température mesurée de départ vers les radiateurs. Obligatoire pour le chauffage urbain, facultatif sinon.",
+          "return_temperature_entity_id": "Température mesurée de retour des radiateurs. Obligatoire pour le chauffage urbain, facultatif sinon.",
           "outdoor_temperature_entity_id": "Capteur de température extérieure. Celui-ci ou une entité météo est requis.",
           "weather_entity_id": "Utilisée pour la température extérieure lorsqu’aucun capteur extérieur n’est choisi. Si elle a une prévision horaire, l’abaissement nocturne l’utilise aussi avec un capteur extérieur et ajoute à la température extérieure actuelle la variation prévue d’ici la nuit.",
           "sun_entity_id": "À quel point la journée est ensoleillée, pour le calcul de déperdition: la puissance produite par les panneaux solaires (l’entrée DC, sans batterie) ou un capteur d’ensoleillement. Sans lui, le soleil est calculé à partir de la couverture nuageuse de la météo. La nuit il compte pour 0, même tant que l’onduleur n’a pas de valeur.",
@@ -65,7 +67,7 @@
         "data_description": {
           "climate_entity_ids": "Thermostats de radiateur ou autres entités climatiques de la pièce.",
           "temperature_entity_ids": "La moyenne sert de température de la pièce. Sans eux, la température propre aux thermostats est utilisée.",
-          "valve_entity_ids": "Capteurs de l’ouverture de vanne ou de la demande de chauffage en pourcentage (0-100 %). La plus haute est utilisée. Sans eux, l’état chauffe/repos des thermostats est utilisé.",
+          "valve_entity_ids": "Capteurs de l’ouverture de vanne ou de la demande de chauffage en pourcentage (0-100 %). La plus haute est utilisée. Sans eux, l’état chauffe/repos des thermostats est utilisé. Une entité number ou valve qui règle l’ouverture de la vanne (0-100 %) peut aussi être commandée directement: activez ensuite Commander la vanne directement pour la pièce.",
           "opening_entity_ids": "Une fois ouvert depuis 3 minutes, la pièce suspend l'apprentissage et ne décide pas de la température de départ. Une porte ouverte brièvement ne compte pas. Si le contact ne répond plus, son dernier état est conservé pendant 6 heures.",
           "motion_entity_ids": "Indique si la pièce est utilisée (servira plus tard aux abaissements par pièce).",
           "humidity_entity_ids": "Affichée avec la pièce (servira plus tard à la protection contre la moisissure).",
@@ -80,13 +82,15 @@
         "description": "Données facultatives de votre compteur de chaleur ou de votre fournisseur. Elles servent à apprendre combien de chaleur la maison perd par degré.",
         "data": {
           "heat_energy_entity_id": "Compteur de chaleur (facultatif)",
+          "heat_per_unit": "Chaleur par unité du compteur",
           "meter_lag_days": "Retard des données du compteur",
           "expected_return_entity_id": "Température de retour prévue (facultative)",
           "return_tariff_entity_id": "Tarif de température de retour (facultatif)",
           "target_return_temperature": "Objectif de température de retour"
         },
         "data_description": {
-          "heat_energy_entity_id": "Un capteur d’énergie de Dansk Fjernvarme, par exemple Energy (latest day): la chaleur de chaque jour est alors lue dans sa statistique quotidienne, aussi loin qu’elle remonte. Sinon, un capteur avec la lecture du compteur en Wh, kWh, MWh, MJ ou GJ (un total qui augmente), ou un capteur avec la chaleur d’un jour et ce jour dans un attribut de date.",
+          "heat_energy_entity_id": "Un capteur d’énergie de Dansk Fjernvarme, par exemple Energy (latest day): la chaleur de chaque jour est alors lue dans sa statistique quotidienne, aussi loin qu’elle remonte. Sinon, un capteur avec la lecture du compteur en Wh, kWh, MWh, MJ ou GJ (un total qui augmente), ou un capteur avec la chaleur d’un jour et ce jour dans un attribut de date. Pour le gaz ou une chaudière, aussi un capteur de la consommation en m³, ft³, CCF, MCF, L, gal ou kg.",
+          "heat_per_unit": "Combien de kWh de chaleur la maison reçoit d’une unité du compteur: environ 10,5 par m³ de gaz, 8,5 par litre de fioul, 4,5 par kg de granulés et, pour une pompe à chaleur, son rendement annuel (environ 3 par kWh d’électricité). Mettez 1 si le compteur mesure la chaleur elle-même. Environ 1 aussi pour le gaz mesuré en kWh.",
           "meter_lag_days": "Jours de retard de l’arrivée des relevés du compteur. 0 pour un compteur local, souvent 1 pour des données du fournisseur. Non utilisé pour les jours avec une date.",
           "expected_return_entity_id": "La température de retour que votre fournisseur attend. Utilisée comme cible à la place de la valeur fixe.",
           "return_tariff_entity_id": "Le capteur de tarif Motivation de Dansk Fjernvarme. Le tarif se règle sur la température de retour de l’année: une baisse de nuit ne coûte du tarif que lorsqu’elle fait monter le retour de l’année au-dessus de la température de pénalité, et son prix par K remplace le tarif fixe. Si le fournisseur accorde un bonus, une baisse de nuit perd du bonus tant que le retour de l’année est sous la température de bonus. Il faut un compteur avec des données quotidiennes (par exemple celui de Dansk Fjernvarme), et il n’est fiable que tant que ces données ont au plus trois jours. Sans tarif utilisable, toute la hausse est facturée au tarif fixe ou au dernier prix du tarif, le plus élevé des deux.",
@@ -98,6 +102,7 @@
         "description": "Prix et limites pour l’abaissement nocturne. Les prix sont dans la devise de votre Home Assistant.",
         "data": {
           "heat_price": "Prix de la chaleur par kWh",
+          "fuel_price": "Prix par unité",
           "return_penalty": "Tarif de température de retour",
           "recovery_return_rise": "Hausse du retour pendant la remontée en température",
           "min_saving": "Économie minimale",
@@ -112,6 +117,7 @@
         },
         "data_description": {
           "heat_price": "Votre prix variable par kWh de chaleur, taxes incluses.",
+          "fuel_price": "Ce que coûte une unité du compteur, taxes incluses: un m³ de gaz, un litre de fioul, un kg de granulés ou un kWh d’électricité. Avec un compteur en Wh, MWh, MJ ou GJ : le prix par kWh.",
           "return_penalty": "Coût supplémentaire par K dont le retour dépasse le retour attendu, par MWh (tarif de motivation). Utilisé lorsqu’aucun tarif utilisable n’est disponible; une remontée est alors facturée pour toute sa hausse. 0 si votre fournisseur n’en a pas.",
           "recovery_return_rise": "De combien de K la température de retour monte pendant que la maison se réchauffe après un abaissement.",
           "min_saving": "Un abaissement n’est conseillé que s’il économise au moins ceci par nuit.",
@@ -164,7 +170,9 @@
       "room_empty": "Choisissez au moins un thermostat ou un capteur de température.",
       "limits_reversed": "La limite la plus basse doit être inférieure à la plus haute.",
       "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce.",
-      "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce."
+      "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce.",
+      "plant_sensors_required": "Le chauffage urbain nécessite les capteurs de départ et de retour.",
+      "valve_twice": "La vanne est déjà utilisée dans une autre pièce."
     }
   },
   "options": {
@@ -173,6 +181,7 @@
         "title": "Installation de chauffage",
         "description": "Les capteurs de votre régulateur de chauffage, et ce qu’il peut commander. Le chauffage urbain directement raccordé ne peut en général que limiter la température de retour; une boucle de mélange, un échangeur, une chaudière ou une pompe à chaleur commande le départ.",
         "data": {
+          "heat_source": "Source de chaleur",
           "supply_temperature_entity_id": "Température de départ",
           "return_temperature_entity_id": "Température de retour",
           "outdoor_temperature_entity_id": "Température extérieure (facultative)",
@@ -187,8 +196,9 @@
           "supply_max_temperature": "Température de départ maximale"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Température mesurée de départ vers les radiateurs.",
-          "return_temperature_entity_id": "Température mesurée de retour des radiateurs.",
+          "heat_source": "Ce qui chauffe la maison. Cela détermine les données demandées et s’il existe un tarif de retour.",
+          "supply_temperature_entity_id": "Température mesurée de départ vers les radiateurs. Obligatoire pour le chauffage urbain, facultatif sinon.",
+          "return_temperature_entity_id": "Température mesurée de retour des radiateurs. Obligatoire pour le chauffage urbain, facultatif sinon.",
           "outdoor_temperature_entity_id": "Capteur de température extérieure. Celui-ci ou une entité météo est requis.",
           "weather_entity_id": "Utilisée pour la température extérieure lorsqu’aucun capteur extérieur n’est choisi. Si elle a une prévision horaire, l’abaissement nocturne l’utilise aussi avec un capteur extérieur et ajoute à la température extérieure actuelle la variation prévue d’ici la nuit.",
           "sun_entity_id": "À quel point la journée est ensoleillée, pour le calcul de déperdition: la puissance produite par les panneaux solaires (l’entrée DC, sans batterie) ou un capteur d’ensoleillement. Sans lui, le soleil est calculé à partir de la couverture nuageuse de la météo. La nuit il compte pour 0, même tant que l’onduleur n’a pas de valeur.",
@@ -226,7 +236,7 @@
         "data_description": {
           "climate_entity_ids": "Thermostats de radiateur ou autres entités climatiques de la pièce.",
           "temperature_entity_ids": "La moyenne sert de température de la pièce. Sans eux, la température propre aux thermostats est utilisée.",
-          "valve_entity_ids": "Capteurs de l’ouverture de vanne ou de la demande de chauffage en pourcentage (0-100 %). La plus haute est utilisée. Sans eux, l’état chauffe/repos des thermostats est utilisé.",
+          "valve_entity_ids": "Capteurs de l’ouverture de vanne ou de la demande de chauffage en pourcentage (0-100 %). La plus haute est utilisée. Sans eux, l’état chauffe/repos des thermostats est utilisé. Une entité number ou valve qui règle l’ouverture de la vanne (0-100 %) peut aussi être commandée directement: activez ensuite Commander la vanne directement pour la pièce.",
           "opening_entity_ids": "Une fois ouvert depuis 3 minutes, la pièce suspend l'apprentissage et ne décide pas de la température de départ. Une porte ouverte brièvement ne compte pas. Si le contact ne répond plus, son dernier état est conservé pendant 6 heures.",
           "motion_entity_ids": "Indique si la pièce est utilisée (servira plus tard aux abaissements par pièce).",
           "humidity_entity_ids": "Affichée avec la pièce (servira plus tard à la protection contre la moisissure).",
@@ -241,13 +251,15 @@
         "description": "Données facultatives de votre compteur de chaleur ou de votre fournisseur. Elles servent à apprendre combien de chaleur la maison perd par degré.",
         "data": {
           "heat_energy_entity_id": "Compteur de chaleur (facultatif)",
+          "heat_per_unit": "Chaleur par unité du compteur",
           "meter_lag_days": "Retard des données du compteur",
           "expected_return_entity_id": "Température de retour prévue (facultative)",
           "return_tariff_entity_id": "Tarif de température de retour (facultatif)",
           "target_return_temperature": "Objectif de température de retour"
         },
         "data_description": {
-          "heat_energy_entity_id": "Un capteur d’énergie de Dansk Fjernvarme, par exemple Energy (latest day): la chaleur de chaque jour est alors lue dans sa statistique quotidienne, aussi loin qu’elle remonte. Sinon, un capteur avec la lecture du compteur en Wh, kWh, MWh, MJ ou GJ (un total qui augmente), ou un capteur avec la chaleur d’un jour et ce jour dans un attribut de date.",
+          "heat_energy_entity_id": "Un capteur d’énergie de Dansk Fjernvarme, par exemple Energy (latest day): la chaleur de chaque jour est alors lue dans sa statistique quotidienne, aussi loin qu’elle remonte. Sinon, un capteur avec la lecture du compteur en Wh, kWh, MWh, MJ ou GJ (un total qui augmente), ou un capteur avec la chaleur d’un jour et ce jour dans un attribut de date. Pour le gaz ou une chaudière, aussi un capteur de la consommation en m³, ft³, CCF, MCF, L, gal ou kg.",
+          "heat_per_unit": "Combien de kWh de chaleur la maison reçoit d’une unité du compteur: environ 10,5 par m³ de gaz, 8,5 par litre de fioul, 4,5 par kg de granulés et, pour une pompe à chaleur, son rendement annuel (environ 3 par kWh d’électricité). Mettez 1 si le compteur mesure la chaleur elle-même. Environ 1 aussi pour le gaz mesuré en kWh.",
           "meter_lag_days": "Jours de retard de l’arrivée des relevés du compteur. 0 pour un compteur local, souvent 1 pour des données du fournisseur. Non utilisé pour les jours avec une date.",
           "expected_return_entity_id": "La température de retour que votre fournisseur attend. Utilisée comme cible à la place de la valeur fixe.",
           "return_tariff_entity_id": "Le capteur de tarif Motivation de Dansk Fjernvarme. Le tarif se règle sur la température de retour de l’année: une baisse de nuit ne coûte du tarif que lorsqu’elle fait monter le retour de l’année au-dessus de la température de pénalité, et son prix par K remplace le tarif fixe. Si le fournisseur accorde un bonus, une baisse de nuit perd du bonus tant que le retour de l’année est sous la température de bonus. Il faut un compteur avec des données quotidiennes (par exemple celui de Dansk Fjernvarme), et il n’est fiable que tant que ces données ont au plus trois jours. Sans tarif utilisable, toute la hausse est facturée au tarif fixe ou au dernier prix du tarif, le plus élevé des deux.",
@@ -259,6 +271,7 @@
         "description": "Prix et limites pour l’abaissement nocturne. Les prix sont dans la devise de votre Home Assistant.",
         "data": {
           "heat_price": "Prix de la chaleur par kWh",
+          "fuel_price": "Prix par unité",
           "return_penalty": "Tarif de température de retour",
           "recovery_return_rise": "Hausse du retour pendant la remontée en température",
           "min_saving": "Économie minimale",
@@ -273,6 +286,7 @@
         },
         "data_description": {
           "heat_price": "Votre prix variable par kWh de chaleur, taxes incluses.",
+          "fuel_price": "Ce que coûte une unité du compteur, taxes incluses: un m³ de gaz, un litre de fioul, un kg de granulés ou un kWh d’électricité. Avec un compteur en Wh, MWh, MJ ou GJ : le prix par kWh.",
           "return_penalty": "Coût supplémentaire par K dont le retour dépasse le retour attendu, par MWh (tarif de motivation). Utilisé lorsqu’aucun tarif utilisable n’est disponible; une remontée est alors facturée pour toute sa hausse. 0 si votre fournisseur n’en a pas.",
           "recovery_return_rise": "De combien de K la température de retour monte pendant que la maison se réchauffe après un abaissement.",
           "min_saving": "Un abaissement n’est conseillé que s’il économise au moins ceci par nuit.",
@@ -325,10 +339,20 @@
       "room_empty": "Choisissez au moins un thermostat ou un capteur de température.",
       "limits_reversed": "La limite la plus basse doit être inférieure à la plus haute.",
       "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce.",
-      "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce."
+      "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce.",
+      "plant_sensors_required": "Le chauffage urbain nécessite les capteurs de départ et de retour.",
+      "valve_twice": "La vanne est déjà utilisée dans une autre pièce."
     }
   },
   "selector": {
+    "heat_source": {
+      "options": {
+        "district_heating": "Chauffage urbain",
+        "gas_boiler": "Gaz naturel",
+        "heat_pump": "Pompe à chaleur",
+        "boiler": "Chaudière (fioul, bois, granulés)"
+      }
+    },
     "control_mode": {
       "options": {
         "return": "Limite de retour (chauffage urbain directement raccordé)",
@@ -440,6 +464,9 @@
       "room_control": {
         "name": "{room}: Commander les thermostats"
       },
+      "valve_control": {
+        "name": "{room}: Commander la vanne directement"
+      },
       "exclude_from_supply": {
         "name": "{room}: Exclure de la recommandation"
       },
@@ -510,6 +537,12 @@
       },
       "heat_price": {
         "name": "Prix de la chaleur par kWh"
+      },
+      "fuel_price": {
+        "name": "Prix par unité"
+      },
+      "heat_per_unit": {
+        "name": "Chaleur par unité du compteur"
       },
       "return_penalty": {
         "name": "Tarif de température de retour"
@@ -651,6 +684,15 @@
       }
     },
     "select": {
+      "heat_source": {
+        "name": "Source de chaleur",
+        "state": {
+          "district_heating": "Chauffage urbain",
+          "gas_boiler": "Gaz naturel",
+          "heat_pump": "Pompe à chaleur",
+          "boiler": "Chaudière (fioul, bois, granulés)"
+        }
+      },
       "house_mode": {
         "name": "Mode de la maison",
         "state": {
@@ -770,6 +812,10 @@
       "title": "Un thermostat n’accepte pas sa consigne",
       "description": "Degree Dealer a envoyé une consigne trois fois sans que le thermostat l’affiche: {thermostats}. Vérifiez qu’il est en ligne, que sa pile est bonne et qu’il autorise cette température. Degree Dealer réessaie toutes les heures; ce message disparaît dès que cela fonctionne."
     },
+    "valve_not_keeping": {
+      "title": "Une vanne ne garde pas son ouverture",
+      "description": "Degree Dealer commande ces vannes directement, mais elles ne gardent pas l’ouverture envoyée: {valves}. Le thermostat déplace sans doute la vanne lui-même. La pièce est maintenant commandée par la consigne du thermostat, et la vanne sera réessayée après un jour. Si cela se répète, désactivez Commander la vanne directement pour la pièce."
+    },
     "cold_radiator": {
       "title": "Un radiateur ne chauffe pas",
       "description": "{rooms} : la vanne est ouverte depuis des heures et le départ est chaud, mais le radiateur reste froid. Purgez-le et vérifiez que la tige de la vanne n’est pas bloquée et que le té de réglage est ouvert. Si la plupart des radiateurs sont froids, vérifiez plutôt la pompe et le départ."
@@ -820,6 +866,9 @@
     },
     "not_a_weekly_plan": {
       "message": "Choisissez le capteur du programme hebdomadaire de Degree Dealer."
+    },
+    "plant_sensors_required": {
+      "message": "Le chauffage urbain nécessite les capteurs de départ et de retour."
     }
   },
   "services": {

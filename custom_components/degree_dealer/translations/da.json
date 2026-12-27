@@ -12,6 +12,7 @@
         "title": "Varmeanlæg",
         "description": "Sensorerne fra din varmestyring, og hvad den kan styre. Direkte koblet fjernvarme kan som regel kun begrænse returtemperaturen; en shunt, varmeveksler, kedel eller varmepumpe styrer fremløbet.",
         "data": {
+          "heat_source": "Varmekilde",
           "supply_temperature_entity_id": "Fremløbstemperatur",
           "return_temperature_entity_id": "Returtemperatur",
           "outdoor_temperature_entity_id": "Udetemperatur (valgfri)",
@@ -26,8 +27,9 @@
           "supply_max_temperature": "Højeste fremløbstemperatur"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Målt fremløbstemperatur til radiatorerne.",
-          "return_temperature_entity_id": "Målt returtemperatur fra radiatorerne.",
+          "heat_source": "Hvad der varmer huset op. Det afgør, hvilke data der spørges om, og om der er en returtarif.",
+          "supply_temperature_entity_id": "Målt fremløbstemperatur til radiatorerne. Kræves ved fjernvarme; ellers valgfri.",
+          "return_temperature_entity_id": "Målt returtemperatur fra radiatorerne. Kræves ved fjernvarme; ellers valgfri.",
           "outdoor_temperature_entity_id": "Sensor med udetemperaturen. Denne eller en vejr-entitet skal vælges.",
           "weather_entity_id": "Bruges til udetemperaturen, når der ikke er valgt en udeføler. Har den en timeprognose, bruger natsænkningen den også sammen med en udeføler og lægger prognosens ændring fra nu til natten til den aktuelle udetemperatur.",
           "sun_entity_id": "Hvor solrig dagen er, til varmetabsberegningen: den effekt solcellerne producerer (DC-indgangen, uden batteri) eller en solindstrålingsføler. Uden den regnes solen ud fra vejrets skydække. Om natten tæller den som 0, også mens inverteren ikke har nogen værdi.",
@@ -65,7 +67,7 @@
         "data_description": {
           "climate_entity_ids": "Radiatortermostater eller andre climate-entiteter i rummet.",
           "temperature_entity_ids": "Gennemsnittet bruges som rumtemperatur. Uden dem bruges termostaternes egen temperatur.",
-          "valve_entity_ids": "Sensorer med ventilåbning eller varmebehov i procent (0-100 %). Den højeste bruges. Uden dem bruges termostaternes varmer/hviler-tilstand.",
+          "valve_entity_ids": "Sensorer med ventilåbning eller varmebehov i procent (0-100 %). Den højeste bruges. Uden dem bruges termostaternes varmer/hviler-tilstand. En number- eller valve-entitet, der bestemmer, hvor meget ventilen åbner (0-100 %), kan også styres direkte: slå bagefter Styr ventilen direkte til for rummet.",
           "opening_entity_ids": "Når en har været åben i 3 minutter, holder rummet op med at lære og bestemmer ikke fremløbstemperaturen. En dør, der kun er åbnet kort, tæller ikke. Holder kontakten op med at svare, huskes dens sidste tilstand i 6 timer.",
           "motion_entity_ids": "Viser om rummet er i brug (bruges senere til sænkning per rum).",
           "humidity_entity_ids": "Vises sammen med rummet (bruges senere til skimmelbeskyttelse).",
@@ -80,13 +82,15 @@
         "description": "Valgfri data fra din varmemåler eller dit forsyningsselskab. Bruges til at lære hvor meget varme huset taber per grad.",
         "data": {
           "heat_energy_entity_id": "Varmemåler (valgfri)",
+          "heat_per_unit": "Varme pr. enhed på måleren",
           "meter_lag_days": "Forsinkelse på målerdata",
           "expected_return_entity_id": "Forventet returtemperatur (valgfri)",
           "return_tariff_entity_id": "Returtemperatur-tarif (valgfri)",
           "target_return_temperature": "Mål for returtemperatur"
         },
         "data_description": {
-          "heat_energy_entity_id": "En energisensor fra Dansk Fjernvarme, f.eks. Energi (seneste døgn): så læses varmen for hver dag fra dens daglige statistik, så langt tilbage den går. Ellers en sensor med målerstanden i Wh, kWh, MWh, MJ eller GJ (en total der stiger), eller en sensor med én dags varme og dagen i en date-attribut.",
+          "heat_energy_entity_id": "En energisensor fra Dansk Fjernvarme, f.eks. Energi (seneste døgn): så læses varmen for hver dag fra dens daglige statistik, så langt tilbage den går. Ellers en sensor med målerstanden i Wh, kWh, MWh, MJ eller GJ (en total der stiger), eller en sensor med én dags varme og dagen i en date-attribut. Til gas eller fyr også en sensor med forbruget i m³, ft³, CCF, MCF, L, gal eller kg.",
+          "heat_per_unit": "Hvor mange kWh varme huset får af én enhed på måleren: ca. 10,5 pr. m³ gas, 8,5 pr. liter olie, 4,5 pr. kg træpiller, og for en varmepumpe dens årsvirkningsgrad (ca. 3 pr. kWh strøm). Brug 1, hvis måleren tæller selve varmen. Også ca. 1 for gas målt i kWh.",
           "meter_lag_days": "Antal dage målerdata kommer for sent. 0 for en lokal måler, ofte 1 for data fra forsyningsselskabet. Bruges ikke for dage med dato.",
           "expected_return_entity_id": "Den returtemperatur dit forsyningsselskab forventer. Bruges som mål i stedet for den faste værdi.",
           "return_tariff_entity_id": "Sensoren Motivationstarif fra Dansk Fjernvarme. Tariffen afregnes på årets returtemperatur: en natsænkning koster kun tarif, når den løfter årets retur over straftemperaturen, og dens pris per K erstatter den faste tarif. Giver forsyningen bonus, mister en natsænkning bonus, så længe årets retur ligger under bonustemperaturen. Den kræver en måler med daglige data (f.eks. fra Dansk Fjernvarme) og bruges kun, mens de data højst er tre dage gamle. Uden en brugbar tarif regnes hele stigningen med den faste tarif eller tariffens seneste pris, den højeste af dem.",
@@ -98,6 +102,7 @@
         "description": "Priser og grænser for natsænkningen. Priser er i din Home Assistant-valuta.",
         "data": {
           "heat_price": "Varmepris per kWh",
+          "fuel_price": "Pris pr. enhed",
           "return_penalty": "Returtemperatur-tarif",
           "recovery_return_rise": "Returstigning under genopvarmning",
           "min_saving": "Mindste besparelse",
@@ -112,6 +117,7 @@
         },
         "data_description": {
           "heat_price": "Din variable pris per kWh varme inkl. afgifter.",
+          "fuel_price": "Hvad én enhed på måleren koster inkl. afgifter: en m³ gas, en liter olie, et kg træpiller eller en kWh strøm. Med en måler i Wh, MWh, MJ eller GJ: prisen pr. kWh.",
           "return_penalty": "Ekstra pris per K returen er over den forventede retur, per MWh (motivationstarif). Bruges når der ikke er en brugbar tarif; en genopvarmning regnes så med hele sin stigning. 0 hvis dit værk ikke har en.",
           "recovery_return_rise": "Hvor mange K returtemperaturen stiger, mens huset varmes op igen efter en sænkning.",
           "min_saving": "En sænkning anbefales kun, når den sparer mindst dette per nat.",
@@ -164,7 +170,9 @@
       "room_empty": "Vælg mindst én termostat eller temperaturføler.",
       "limits_reversed": "Den laveste grænse skal være under den højeste.",
       "thermostat_twice": "En af termostaterne er allerede valgt til et andet rum.",
-      "heater_taken": "Den ekstra varmekilde bruges allerede som termostat eller i et andet rum."
+      "heater_taken": "Den ekstra varmekilde bruges allerede som termostat eller i et andet rum.",
+      "plant_sensors_required": "Fjernvarme kræver både en fremløbs- og en retursensor.",
+      "valve_twice": "Ventilen bruges allerede i et andet rum."
     }
   },
   "options": {
@@ -173,6 +181,7 @@
         "title": "Varmeanlæg",
         "description": "Sensorerne fra din varmestyring, og hvad den kan styre. Direkte koblet fjernvarme kan som regel kun begrænse returtemperaturen; en shunt, varmeveksler, kedel eller varmepumpe styrer fremløbet.",
         "data": {
+          "heat_source": "Varmekilde",
           "supply_temperature_entity_id": "Fremløbstemperatur",
           "return_temperature_entity_id": "Returtemperatur",
           "outdoor_temperature_entity_id": "Udetemperatur (valgfri)",
@@ -187,8 +196,9 @@
           "supply_max_temperature": "Højeste fremløbstemperatur"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Målt fremløbstemperatur til radiatorerne.",
-          "return_temperature_entity_id": "Målt returtemperatur fra radiatorerne.",
+          "heat_source": "Hvad der varmer huset op. Det afgør, hvilke data der spørges om, og om der er en returtarif.",
+          "supply_temperature_entity_id": "Målt fremløbstemperatur til radiatorerne. Kræves ved fjernvarme; ellers valgfri.",
+          "return_temperature_entity_id": "Målt returtemperatur fra radiatorerne. Kræves ved fjernvarme; ellers valgfri.",
           "outdoor_temperature_entity_id": "Sensor med udetemperaturen. Denne eller en vejr-entitet skal vælges.",
           "weather_entity_id": "Bruges til udetemperaturen, når der ikke er valgt en udeføler. Har den en timeprognose, bruger natsænkningen den også sammen med en udeføler og lægger prognosens ændring fra nu til natten til den aktuelle udetemperatur.",
           "sun_entity_id": "Hvor solrig dagen er, til varmetabsberegningen: den effekt solcellerne producerer (DC-indgangen, uden batteri) eller en solindstrålingsføler. Uden den regnes solen ud fra vejrets skydække. Om natten tæller den som 0, også mens inverteren ikke har nogen værdi.",
@@ -226,7 +236,7 @@
         "data_description": {
           "climate_entity_ids": "Radiatortermostater eller andre climate-entiteter i rummet.",
           "temperature_entity_ids": "Gennemsnittet bruges som rumtemperatur. Uden dem bruges termostaternes egen temperatur.",
-          "valve_entity_ids": "Sensorer med ventilåbning eller varmebehov i procent (0-100 %). Den højeste bruges. Uden dem bruges termostaternes varmer/hviler-tilstand.",
+          "valve_entity_ids": "Sensorer med ventilåbning eller varmebehov i procent (0-100 %). Den højeste bruges. Uden dem bruges termostaternes varmer/hviler-tilstand. En number- eller valve-entitet, der bestemmer, hvor meget ventilen åbner (0-100 %), kan også styres direkte: slå bagefter Styr ventilen direkte til for rummet.",
           "opening_entity_ids": "Når en har været åben i 3 minutter, holder rummet op med at lære og bestemmer ikke fremløbstemperaturen. En dør, der kun er åbnet kort, tæller ikke. Holder kontakten op med at svare, huskes dens sidste tilstand i 6 timer.",
           "motion_entity_ids": "Viser om rummet er i brug (bruges senere til sænkning per rum).",
           "humidity_entity_ids": "Vises sammen med rummet (bruges senere til skimmelbeskyttelse).",
@@ -241,13 +251,15 @@
         "description": "Valgfri data fra din varmemåler eller dit forsyningsselskab. Bruges til at lære hvor meget varme huset taber per grad.",
         "data": {
           "heat_energy_entity_id": "Varmemåler (valgfri)",
+          "heat_per_unit": "Varme pr. enhed på måleren",
           "meter_lag_days": "Forsinkelse på målerdata",
           "expected_return_entity_id": "Forventet returtemperatur (valgfri)",
           "return_tariff_entity_id": "Returtemperatur-tarif (valgfri)",
           "target_return_temperature": "Mål for returtemperatur"
         },
         "data_description": {
-          "heat_energy_entity_id": "En energisensor fra Dansk Fjernvarme, f.eks. Energi (seneste døgn): så læses varmen for hver dag fra dens daglige statistik, så langt tilbage den går. Ellers en sensor med målerstanden i Wh, kWh, MWh, MJ eller GJ (en total der stiger), eller en sensor med én dags varme og dagen i en date-attribut.",
+          "heat_energy_entity_id": "En energisensor fra Dansk Fjernvarme, f.eks. Energi (seneste døgn): så læses varmen for hver dag fra dens daglige statistik, så langt tilbage den går. Ellers en sensor med målerstanden i Wh, kWh, MWh, MJ eller GJ (en total der stiger), eller en sensor med én dags varme og dagen i en date-attribut. Til gas eller fyr også en sensor med forbruget i m³, ft³, CCF, MCF, L, gal eller kg.",
+          "heat_per_unit": "Hvor mange kWh varme huset får af én enhed på måleren: ca. 10,5 pr. m³ gas, 8,5 pr. liter olie, 4,5 pr. kg træpiller, og for en varmepumpe dens årsvirkningsgrad (ca. 3 pr. kWh strøm). Brug 1, hvis måleren tæller selve varmen. Også ca. 1 for gas målt i kWh.",
           "meter_lag_days": "Antal dage målerdata kommer for sent. 0 for en lokal måler, ofte 1 for data fra forsyningsselskabet. Bruges ikke for dage med dato.",
           "expected_return_entity_id": "Den returtemperatur dit forsyningsselskab forventer. Bruges som mål i stedet for den faste værdi.",
           "return_tariff_entity_id": "Sensoren Motivationstarif fra Dansk Fjernvarme. Tariffen afregnes på årets returtemperatur: en natsænkning koster kun tarif, når den løfter årets retur over straftemperaturen, og dens pris per K erstatter den faste tarif. Giver forsyningen bonus, mister en natsænkning bonus, så længe årets retur ligger under bonustemperaturen. Den kræver en måler med daglige data (f.eks. fra Dansk Fjernvarme) og bruges kun, mens de data højst er tre dage gamle. Uden en brugbar tarif regnes hele stigningen med den faste tarif eller tariffens seneste pris, den højeste af dem.",
@@ -259,6 +271,7 @@
         "description": "Priser og grænser for natsænkningen. Priser er i din Home Assistant-valuta.",
         "data": {
           "heat_price": "Varmepris per kWh",
+          "fuel_price": "Pris pr. enhed",
           "return_penalty": "Returtemperatur-tarif",
           "recovery_return_rise": "Returstigning under genopvarmning",
           "min_saving": "Mindste besparelse",
@@ -273,6 +286,7 @@
         },
         "data_description": {
           "heat_price": "Din variable pris per kWh varme inkl. afgifter.",
+          "fuel_price": "Hvad én enhed på måleren koster inkl. afgifter: en m³ gas, en liter olie, et kg træpiller eller en kWh strøm. Med en måler i Wh, MWh, MJ eller GJ: prisen pr. kWh.",
           "return_penalty": "Ekstra pris per K returen er over den forventede retur, per MWh (motivationstarif). Bruges når der ikke er en brugbar tarif; en genopvarmning regnes så med hele sin stigning. 0 hvis dit værk ikke har en.",
           "recovery_return_rise": "Hvor mange K returtemperaturen stiger, mens huset varmes op igen efter en sænkning.",
           "min_saving": "En sænkning anbefales kun, når den sparer mindst dette per nat.",
@@ -325,10 +339,20 @@
       "room_empty": "Vælg mindst én termostat eller temperaturføler.",
       "limits_reversed": "Den laveste grænse skal være under den højeste.",
       "thermostat_twice": "En af termostaterne er allerede valgt til et andet rum.",
-      "heater_taken": "Den ekstra varmekilde bruges allerede som termostat eller i et andet rum."
+      "heater_taken": "Den ekstra varmekilde bruges allerede som termostat eller i et andet rum.",
+      "plant_sensors_required": "Fjernvarme kræver både en fremløbs- og en retursensor.",
+      "valve_twice": "Ventilen bruges allerede i et andet rum."
     }
   },
   "selector": {
+    "heat_source": {
+      "options": {
+        "district_heating": "Fjernvarme",
+        "gas_boiler": "Naturgas",
+        "heat_pump": "Varmepumpe",
+        "boiler": "Fyr (olie, brænde, piller)"
+      }
+    },
     "control_mode": {
       "options": {
         "return": "Returtemperaturgrænse (direkte koblet fjernvarme)",
@@ -440,6 +464,9 @@
       "room_control": {
         "name": "{room}: Styr termostaterne"
       },
+      "valve_control": {
+        "name": "{room}: Styr ventilen direkte"
+      },
       "exclude_from_supply": {
         "name": "{room}: Hold ude af anbefalingen"
       },
@@ -510,6 +537,12 @@
       },
       "heat_price": {
         "name": "Varmepris per kWh"
+      },
+      "fuel_price": {
+        "name": "Pris pr. enhed"
+      },
+      "heat_per_unit": {
+        "name": "Varme pr. enhed på måleren"
       },
       "return_penalty": {
         "name": "Returtemperatur-tarif"
@@ -651,6 +684,15 @@
       }
     },
     "select": {
+      "heat_source": {
+        "name": "Varmekilde",
+        "state": {
+          "district_heating": "Fjernvarme",
+          "gas_boiler": "Naturgas",
+          "heat_pump": "Varmepumpe",
+          "boiler": "Fyr (olie, brænde, piller)"
+        }
+      },
       "house_mode": {
         "name": "Hustilstand",
         "state": {
@@ -770,6 +812,10 @@
       "title": "En termostat tager ikke imod sit setpunkt",
       "description": "Degree Dealer har sendt et setpunkt tre gange, uden at termostaten viser det: {thermostats}. Tjek at den er online, har batteri og tillader temperaturen. Degree Dealer prøver igen hver time, og meddelelsen forsvinder, når det lykkes."
     },
+    "valve_not_keeping": {
+      "title": "En ventil holder ikke sin åbning",
+      "description": "Degree Dealer styrer disse ventiler direkte, men de holder ikke den åbning, der er sendt: {valves}. Termostaten flytter sandsynligvis selv ventilen. Rummet styres nu med termostatens setpunkt, og ventilen prøves igen efter et døgn. Sker det igen og igen, så slå Styr ventilen direkte fra for rummet."
+    },
     "cold_radiator": {
       "title": "En radiator bliver ikke varm",
       "description": "{rooms}: ventilen har været åben i timevis, og fremløbet er varmt, men radiatoren forbliver kold. Udluft den, og tjek, at ventilstiften ikke sidder fast, og at returventilen er åben. Hvis de fleste radiatorer er kolde, så se på pumpen og fremløbet i stedet."
@@ -820,6 +866,9 @@
     },
     "not_a_weekly_plan": {
       "message": "Vælg Degree Dealers ugeplan-sensor."
+    },
+    "plant_sensors_required": {
+      "message": "Fjernvarme kræver både en fremløbs- og en retursensor."
     }
   },
   "services": {

@@ -46,6 +46,7 @@ from .const import (
     ROOM_AREA,
     ROOM_CLIMATES,
     ROOM_CONTROL,
+    ROOM_VALVE_CONTROL,
     ROOM_EXCLUDE,
     ROOM_HUMIDITY,
     ROOM_MOTION,
@@ -321,7 +322,8 @@ def _room_chart(texts: dict[str, str], room: dict[str, Any], unit: str) -> dict[
         series.append(
             _series(entity_id, "temperature", COLORS["setpoint"], f"{texts['room_setpoint']}{number(climates, index)}", unit, curve="stepline", stroke_dash=4, data_generator=ATTRIBUTE_JS.replace("KEY", "temperature"))
         )
-    for index, entity_id in enumerate(valves, 1):
+    # a valve entity's state is open or closed, not a number
+    for index, entity_id in enumerate((item for item in valves if not item.startswith("valve.")), 1):
         series.append(_series(entity_id, "percent", COLORS["demand"], f"{texts['room_demand']}{number(valves, index)}", "%", type="area", opacity=0.15, stroke_width=1, float_precision=0))
     for index, entity_id in enumerate(humidity, 1):
         series.append(_series(entity_id, "percent", COLORS["humidity"], f"{texts['room_humidity']}{number(humidity, index)}", "%", float_precision=0))
@@ -647,7 +649,7 @@ SETTINGS_GROUPS = (
         "group_money",
         "mdi:cash",
         (
-            ("section_prices", "mdi:cash", "easy_prices", (("number", "heat_price"), ("number", "aconto_per_month"), ("number", "fixed_charges_per_year"))),
+            ("section_prices", "mdi:cash", "easy_prices", (("number", "heat_price"), ("number", "fuel_price"), ("number", "heat_per_unit"), ("number", "aconto_per_month"), ("number", "fixed_charges_per_year"))),
             ("section_messages", "mdi:bell-outline", "help_messages", tuple(zip(("select", "switch", "switch"), MESSAGE_KEYS))),
         ),
     ),
@@ -660,6 +662,7 @@ SETTINGS_GROUPS = (
                 "mdi:radiator",
                 "easy_plant",
                 (
+                    ("select", "heat_source"),
                     ("select", "control_mode"),
                     ("number", "return_limit_min_temperature"),
                     ("number", "return_limit_max_temperature"),
@@ -694,7 +697,7 @@ ROOM_ENTITIES = (
     ("switch", "boost"),
     ("number", "offset"),
 )
-ROOM_SETTINGS = (("switch", ROOM_CONTROL), ("switch", ROOM_EXCLUDE))
+ROOM_SETTINGS = (("switch", ROOM_CONTROL), ("switch", ROOM_VALVE_CONTROL), ("switch", ROOM_EXCLUDE))
 
 
 def _section(cards: list[dict[str, Any]], span: int = 1) -> dict[str, Any]:

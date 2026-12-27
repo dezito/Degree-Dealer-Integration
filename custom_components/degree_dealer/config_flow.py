@@ -8,7 +8,7 @@ import voluptuous as vol
 from homeassistant import data_entry_flow
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
-from homeassistant.const import CONF_NAME
+from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar, entity_registry as er, selector
 
@@ -48,7 +48,21 @@ from .const import (
     CONF_SUN,
     CONF_WEATHER,
     CONTROL_KEYS,
+    CONF_FUEL_PRICE,
+    CONF_HEAT_PER_UNIT,
+    HEAT_PER_UNIT,
+    CONF_HEAT_SOURCE,
+    CONF_NIGHT_MODE,
+    NIGHT_ECONOMY,
     CONTROL_MODES,
+    CONTROL_RETURN,
+    HEAT_SOURCES,
+    SOURCE_CONTROL,
+    SOURCE_DISTRICT,
+    SOURCE_HEAT_PUMP,
+    SOURCE_SETTINGS,
+    heat_per_unit,
+    heat_price,
     DEFAULT_NAME,
     DOMAIN,
     ECONOMY_KEYS,
@@ -69,11 +83,14 @@ from .const import (
     ROOM_OPENINGS,
     ROOM_PRESENCE,
     ROOM_TEMPERATURES,
+    ROOM_VALVE_CONTROL,
     ROOM_VALVES,
     default_options,
     presence_entities,
 )
 from .discovery import discover_room
+from .meters import TO_KWH
+from .valves import room_valves, writable
 
 
 def _entity(domain: str | list[str], multiple: bool = False) -> selector.EntitySelector:
@@ -136,20 +153,37 @@ class _HeatingSteps:
     async def async_step_plant(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            if user_input[CONF_SUPPLY] == user_input[CONF_RETURN]:
+            source = user_input[CONF_HEAT_SOURCE]
+            if source != SOURCE_DISTRICT and user_input[CONF_CONTROL_MODE] == CONTROL_RETURN:
+                # only district heating is controlled by a return limit: what this source usually has
+                user_input = {**user_input, CONF_CONTROL_MODE: SOURCE_CONTROL[source]}
+            supply, back = user_input.get(CONF_SUPPLY), user_input.get(CONF_RETURN)
+            if source == SOURCE_DISTRICT and not (supply and back):
+                errors["base"] = "plant_sensors_required"
+            elif supply and supply == back:
                 errors["base"] = "same_entity"
             elif not user_input.get(CONF_OUTDOOR) and not user_input.get(CONF_WEATHER):
                 errors["base"] = "outdoor_required"
             elif _limits_reversed(user_input):
                 errors["base"] = "limits_reversed"
             else:
+                if source != self._options[CONF_HEAT_SOURCE]:
+                    # of the source before
+                    self._options.pop(CONF_FUEL_PRICE, None)
+                    self._options.pop(CONF_HEAT_PER_UNIT, None)
                 _replace(self._options, _shown_plant_keys(user_input.get(CONF_CONTROL_MODE)), user_input)
                 return await self.async_step_rooms()
         options = {**self._options, **(user_input or {})}
         schema = vol.Schema(
             {
-                vol.Required(CONF_SUPPLY, description=_suggested(options, CONF_SUPPLY)): _entity("sensor"),
-                vol.Required(CONF_RETURN, description=_suggested(options, CONF_RETURN)): _entity("sensor"),
+                vol.Required(CONF_HEAT_SOURCE, default=options[CONF_HEAT_SOURCE]): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=list(HEAT_SOURCES), translation_key=CONF_HEAT_SOURCE, mode=selector.SelectSelectorMode.LIST
+                    )
+                ),
+                # required for district heating only (checked above)
+                vol.Optional(CONF_SUPPLY, description=_suggested(options, CONF_SUPPLY)): _entity("sensor"),
+                vol.Optional(CONF_RETURN, description=_suggested(options, CONF_RETURN)): _entity("sensor"),
                 vol.Optional(CONF_OUTDOOR, description=_suggested(options, CONF_OUTDOOR)): _entity("sensor"),
                 vol.Optional(CONF_WEATHER, description=_suggested(options, CONF_WEATHER)): _entity("weather"),
                 vol.Optional(CONF_SUN, description=_suggested(options, CONF_SUN)): selector.EntitySelector(
@@ -209,6 +243,8 @@ class _HeatingSteps:
                 errors["base"] = "room_empty"
             elif {item for room in self._rooms for item in room.get(ROOM_CLIMATES, [])} & set(user_input.get(ROOM_CLIMATES) or []):
                 errors["base"] = "thermostat_twice"
+            elif {item for room in self._rooms for item in room.get(ROOM_VALVES, []) if writable(item)} & set(user_input.get(ROOM_VALVES) or []):
+                errors["base"] = "valve_twice"
             elif (heater := user_input.get(ROOM_HEATER)) and (
                 # a radiator thermostat cannot be the extra heat source too, and one source belongs to one room
                 heater in {item for room in self._rooms for item in (*room.get(ROOM_CLIMATES, []), room.get(ROOM_HEATER))}
@@ -222,8 +258,10 @@ class _HeatingSteps:
                 room = {ROOM_AREA: area_id, ROOM_EXCLUDE: bool(user_input.get(ROOM_EXCLUDE, False))}
                 room.update({key: list(user_input.get(key) or []) for key in ROOM_ENTITY_KEYS})
                 room[ROOM_CONTROL] = bool(user_input.get(ROOM_CONTROL, True))
+                before = next((item for item in self._options.get(CONF_ROOMS, []) if item[ROOM_AREA] == area_id), {})
+                if before.get(ROOM_VALVE_CONTROL) and room_valves(room):
+                    room[ROOM_VALVE_CONTROL] = True
                 if heater:
-                    before = next((item for item in self._options.get(CONF_ROOMS, []) if item[ROOM_AREA] == area_id), {})
                     if before.get(ROOM_HEATER) == heater:
                         room.update({key: before[key] for key in ROOM_HEATER_KEYS if key in before})
                     room[ROOM_HEATER] = heater
@@ -234,7 +272,7 @@ class _HeatingSteps:
         domains = {
             ROOM_CLIMATES: "climate",
             ROOM_TEMPERATURES: "sensor",
-            ROOM_VALVES: ["sensor", "number"],
+            ROOM_VALVES: ["sensor", "number", "valve"],
             ROOM_OPENINGS: "binary_sensor",
             ROOM_MOTION: "binary_sensor",
             ROOM_HUMIDITY: "sensor",
@@ -284,12 +322,17 @@ class _HeatingSteps:
     async def async_step_meter(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             user_input[CONF_METER_LAG] = int(user_input[CONF_METER_LAG])
-            _replace(self._options, METER_KEYS, user_input)
+            _replace(self._options, self._shown(METER_KEYS), user_input)
             return await self.async_step_economy()
         options = self._options
+        per_unit = options.get(CONF_HEAT_PER_UNIT) or HEAT_PER_UNIT.get(options[CONF_HEAT_SOURCE], 1.0)
+        if not options.get(CONF_HEAT_PER_UNIT) and (meter := self.hass.states.get(options.get(CONF_HEAT_ENERGY) or "")) is not None:  # type: ignore[attr-defined]
+            if meter.attributes.get(ATTR_UNIT_OF_MEASUREMENT) in TO_KWH:
+                per_unit = 1.0  # the meter from before the source was changed: it has counted heat until now
         schema = vol.Schema(
             {
                 vol.Optional(CONF_HEAT_ENERGY, description=_suggested(options, CONF_HEAT_ENERGY)): _entity("sensor"),
+                vol.Required(CONF_HEAT_PER_UNIT, default=per_unit): _number(0.1, 50, 0.1, "kWh"),
                 vol.Required(CONF_METER_LAG, default=options[CONF_METER_LAG]): _number(0, 7, 1, "d"),
                 vol.Optional(CONF_EXPECTED_RETURN, description=_suggested(options, CONF_EXPECTED_RETURN)): _entity(
                     ["sensor", "number", "input_number"]
@@ -298,7 +341,17 @@ class _HeatingSteps:
                 vol.Required(CONF_TARGET_RETURN, default=options[CONF_TARGET_RETURN]): _number(10, 80, 0.5, "°C"),
             }
         )
-        return self.async_show_form(step_id="meter", data_schema=schema)  # type: ignore[attr-defined]
+        return self.async_show_form(step_id="meter", data_schema=self._for_source(schema))  # type: ignore[attr-defined]
+
+    def _shown(self, keys: tuple[str, ...]) -> tuple[str, ...]:
+        """The fields the heat source has; a hidden one keeps its saved value."""
+        source = self._options[CONF_HEAT_SOURCE]
+        tariff = (CONF_EXPECTED_RETURN, CONF_RETURN_TARIFF) if source != SOURCE_DISTRICT else ()
+        return tuple(key for key in keys if source in SOURCE_SETTINGS.get(key, HEAT_SOURCES) and key not in tariff)
+
+    def _for_source(self, schema: vol.Schema) -> vol.Schema:
+        shown = self._shown(tuple(str(key) for key in schema.schema))
+        return vol.Schema({key: item for key, item in schema.schema.items() if str(key) in shown})
 
     @property
     def _has_heater(self) -> bool:
@@ -307,12 +360,15 @@ class _HeatingSteps:
     async def async_step_economy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             # the price of power is only asked for with an extra heat source; else it keeps its value
-            _replace(self._options, (*ECONOMY_KEYS, CONF_POWER_PRICE) if self._has_heater else ECONOMY_KEYS, user_input)
+            _replace(self._options, self._shown((*ECONOMY_KEYS, CONF_POWER_PRICE) if self._has_heater else ECONOMY_KEYS), user_input)
             return await self.async_step_control()
         options = self._options
         schema = vol.Schema(
             {
                 vol.Required(CONF_HEAT_PRICE, default=options[CONF_HEAT_PRICE]): _number(0, 100, 0.01),
+                vol.Required(
+                    CONF_FUEL_PRICE, default=options.get(CONF_FUEL_PRICE, round(heat_price(options) * heat_per_unit(options), 2))
+                ): _number(0, 1000, 0.01),
                 vol.Required(CONF_RETURN_PENALTY, default=options[CONF_RETURN_PENALTY]): _number(0, 1000, 0.1),
                 vol.Required(CONF_RECOVERY_RETURN_RISE, default=options[CONF_RECOVERY_RETURN_RISE]): _number(
                     0, 30, 0.5, "K"
@@ -336,7 +392,7 @@ class _HeatingSteps:
                     **schema.schema,
                 }
             )
-        return self.async_show_form(step_id="economy", data_schema=schema)  # type: ignore[attr-defined]
+        return self.async_show_form(step_id="economy", data_schema=self._for_source(schema))  # type: ignore[attr-defined]
 
     async def async_step_control(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Who lives in the house, for the control of the thermostats. The other settings of it are entities."""
@@ -385,6 +441,9 @@ class DegreeDealerConfigFlow(_HeatingSteps, ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="user", data_schema=schema)
 
     async def _async_finish(self) -> ConfigFlowResult:
+        if self._options[CONF_HEAT_SOURCE] == SOURCE_HEAT_PUMP:
+            # a deep setback seldom pays with a heat pump: only as deep as it does
+            self._options[CONF_NIGHT_MODE] = NIGHT_ECONOMY
         return self.async_create_entry(title=self._title, data={}, options=self._options)
 
 

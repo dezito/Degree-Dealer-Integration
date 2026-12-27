@@ -20,6 +20,7 @@ from .cards import async_load_cards, async_unload_cards
 from .const import (
     CONF_AWAY_TEMPERATURE,
     CONF_CONTROL_MODE,
+    CONF_HEAT_SOURCE,
     CONF_DASHBOARD,
     CONF_NIGHT_END,
     CONF_NIGHT_START,
@@ -34,15 +35,18 @@ from .const import (
     ROOM_AREA,
     ROOM_CLIMATES,
     ROOM_CONTROL,
+    ROOM_VALVE_CONTROL,
+    SOURCE_SETTINGS,
     ROOM_EXCLUDE,
     ROOM_HEATER,
     WEEKDAYS,
 )
-from .controller import ISSUE, control_store, controlled_rooms, room_unique_id
+from .controller import ISSUE, ISSUE_VALVE, control_store, controlled_rooms, room_unique_id
 from .coordinator import PROBLEM_ISSUES, DegreeDealerCoordinator
 from .dashboard import async_remove_dashboard, async_setup_dashboard
 from .dashboard_repair import async_clear_saved_copy_issue
 from .heater_control import ISSUE_STUCK, heater_rooms
+from .valves import room_valves
 from .notifier import notify_store
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -129,11 +133,14 @@ def _remove_old_rooms(hass: HomeAssistant, entry: DegreeDealerConfigEntry, optio
             keys.append(ROOM_CONTROL)
         if room[ROOM_AREA] in controlled:
             keys += ["room", "offset", "boost"]
+            if room_valves(room):
+                keys.append(ROOM_VALVE_CONTROL)
             if room.get(ROOM_HEATER):
                 keys.append("heater")
         wanted |= {room_unique_id(entry.entry_id, room[ROOM_AREA], key) for key in keys}
     unwanted = {f"{entry.entry_id}_{key}" for key, mode in LIMIT_MODES.items() if mode != options[CONF_CONTROL_MODE]}
     unwanted |= {f"{entry.entry_id}_{key}" for key in (CONF_NIGHT_START, CONF_NIGHT_END, CONF_PRESENCE, CONF_AWAY_TEMPERATURE)}
+    unwanted |= {f"{entry.entry_id}_{key}" for key, sources in SOURCE_SETTINGS.items() if options[CONF_HEAT_SOURCE] not in sources}
     if not heater_rooms(options):
         unwanted |= {f"{entry.entry_id}_{key}" for key in HEATER_KEYS}
     registry = er.async_get(hass)
@@ -155,12 +162,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
     """Delete what was learnt about the house and the edited dashboard together with the entry."""
     coordinator = DegreeDealerCoordinator(hass, entry)
     await coordinator.control.async_load()
-    if coordinator.control.enabled or coordinator.control.handing or any(state.on for state in coordinator.control.heaters.rooms.values()):
+    if coordinator.control.enabled or coordinator.control.handing or any(room.valves for room in coordinator.control.rooms.values()) or any(state.on for state in coordinator.control.heaters.rooms.values()):
         await coordinator.control.async_release()
     await coordinator.async_remove_store()
     await control_store(hass, entry.entry_id).async_remove()
     await notify_store(hass, entry.entry_id).async_remove()
-    for key in (ISSUE, ISSUE_STUCK, *PROBLEM_ISSUES):
+    for key in (ISSUE, ISSUE_VALVE, ISSUE_STUCK, *PROBLEM_ISSUES):
         async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
     await async_remove_dashboard(hass, entry.entry_id)
 
@@ -171,6 +178,12 @@ async def _async_options_changed(hass: HomeAssistant, entry: DegreeDealerConfigE
     before, after = coordinator.loaded_options, coordinator.options
     coordinator.loaded_options = after
     changed = {key for key in before.keys() | after.keys() if before.get(key) != after.get(key)}
+    if changed == {CONF_ROOMS}:
+        # the valve switch: a reload would leave the room alone until the next update
+        plain = [[{key: value for key, value in room.items() if key != ROOM_VALVE_CONTROL} for room in options[CONF_ROOMS]] for options in (before, after)]
+        if plain[0] == plain[1]:
+            await coordinator.async_apply_settings()
+            return
     if changed and changed <= set(LIVE_KEYS):
         await coordinator.async_apply_settings()
         return

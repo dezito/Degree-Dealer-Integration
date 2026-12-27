@@ -20,6 +20,8 @@ from homeassistant.helpers import entity_registry as er
 from .model import ReturnTariff
 
 TO_KWH = {"Wh": 0.001, "kWh": 1.0, "MWh": 1000.0, "GJ": 277.778, "MJ": 0.277778}
+# a fuel meter counts one of these; the kWh of heat of a unit is a setting (const.heat_per_unit)
+FUEL_UNITS = ("m³", "L", "ft³", "CCF", "MCF", "gal", "kg")
 # a district heating temperature outside this range is a missing value (utilities publish 0.0
 # for an empty field)
 PLAUSIBLE_TEMPERATURE = (5.0, 100.0)  # °C
@@ -49,6 +51,14 @@ def _float(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def energy_factor(unit: str | None, per_unit: float | None) -> float | None:
+    """kWh of heat from a unit of the meter; None: it cannot be read. per_unit: the kWh of heat a unit of fuel or a kWh of
+    power gives, None for a meter that counts the heat itself."""
+    if (known := TO_KWH.get(unit or "kWh")) is not None:
+        return known * (per_unit or 1.0)
+    return per_unit if unit in FUEL_UNITS else None
+
+
 def _day(value: Any) -> str | None:
     if value is None:
         return None
@@ -67,14 +77,14 @@ def is_per_day_sensor(state: State | None) -> bool:
     )
 
 
-def day_energy_kwh(state: State | None) -> dict[str, float]:
+def day_energy_kwh(state: State | None, per_unit: float | None = None) -> dict[str, float]:
     """{ISO date: kWh} from a per-day sensor (e.g. Dansk Fjernvarme's *energy, latest day*).
 
     0 kWh is how a day without data shows; no house uses no heat on a heating day.
     """
     if state is None or not is_per_day_sensor(state):
         return {}
-    factor = TO_KWH.get(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT, "kWh"))
+    factor = energy_factor(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT), per_unit)
     value = _float(state.state)
     day = _day(state.attributes.get("date"))
     if factor is None or value is None or value <= 0 or day is None:

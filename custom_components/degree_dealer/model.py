@@ -525,6 +525,8 @@ class SetbackInputs:
     fast_drop: float | None = None
     fast_time_constant: float | None = None
     slow_time_constant: float | None = None
+    # the share of the heat put back that is lost to hotter water (a heat pump, a condensing boiler)
+    recovery_loss: float = 0.0
 
     @property
     def two_stage(self) -> bool:
@@ -574,6 +576,13 @@ def _volume_factor(tariff: ReturnTariff | None, rise: float) -> float:
 
 
 def return_tariff_cost(inputs: SetbackInputs, recovery_kwh: float) -> float:
+    """What the recovery costs beside its heat: the return tariff, or the efficiency a heat pump or a condensing boiler loses
+    while it makes hotter water."""
+    lost = inputs.recovery_loss * inputs.heat_price * max(recovery_kwh, 0.0)
+    return _tariff_cost(inputs, recovery_kwh) + lost
+
+
+def _tariff_cost(inputs: SetbackInputs, recovery_kwh: float) -> float:
     """Extra return tariff caused by the recovery (marginal: only what it adds to the year's bill).
 
     The recovery raises the return by recovery_return_rise while it delivers recovery_kwh. The

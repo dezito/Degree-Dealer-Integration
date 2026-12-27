@@ -112,6 +112,7 @@ from .control import (
 from .learning import DROP_SETPOINT_MIN
 from .model import recovery_lead
 from .heater_control import STOP_TIMEOUT, HeaterControl, heater_rooms
+from .valves import VALVE_MARGIN, VALVE_SILENT, ValveControl
 from .weekly import EARLY_STOP, PREHEAT, Change, HousePlan, Level, act_ahead, house_plan, level_at, next_change, night_base, plan_date
 
 if TYPE_CHECKING:
@@ -127,6 +128,7 @@ OFFSET_MAX = 10.0  # K from the weekly plan
 # drive the offset to its limit
 SENSOR_SILENT = timedelta(hours=6)
 ISSUE = "thermostat_not_accepting"
+ISSUE_VALVE = "valve_not_keeping"
 
 
 def controlled_rooms(options: dict[str, Any]) -> list[dict[str, Any]]:
@@ -168,6 +170,7 @@ class ThermostatController:
         # thermostats taken out of the control that have not got the day temperature yet
         self.handing: dict[str, HandBack] = {}
         self.heaters = HeaterControl(self)
+        self.valves = ValveControl(self)
         self.summer = SummerStop()
         self.approach = Approach()
         self.days_off: set[date] = set()
@@ -238,19 +241,37 @@ class ThermostatController:
             await self._async_give_back()
 
     async def _async_give_back(self) -> None:
-        """The thermostats that were set lower for an extra heat source get the room back: it is off from now, and
-        nobody is there to raise them later."""
-        calls, now = [], dt_util.now()
-        for room in self.rooms.values():
-            for entity_id, backup in room.backup.items():
+        if calls := self._give_back(set(self.rooms)):
+            await self.async_save()
+            await asyncio.gather(*calls)
+
+    def _give_back(self, area_ids: set[str]) -> list[Any]:
+        """The thermostats that were set lower for an extra heat source, or higher for a valve set directly, get the room
+        back: nobody is there to do it later."""
+        driven = {area_id for area_id in area_ids if self.rooms[area_id].valve_driven}
+        # the valves themselves too: they would stay at the last opening
+        calls, now = self.valves.give_back_all(set(self.rooms) - area_ids), dt_util.now()
+        for area_id in area_ids:
+            room = self.rooms[area_id]
+            for entity_id in list(room.thermostats) if area_id in driven else list(room.backup):
+                backup = room.backup.get(entity_id, 0.0)
                 thermostat, state = room.thermostats.get(entity_id), self.hass.states.get(entity_id)
-                if not self.enabled or not backup or thermostat is None or thermostat.sent is None or state is None or not self._heats(state):
+                if not self.enabled or not (backup or area_id in driven) or thermostat is None or thermostat.sent is None or state is None or not self._heats(state):
                     continue
                 unit, step, low, high = self._limits(state)
                 reported = self._reported(state)
                 if reported is None or abs(reported - thermostat.sent) >= step / 2 + 0.01:
                     continue  # changed by hand, or not taken yet: the next start sorts it out
-                if thermostat.exercise:
+                if area_id in driven and not thermostat.exercise:
+                    # the setpoint without the margin that kept the thermostat from closing the valve
+                    goal, more = thermostat.target if thermostat.target is not None else room.target, 0.0
+                    if goal is None:
+                        continue
+                    goal += room.integral if self.coordinator.options[CONF_REGULATION] else 0.0
+                    before = TemperatureConverter.convert(goal, UnitOfTemperature.CELSIUS, unit)
+                    if not backup and thermostat.sent <= before:
+                        continue  # at frost for a window, or already there
+                elif thermostat.exercise:
                     # its valve is open for the exercise: the room's target, not that and a bit more
                     goal, more, thermostat.exercise = thermostat.target if thermostat.target is not None else room.target, 0.0, False
                     if goal is None:
@@ -262,9 +283,7 @@ class ThermostatController:
                 mark_sent(thermostat, now, wanted, step, reported)
                 calls.append(self._async_send(entity_id, wanted, unit, state))
             room.backup = {}
-        if calls:
-            await self.async_save()
-            await asyncio.gather(*calls)
+        return calls
 
     def room_is_away(self, area_id: str) -> bool:
         """Under control and at the away temperature because nobody uses the room."""
@@ -552,6 +571,8 @@ class ThermostatController:
             if self._writing():
                 self._release_removed()
             calls = self._hand_back(now) if self.ready else []
+            if self.ready:
+                calls += self.valves.give_back_all({room[ROOM_AREA] for room in controlled_rooms(self.coordinator.options)} if self.enabled else set())
             self.heaters.update_prices(now)
             for config in controlled_rooms(self.coordinator.options):
                 area_id = config[ROOM_AREA]
@@ -561,6 +582,10 @@ class ThermostatController:
                 except Exception:  # noqa: BLE001 - a fault in one room must not stop the others, nor leave its heater on
                     _LOGGER.exception("Controlling the thermostats of %s failed", area_id)
                     self.heaters.failed(area_id)
+                    try:
+                        calls += self._give_back({area_id}) if self.ready else []
+                    except Exception:  # noqa: BLE001 - as above
+                        _LOGGER.exception("Giving back the thermostats of %s failed", area_id)
             if self.ready:
                 calls += self.heaters.finish()
             if calls:
@@ -664,7 +689,12 @@ class ThermostatController:
         exact = room.target
         if options[CONF_REGULATION] and room.enabled and not resting and room.target is not None:
             offset = regulate(
-                room, now, self._trusted(reading, now), reading.demand if reading else None, window_open or exercising or backup > 0 or (reading is not None and reading.heater_on) or status is not None and (status.window_open or status.extra_heat)
+                room,
+                now,
+                self._trusted(reading, now),
+                # the opening sent is not a valve that cannot open further: the thermostat may hold it back
+                reading.demand if reading and not room.valve_driven else None,
+                window_open or exercising or backup > 0 or (reading is not None and reading.heater_on) or status is not None and (status.window_open or status.extra_heat),
             )
             exact = room.target + offset
         at_once = window_open or resting or not room.enabled
@@ -676,8 +706,19 @@ class ThermostatController:
             exact = max(FROST, min(max(lowest, floor or lowest), room.target)) if held_open and room.target is not None else FROST
         elif exact is not None and backup:
             exact = max(exact - backup, FROST)
+        # what the radiators should give, without the regulation's offset: the valves go by the room's own sensor
+        goal = exact if at_once else room.target if not backup or room.target is None else max(room.target - backup, FROST)
+        disturbed = at_once or backup > 0 or (reading is not None and reading.heater_on) or (status is not None and (status.window_open or status.extra_heat))
+        driven, valve_calls = self.valves.update_room(
+            now, config, room, self._trusted(reading, now, VALVE_SILENT), len(states) == len(self._thermostats(config)) > 0, goal, disturbed or exercising, exercising, at_once
+        )
+        if driven and not at_once and goal is not None:
+            # only the slow part of the regulation (a thermostat that measures too warm): the valve does the rest, and every
+            # setpoint sent costs battery
+            exact = min(goal + (room.integral if options[CONF_REGULATION] else 0.0) + VALVE_MARGIN, TARGET_MAX)
         # the radiators are set back, or get the room back, as soon as the extra heat source runs or stops
-        changed = {entity_id for entity_id in states if room.backup.get(entity_id, 0.0) != backup} if not at_once else set()
+        changed = {entity_id for entity_id in states if room.backup.get(entity_id, 0.0) != backup or driven != room.valve_driven} if not at_once else set()
+        room.valve_driven = driven
         room.backup = {entity_id: backup for entity_id in states} if backup else {}
         if exercising and exact is not None:
             warmest = max(exact, room.target or exact, temperature if temperature is not None else exact)
@@ -687,7 +728,7 @@ class ThermostatController:
             if (sent := self._decide(entity_id, room, state, exact, at_once or entity_id in changed, now, exercising)) is not None:
                 room.thermostats[entity_id].held = held_open
                 calls.append(self._async_send(entity_id, *sent, state))
-        return heater_calls + calls
+        return heater_calls + valve_calls + calls
 
     def _extra_heat(
         self,
@@ -731,13 +772,13 @@ class ThermostatController:
     def _writing(self) -> bool:
         return self.enabled and self.ready
 
-    def _trusted(self, reading: RoomReading | None, now: datetime) -> float | None:
+    def _trusted(self, reading: RoomReading | None, now: datetime, silent: timedelta = SENSOR_SILENT) -> float | None:
         """The room temperature the regulation may use: from the room's own sensors, still reporting."""
         if reading is None or reading.temperature is None or not reading.temperature_sources:
             return None
         for entity_id in reading.temperature_sources:
             state = self.hass.states.get(entity_id)
-            if entity_id.startswith("climate.") or state is None or now - state.last_reported > SENSOR_SILENT:
+            if entity_id.startswith("climate.") or state is None or now - state.last_reported > silent:
                 return None
         return reading.temperature
 
@@ -917,6 +958,7 @@ class ThermostatController:
             item.sent = sent  # done once the thermostat shows it
 
     def _update_issue(self) -> None:
+        self._update_valve_issue()
         issue_id = f"{ISSUE}_{self.entry_id}"
         if rejecting := self.rejecting():
             ir.async_create_issue(
@@ -927,6 +969,22 @@ class ThermostatController:
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=ISSUE,
                 translation_placeholders={"thermostats": ", ".join(rejecting)},
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def _update_valve_issue(self) -> None:
+        issue_id = f"{ISSUE_VALVE}_{self.entry_id}"
+        areas = {room[ROOM_AREA] for room in controlled_rooms(self.coordinator.options)} if self.enabled else set()
+        if valves := self.valves.not_keeping(areas):
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_VALVE,
+                translation_placeholders={"valves": ", ".join(valves)},
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -962,7 +1020,7 @@ class ThermostatController:
             self.enabled = False
             for item in self.handing.values():
                 item.tried_at = None  # now, also one that has failed before
-            if calls := self._hand_back(dt_util.now()):
+            if calls := self._hand_back(dt_util.now()) + self.valves.give_back_all(retry=True):
                 await asyncio.gather(*calls)
 
     def _release(self, room: RoomControl, keep: set[str]) -> None:

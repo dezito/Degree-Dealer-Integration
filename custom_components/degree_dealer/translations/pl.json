@@ -12,6 +12,7 @@
         "title": "Instalacja grzewcza",
         "description": "Czujniki twojego regulatora ogrzewania i to, czym może sterować. Ciepło sieciowe podłączone bezpośrednio zwykle może tylko ograniczać temperaturę powrotu; obieg mieszający, wymiennik ciepła, kocioł lub pompa ciepła sterują zasilaniem.",
         "data": {
+          "heat_source": "Źródło ciepła",
           "supply_temperature_entity_id": "Temperatura zasilania",
           "return_temperature_entity_id": "Temperatura powrotu",
           "outdoor_temperature_entity_id": "Temperatura zewnętrzna (opcjonalnie)",
@@ -26,8 +27,9 @@
           "supply_max_temperature": "Najwyższa temperatura zasilania"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Zmierzona temperatura zasilania grzejników.",
-          "return_temperature_entity_id": "Zmierzona temperatura powrotu z grzejników.",
+          "heat_source": "Co ogrzewa dom. Od tego zależy, o jakie dane pyta konfiguracja i czy istnieje taryfa za powrót.",
+          "supply_temperature_entity_id": "Zmierzona temperatura zasilania grzejników. Wymagane przy cieple sieciowym; w innych przypadkach opcjonalne.",
+          "return_temperature_entity_id": "Zmierzona temperatura powrotu z grzejników. Wymagane przy cieple sieciowym; w innych przypadkach opcjonalne.",
           "outdoor_temperature_entity_id": "Czujnik temperatury zewnętrznej. Wymagany jest ten czujnik lub encja pogody.",
           "weather_entity_id": "Używana jako temperatura zewnętrzna, gdy nie wybrano czujnika zewnętrznego. Jeśli ma prognozę godzinową, obniżenie nocne korzysta z niej także przy czujniku zewnętrznym i dodaje prognozowaną zmianę od teraz do nocy do bieżącej temperatury zewnętrznej.",
           "sun_entity_id": "Jak słoneczny jest dzień, do obliczenia strat ciepła: moc wytwarzana przez panele słoneczne (wejście DC, bez baterii) lub czujnik nasłonecznienia. Bez niego słońce jest wyliczane z zachmurzenia pogody. W nocy liczy się jako 0, także gdy falownik nie ma wartości.",
@@ -65,7 +67,7 @@
         "data_description": {
           "climate_entity_ids": "Termostaty grzejnikowe lub inne encje climate w pomieszczeniu.",
           "temperature_entity_ids": "Średnia jest używana jako temperatura pomieszczenia. Bez nich używana jest temperatura samych termostatów.",
-          "valve_entity_ids": "Czujniki z otwarciem zaworu lub zapotrzebowaniem na ciepło w procentach (0-100 %). Używana jest najwyższa wartość. Bez nich używany jest stan grzania/bezczynności termostatów.",
+          "valve_entity_ids": "Czujniki z otwarciem zaworu lub zapotrzebowaniem na ciepło w procentach (0-100 %). Używana jest najwyższa wartość. Bez nich używany jest stan grzania/bezczynności termostatów. Encją number lub valve, która ustawia otwarcie zaworu (0-100 %), można też sterować bezpośrednio: włącz potem dla pomieszczenia Steruj zaworem bezpośrednio.",
           "opening_entity_ids": "Gdy jedno jest otwarte przez 3 minuty, pokój wstrzymuje uczenie i nie decyduje o temperaturze zasilania. Drzwi otwarte tylko na chwilę się nie liczą. Gdy czujnik przestaje odpowiadać, jego ostatni stan jest zachowywany przez 6 godzin.",
           "motion_entity_ids": "Pokazuje, czy pomieszczenie jest używane (później do obniżenia w pomieszczeniu).",
           "humidity_entity_ids": "Pokazywane przy pomieszczeniu (później do ochrony przed pleśnią).",
@@ -80,13 +82,15 @@
         "description": "Opcjonalne dane z licznika ciepła lub od dostawcy. Służą do nauki, ile ciepła dom traci na stopień.",
         "data": {
           "heat_energy_entity_id": "Licznik ciepła (opcjonalnie)",
+          "heat_per_unit": "Ciepło z jednostki na liczniku",
           "meter_lag_days": "Opóźnienie danych licznika",
           "expected_return_entity_id": "Oczekiwana temperatura powrotu (opcjonalnie)",
           "return_tariff_entity_id": "Taryfa za temperaturę powrotu (opcjonalnie)",
           "target_return_temperature": "Cel temperatury powrotu"
         },
         "data_description": {
-          "heat_energy_entity_id": "Czujnik energii z Dansk Fjernvarme, np. Energy (latest day): ciepło każdego dnia jest wtedy odczytywane z jego dziennej statystyki, tak daleko wstecz, jak sięga. W przeciwnym razie czujnik ze stanem licznika w Wh, kWh, MWh, MJ lub GJ (rosnąca suma) albo czujnik z ciepłem jednego dnia i tym dniem w atrybucie date.",
+          "heat_energy_entity_id": "Czujnik energii z Dansk Fjernvarme, np. Energy (latest day): ciepło każdego dnia jest wtedy odczytywane z jego dziennej statystyki, tak daleko wstecz, jak sięga. W przeciwnym razie czujnik ze stanem licznika w Wh, kWh, MWh, MJ lub GJ (rosnąca suma) albo czujnik z ciepłem jednego dnia i tym dniem w atrybucie date. Dla gazu lub kotła także czujnik zużycia w m³, ft³, CCF, MCF, L, gal lub kg.",
+          "heat_per_unit": "Ile kWh ciepła dom otrzymuje z jednej jednostki na liczniku: około 10,5 z m³ gazu, 8,5 z litra oleju, 4,5 z kg peletu, a dla pompy ciepła jej roczna sprawność (około 3 z kWh prądu). Wpisz 1, jeśli licznik mierzy samo ciepło. Także około 1 dla gazu mierzonego w kWh.",
           "meter_lag_days": "Liczba dni, o które dane licznika się spóźniają. 0 dla lokalnego licznika, często 1 dla danych od dostawcy. Nieużywane dla dni z datą.",
           "expected_return_entity_id": "Temperatura powrotu oczekiwana przez dostawcę. Używana jako cel zamiast stałej wartości.",
           "return_tariff_entity_id": "Czujnik Motivation tariff z Dansk Fjernvarme. Taryfa jest rozliczana od rocznej temperatury powrotu: nocne obniżenie kosztuje taryfę tylko wtedy, gdy podnosi roczny powrót powyżej temperatury karnej, a jej cena za K zastępuje stałą taryfę. Jeśli dostawca daje premię, nocne obniżenie traci premię, dopóki roczny powrót jest poniżej temperatury premiowej. Wymaga licznika z danymi dziennymi (np. z Dansk Fjernvarme) i jest brany pod uwagę tylko, gdy te dane mają najwyżej trzy dni. Bez użytecznej taryfy cały wzrost jest liczony według stałej taryfy albo ostatniej ceny taryfy, zależnie od tego, która jest wyższa.",
@@ -98,6 +102,7 @@
         "description": "Ceny i limity nocnego obniżenia. Ceny w walucie Home Assistant.",
         "data": {
           "heat_price": "Cena ciepła za kWh",
+          "fuel_price": "Cena jednostki",
           "return_penalty": "Taryfa za temperaturę powrotu",
           "recovery_return_rise": "Wzrost powrotu podczas dogrzewania",
           "min_saving": "Minimalna oszczędność",
@@ -112,6 +117,7 @@
         },
         "data_description": {
           "heat_price": "Twoja zmienna cena za kWh ciepła wraz z podatkami.",
+          "fuel_price": "Ile kosztuje jedna jednostka na liczniku wraz z podatkami: m³ gazu, litr oleju, kg peletu lub kWh prądu. Dla licznika w Wh, MWh, MJ lub GJ: cena za kWh.",
           "return_penalty": "Dodatkowy koszt za każdy K, o który powrót przekracza oczekiwany powrót, na MWh (taryfa motywacyjna). Używany, gdy brak użytecznej taryfy; dogrzewanie jest wtedy liczone z całym wzrostem. 0, jeśli dostawca jej nie stosuje.",
           "recovery_return_rise": "O ile K rośnie temperatura powrotu, gdy dom nagrzewa się po obniżeniu.",
           "min_saving": "Obniżenie jest zalecane tylko, gdy oszczędza co najmniej tyle na noc.",
@@ -164,7 +170,9 @@
       "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury.",
       "limits_reversed": "Dolny limit musi być niższy od górnego.",
       "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia.",
-      "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu."
+      "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu.",
+      "plant_sensors_required": "Ciepło sieciowe wymaga czujnika zasilania i czujnika powrotu.",
+      "valve_twice": "Zawór jest już używany w innym pokoju."
     }
   },
   "options": {
@@ -173,6 +181,7 @@
         "title": "Instalacja grzewcza",
         "description": "Czujniki twojego regulatora ogrzewania i to, czym może sterować. Ciepło sieciowe podłączone bezpośrednio zwykle może tylko ograniczać temperaturę powrotu; obieg mieszający, wymiennik ciepła, kocioł lub pompa ciepła sterują zasilaniem.",
         "data": {
+          "heat_source": "Źródło ciepła",
           "supply_temperature_entity_id": "Temperatura zasilania",
           "return_temperature_entity_id": "Temperatura powrotu",
           "outdoor_temperature_entity_id": "Temperatura zewnętrzna (opcjonalnie)",
@@ -187,8 +196,9 @@
           "supply_max_temperature": "Najwyższa temperatura zasilania"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Zmierzona temperatura zasilania grzejników.",
-          "return_temperature_entity_id": "Zmierzona temperatura powrotu z grzejników.",
+          "heat_source": "Co ogrzewa dom. Od tego zależy, o jakie dane pyta konfiguracja i czy istnieje taryfa za powrót.",
+          "supply_temperature_entity_id": "Zmierzona temperatura zasilania grzejników. Wymagane przy cieple sieciowym; w innych przypadkach opcjonalne.",
+          "return_temperature_entity_id": "Zmierzona temperatura powrotu z grzejników. Wymagane przy cieple sieciowym; w innych przypadkach opcjonalne.",
           "outdoor_temperature_entity_id": "Czujnik temperatury zewnętrznej. Wymagany jest ten czujnik lub encja pogody.",
           "weather_entity_id": "Używana jako temperatura zewnętrzna, gdy nie wybrano czujnika zewnętrznego. Jeśli ma prognozę godzinową, obniżenie nocne korzysta z niej także przy czujniku zewnętrznym i dodaje prognozowaną zmianę od teraz do nocy do bieżącej temperatury zewnętrznej.",
           "sun_entity_id": "Jak słoneczny jest dzień, do obliczenia strat ciepła: moc wytwarzana przez panele słoneczne (wejście DC, bez baterii) lub czujnik nasłonecznienia. Bez niego słońce jest wyliczane z zachmurzenia pogody. W nocy liczy się jako 0, także gdy falownik nie ma wartości.",
@@ -226,7 +236,7 @@
         "data_description": {
           "climate_entity_ids": "Termostaty grzejnikowe lub inne encje climate w pomieszczeniu.",
           "temperature_entity_ids": "Średnia jest używana jako temperatura pomieszczenia. Bez nich używana jest temperatura samych termostatów.",
-          "valve_entity_ids": "Czujniki z otwarciem zaworu lub zapotrzebowaniem na ciepło w procentach (0-100 %). Używana jest najwyższa wartość. Bez nich używany jest stan grzania/bezczynności termostatów.",
+          "valve_entity_ids": "Czujniki z otwarciem zaworu lub zapotrzebowaniem na ciepło w procentach (0-100 %). Używana jest najwyższa wartość. Bez nich używany jest stan grzania/bezczynności termostatów. Encją number lub valve, która ustawia otwarcie zaworu (0-100 %), można też sterować bezpośrednio: włącz potem dla pomieszczenia Steruj zaworem bezpośrednio.",
           "opening_entity_ids": "Gdy jedno jest otwarte przez 3 minuty, pokój wstrzymuje uczenie i nie decyduje o temperaturze zasilania. Drzwi otwarte tylko na chwilę się nie liczą. Gdy czujnik przestaje odpowiadać, jego ostatni stan jest zachowywany przez 6 godzin.",
           "motion_entity_ids": "Pokazuje, czy pomieszczenie jest używane (później do obniżenia w pomieszczeniu).",
           "humidity_entity_ids": "Pokazywane przy pomieszczeniu (później do ochrony przed pleśnią).",
@@ -241,13 +251,15 @@
         "description": "Opcjonalne dane z licznika ciepła lub od dostawcy. Służą do nauki, ile ciepła dom traci na stopień.",
         "data": {
           "heat_energy_entity_id": "Licznik ciepła (opcjonalnie)",
+          "heat_per_unit": "Ciepło z jednostki na liczniku",
           "meter_lag_days": "Opóźnienie danych licznika",
           "expected_return_entity_id": "Oczekiwana temperatura powrotu (opcjonalnie)",
           "return_tariff_entity_id": "Taryfa za temperaturę powrotu (opcjonalnie)",
           "target_return_temperature": "Cel temperatury powrotu"
         },
         "data_description": {
-          "heat_energy_entity_id": "Czujnik energii z Dansk Fjernvarme, np. Energy (latest day): ciepło każdego dnia jest wtedy odczytywane z jego dziennej statystyki, tak daleko wstecz, jak sięga. W przeciwnym razie czujnik ze stanem licznika w Wh, kWh, MWh, MJ lub GJ (rosnąca suma) albo czujnik z ciepłem jednego dnia i tym dniem w atrybucie date.",
+          "heat_energy_entity_id": "Czujnik energii z Dansk Fjernvarme, np. Energy (latest day): ciepło każdego dnia jest wtedy odczytywane z jego dziennej statystyki, tak daleko wstecz, jak sięga. W przeciwnym razie czujnik ze stanem licznika w Wh, kWh, MWh, MJ lub GJ (rosnąca suma) albo czujnik z ciepłem jednego dnia i tym dniem w atrybucie date. Dla gazu lub kotła także czujnik zużycia w m³, ft³, CCF, MCF, L, gal lub kg.",
+          "heat_per_unit": "Ile kWh ciepła dom otrzymuje z jednej jednostki na liczniku: około 10,5 z m³ gazu, 8,5 z litra oleju, 4,5 z kg peletu, a dla pompy ciepła jej roczna sprawność (około 3 z kWh prądu). Wpisz 1, jeśli licznik mierzy samo ciepło. Także około 1 dla gazu mierzonego w kWh.",
           "meter_lag_days": "Liczba dni, o które dane licznika się spóźniają. 0 dla lokalnego licznika, często 1 dla danych od dostawcy. Nieużywane dla dni z datą.",
           "expected_return_entity_id": "Temperatura powrotu oczekiwana przez dostawcę. Używana jako cel zamiast stałej wartości.",
           "return_tariff_entity_id": "Czujnik Motivation tariff z Dansk Fjernvarme. Taryfa jest rozliczana od rocznej temperatury powrotu: nocne obniżenie kosztuje taryfę tylko wtedy, gdy podnosi roczny powrót powyżej temperatury karnej, a jej cena za K zastępuje stałą taryfę. Jeśli dostawca daje premię, nocne obniżenie traci premię, dopóki roczny powrót jest poniżej temperatury premiowej. Wymaga licznika z danymi dziennymi (np. z Dansk Fjernvarme) i jest brany pod uwagę tylko, gdy te dane mają najwyżej trzy dni. Bez użytecznej taryfy cały wzrost jest liczony według stałej taryfy albo ostatniej ceny taryfy, zależnie od tego, która jest wyższa.",
@@ -259,6 +271,7 @@
         "description": "Ceny i limity nocnego obniżenia. Ceny w walucie Home Assistant.",
         "data": {
           "heat_price": "Cena ciepła za kWh",
+          "fuel_price": "Cena jednostki",
           "return_penalty": "Taryfa za temperaturę powrotu",
           "recovery_return_rise": "Wzrost powrotu podczas dogrzewania",
           "min_saving": "Minimalna oszczędność",
@@ -273,6 +286,7 @@
         },
         "data_description": {
           "heat_price": "Twoja zmienna cena za kWh ciepła wraz z podatkami.",
+          "fuel_price": "Ile kosztuje jedna jednostka na liczniku wraz z podatkami: m³ gazu, litr oleju, kg peletu lub kWh prądu. Dla licznika w Wh, MWh, MJ lub GJ: cena za kWh.",
           "return_penalty": "Dodatkowy koszt za każdy K, o który powrót przekracza oczekiwany powrót, na MWh (taryfa motywacyjna). Używany, gdy brak użytecznej taryfy; dogrzewanie jest wtedy liczone z całym wzrostem. 0, jeśli dostawca jej nie stosuje.",
           "recovery_return_rise": "O ile K rośnie temperatura powrotu, gdy dom nagrzewa się po obniżeniu.",
           "min_saving": "Obniżenie jest zalecane tylko, gdy oszczędza co najmniej tyle na noc.",
@@ -325,10 +339,20 @@
       "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury.",
       "limits_reversed": "Dolny limit musi być niższy od górnego.",
       "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia.",
-      "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu."
+      "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu.",
+      "plant_sensors_required": "Ciepło sieciowe wymaga czujnika zasilania i czujnika powrotu.",
+      "valve_twice": "Zawór jest już używany w innym pokoju."
     }
   },
   "selector": {
+    "heat_source": {
+      "options": {
+        "district_heating": "Ciepło sieciowe",
+        "gas_boiler": "Gaz ziemny",
+        "heat_pump": "Pompa ciepła",
+        "boiler": "Kocioł (olej, drewno, pelet)"
+      }
+    },
     "control_mode": {
       "options": {
         "return": "Limit temperatury powrotu (ciepło sieciowe podłączone bezpośrednio)",
@@ -440,6 +464,9 @@
       "room_control": {
         "name": "{room}: Steruj termostatami"
       },
+      "valve_control": {
+        "name": "{room}: Steruj zaworem bezpośrednio"
+      },
       "exclude_from_supply": {
         "name": "{room}: Pomiń w zaleceniu"
       },
@@ -510,6 +537,12 @@
       },
       "heat_price": {
         "name": "Cena ciepła za kWh"
+      },
+      "fuel_price": {
+        "name": "Cena jednostki"
+      },
+      "heat_per_unit": {
+        "name": "Ciepło z jednostki na liczniku"
       },
       "return_penalty": {
         "name": "Taryfa za temperaturę powrotu"
@@ -651,6 +684,15 @@
       }
     },
     "select": {
+      "heat_source": {
+        "name": "Źródło ciepła",
+        "state": {
+          "district_heating": "Ciepło sieciowe",
+          "gas_boiler": "Gaz ziemny",
+          "heat_pump": "Pompa ciepła",
+          "boiler": "Kocioł (olej, drewno, pelet)"
+        }
+      },
       "house_mode": {
         "name": "Tryb domu",
         "state": {
@@ -770,6 +812,10 @@
       "title": "Termostat nie przyjmuje nastawy",
       "description": "Degree Dealer trzy razy wysłał nastawę, a termostat jej nie pokazuje: {thermostats}. Sprawdź, czy jest online, ma baterię i dopuszcza tę temperaturę. Degree Dealer próbuje ponownie co godzinę, a komunikat zniknie, gdy się uda."
     },
+    "valve_not_keeping": {
+      "title": "Zawór nie utrzymuje otwarcia",
+      "description": "Degree Dealer steruje tymi zaworami bezpośrednio, ale nie utrzymują one wysłanego otwarcia: {valves}. Prawdopodobnie termostat sam porusza zaworem. Pomieszczenie jest teraz sterowane nastawą termostatu, a zawór zostanie sprawdzony ponownie po dobie. Jeśli to się powtarza, wyłącz dla pomieszczenia Steruj zaworem bezpośrednio."
+    },
     "cold_radiator": {
       "title": "Grzejnik się nie nagrzewa",
       "description": "{rooms}: zawór jest otwarty od kilku godzin, a zasilanie jest gorące, ale grzejnik pozostaje zimny. Odpowietrz go i sprawdź, czy trzpień zaworu się nie zaciął i czy zawór powrotny jest otwarty. Jeśli większość grzejników jest zimna, sprawdź raczej pompę i zasilanie."
@@ -820,6 +866,9 @@
     },
     "not_a_weekly_plan": {
       "message": "Wybierz czujnik planu tygodniowego Degree Dealer."
+    },
+    "plant_sensors_required": {
+      "message": "Ciepło sieciowe wymaga czujnika zasilania i czujnika powrotu."
     }
   },
   "services": {

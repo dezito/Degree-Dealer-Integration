@@ -12,6 +12,7 @@
         "title": "Impianto di riscaldamento",
         "description": "I sensori del tuo controllore di riscaldamento e cosa può controllare. Il teleriscaldamento collegato direttamente di solito può solo limitare la temperatura di ritorno; un circuito miscelatore, uno scambiatore di calore, una caldaia o una pompa di calore controllano la mandata.",
         "data": {
+          "heat_source": "Fonte di calore",
           "supply_temperature_entity_id": "Temperatura di mandata",
           "return_temperature_entity_id": "Temperatura di ritorno",
           "outdoor_temperature_entity_id": "Temperatura esterna (facoltativa)",
@@ -26,8 +27,9 @@
           "supply_max_temperature": "Temperatura di mandata più alta"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Temperatura di mandata misurata verso i radiatori.",
-          "return_temperature_entity_id": "Temperatura di ritorno misurata dai radiatori.",
+          "heat_source": "Che cosa riscalda la casa. Determina quali dati vengono chiesti e se esiste una tariffa sul ritorno.",
+          "supply_temperature_entity_id": "Temperatura di mandata misurata verso i radiatori. Obbligatorio con il teleriscaldamento, altrimenti facoltativo.",
+          "return_temperature_entity_id": "Temperatura di ritorno misurata dai radiatori. Obbligatorio con il teleriscaldamento, altrimenti facoltativo.",
           "outdoor_temperature_entity_id": "Sensore della temperatura esterna. Serve questo oppure un’entità meteo.",
           "weather_entity_id": "Usata per la temperatura esterna quando non è scelto un sensore esterno. Se ha una previsione oraria, l’attenuazione notturna la usa anche con un sensore esterno e aggiunge alla temperatura esterna attuale la variazione prevista da ora alla notte.",
           "sun_entity_id": "Quanto è soleggiata la giornata, per il calcolo della dispersione: la potenza prodotta dai pannelli solari (l’ingresso DC, senza batteria) o un sensore di irraggiamento. Senza, il sole è calcolato dalla copertura nuvolosa del meteo. Di notte conta come 0, anche finché l’inverter non ha un valore.",
@@ -65,7 +67,7 @@
         "data_description": {
           "climate_entity_ids": "Termostati dei radiatori o altre entità climate nella stanza.",
           "temperature_entity_ids": "La media viene usata come temperatura della stanza. Senza di essi viene usata la temperatura dei termostati stessi.",
-          "valve_entity_ids": "Sensori con l’apertura della valvola o la richiesta di riscaldamento in percentuale (0-100 %). Viene usato il valore più alto. Senza di essi viene usato lo stato riscaldamento/inattivo dei termostati.",
+          "valve_entity_ids": "Sensori con l’apertura della valvola o la richiesta di riscaldamento in percentuale (0-100 %). Viene usato il valore più alto. Senza di essi viene usato lo stato riscaldamento/inattivo dei termostati. Un’entità number o valve che imposta l’apertura della valvola (0-100 %) può anche essere controllata direttamente: attiva poi Controlla la valvola direttamente per la stanza.",
           "opening_entity_ids": "Quando un'apertura dura da 3 minuti, la stanza sospende l'apprendimento e non decide la temperatura di mandata. Una porta aperta solo per poco non conta. Se il contatto smette di rispondere, il suo ultimo stato viene mantenuto per 6 ore.",
           "motion_entity_ids": "Mostra se la stanza è in uso (verrà usato in seguito per l’abbassamento per stanza).",
           "humidity_entity_ids": "Mostrato insieme alla stanza (verrà usato in seguito per la protezione dalla muffa).",
@@ -80,13 +82,15 @@
         "description": "Dati facoltativi dal tuo contatore di calore o dal gestore. Vengono usati per capire quanto calore perde la casa per grado.",
         "data": {
           "heat_energy_entity_id": "Contatore di calore (facoltativo)",
+          "heat_per_unit": "Calore per unità del contatore",
           "meter_lag_days": "Ritardo dei dati del contatore",
           "expected_return_entity_id": "Temperatura di ritorno prevista (facoltativa)",
           "return_tariff_entity_id": "Tariffa della temperatura di ritorno (facoltativa)",
           "target_return_temperature": "Obiettivo della temperatura di ritorno"
         },
         "data_description": {
-          "heat_energy_entity_id": "Un sensore di energia di Dansk Fjernvarme, ad esempio Energia (ultimo giorno): il calore di ogni giorno viene poi letto dalla sua statistica giornaliera, per tutto il tempo disponibile. Altrimenti un sensore con la lettura del contatore in Wh, kWh, MWh, MJ o GJ (un totale che aumenta), oppure un sensore con il calore di un giorno e quel giorno in un attributo data.",
+          "heat_energy_entity_id": "Un sensore di energia di Dansk Fjernvarme, ad esempio Energia (ultimo giorno): il calore di ogni giorno viene poi letto dalla sua statistica giornaliera, per tutto il tempo disponibile. Altrimenti un sensore con la lettura del contatore in Wh, kWh, MWh, MJ o GJ (un totale che aumenta), oppure un sensore con il calore di un giorno e quel giorno in un attributo data. Per il gas o una caldaia anche un sensore con il consumo in m³, ft³, CCF, MCF, L, gal o kg.",
+          "heat_per_unit": "Quanti kWh di calore la casa riceve da un’unità del contatore: circa 10,5 per m³ di gas, 8,5 per litro di gasolio, 4,5 per kg di pellet e, per una pompa di calore, il suo rendimento annuo (circa 3 per kWh di elettricità). Usa 1 se il contatore misura il calore stesso. Circa 1 anche per il gas misurato in kWh.",
           "meter_lag_days": "Giorni di ritardo con cui arrivano le letture del contatore. 0 per un contatore locale, spesso 1 per i dati del gestore. Non usato per i giorni con una data.",
           "expected_return_entity_id": "La temperatura di ritorno che il tuo gestore si aspetta. Viene usata come obiettivo al posto del valore fisso.",
           "return_tariff_entity_id": "Il sensore della tariffa Motivazione di Dansk Fjernvarme. La tariffa viene calcolata sulla temperatura di ritorno dell’anno: un abbassamento notturno costa tariffa solo quando alza il ritorno annuo sopra la temperatura di penalità, e il suo prezzo per K sostituisce la tariffa fissa. Se il gestore dà un bonus, un abbassamento notturno perde bonus mentre il ritorno annuo è sotto la temperatura di bonus. Richiede un contatore con dati giornalieri (ad esempio quello di Dansk Fjernvarme) ed è considerata affidabile solo finché tali dati hanno al massimo tre giorni. Senza una tariffa utilizzabile, l’intero aumento viene addebitato alla tariffa fissa o all’ultimo prezzo della tariffa, quale è più alto.",
@@ -98,6 +102,7 @@
         "description": "Prezzi e limiti per l’abbassamento notturno. I prezzi sono nella valuta di Home Assistant.",
         "data": {
           "heat_price": "Prezzo del calore per kWh",
+          "fuel_price": "Prezzo per unità",
           "return_penalty": "Tariffa della temperatura di ritorno",
           "recovery_return_rise": "Aumento del ritorno durante il riscaldamento",
           "min_saving": "Risparmio minimo",
@@ -112,6 +117,7 @@
         },
         "data_description": {
           "heat_price": "Il tuo prezzo variabile per kWh di calore incl. tasse.",
+          "fuel_price": "Quanto costa un’unità del contatore tasse incluse: un m³ di gas, un litro di gasolio, un kg di pellet o un kWh di elettricità. Con un contatore in Wh, MWh, MJ o GJ: il prezzo per kWh.",
           "return_penalty": "Costo extra per K di cui il ritorno supera il ritorno atteso, per MWh (tariffa motivazione). Usato quando non c’è una tariffa utilizzabile; un recupero viene allora addebitato per l’intero aumento. 0 se il tuo gestore non ne ha una.",
           "recovery_return_rise": "Di quanti K sale la temperatura di ritorno mentre la casa si riscalda di nuovo dopo un abbassamento.",
           "min_saving": "Un abbassamento viene consigliato solo quando fa risparmiare almeno questa cifra per notte.",
@@ -164,7 +170,9 @@
       "room_empty": "Scegli almeno un termostato o un sensore di temperatura.",
       "limits_reversed": "Il limite più basso deve essere inferiore al più alto.",
       "thermostat_twice": "Uno dei termostati è già scelto per un’altra stanza.",
-      "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza."
+      "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza.",
+      "plant_sensors_required": "Il teleriscaldamento richiede sia il sensore di mandata sia quello di ritorno.",
+      "valve_twice": "La valvola è già usata in un’altra stanza."
     }
   },
   "options": {
@@ -173,6 +181,7 @@
         "title": "Impianto di riscaldamento",
         "description": "I sensori del tuo controllore di riscaldamento e cosa può controllare. Il teleriscaldamento collegato direttamente di solito può solo limitare la temperatura di ritorno; un circuito miscelatore, uno scambiatore di calore, una caldaia o una pompa di calore controllano la mandata.",
         "data": {
+          "heat_source": "Fonte di calore",
           "supply_temperature_entity_id": "Temperatura di mandata",
           "return_temperature_entity_id": "Temperatura di ritorno",
           "outdoor_temperature_entity_id": "Temperatura esterna (facoltativa)",
@@ -187,8 +196,9 @@
           "supply_max_temperature": "Temperatura di mandata più alta"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Temperatura di mandata misurata verso i radiatori.",
-          "return_temperature_entity_id": "Temperatura di ritorno misurata dai radiatori.",
+          "heat_source": "Che cosa riscalda la casa. Determina quali dati vengono chiesti e se esiste una tariffa sul ritorno.",
+          "supply_temperature_entity_id": "Temperatura di mandata misurata verso i radiatori. Obbligatorio con il teleriscaldamento, altrimenti facoltativo.",
+          "return_temperature_entity_id": "Temperatura di ritorno misurata dai radiatori. Obbligatorio con il teleriscaldamento, altrimenti facoltativo.",
           "outdoor_temperature_entity_id": "Sensore della temperatura esterna. Serve questo oppure un’entità meteo.",
           "weather_entity_id": "Usata per la temperatura esterna quando non è scelto un sensore esterno. Se ha una previsione oraria, l’attenuazione notturna la usa anche con un sensore esterno e aggiunge alla temperatura esterna attuale la variazione prevista da ora alla notte.",
           "sun_entity_id": "Quanto è soleggiata la giornata, per il calcolo della dispersione: la potenza prodotta dai pannelli solari (l’ingresso DC, senza batteria) o un sensore di irraggiamento. Senza, il sole è calcolato dalla copertura nuvolosa del meteo. Di notte conta come 0, anche finché l’inverter non ha un valore.",
@@ -226,7 +236,7 @@
         "data_description": {
           "climate_entity_ids": "Termostati dei radiatori o altre entità climate nella stanza.",
           "temperature_entity_ids": "La media viene usata come temperatura della stanza. Senza di essi viene usata la temperatura dei termostati stessi.",
-          "valve_entity_ids": "Sensori con l’apertura della valvola o la richiesta di riscaldamento in percentuale (0-100 %). Viene usato il valore più alto. Senza di essi viene usato lo stato riscaldamento/inattivo dei termostati.",
+          "valve_entity_ids": "Sensori con l’apertura della valvola o la richiesta di riscaldamento in percentuale (0-100 %). Viene usato il valore più alto. Senza di essi viene usato lo stato riscaldamento/inattivo dei termostati. Un’entità number o valve che imposta l’apertura della valvola (0-100 %) può anche essere controllata direttamente: attiva poi Controlla la valvola direttamente per la stanza.",
           "opening_entity_ids": "Quando un'apertura dura da 3 minuti, la stanza sospende l'apprendimento e non decide la temperatura di mandata. Una porta aperta solo per poco non conta. Se il contatto smette di rispondere, il suo ultimo stato viene mantenuto per 6 ore.",
           "motion_entity_ids": "Mostra se la stanza è in uso (verrà usato in seguito per l’abbassamento per stanza).",
           "humidity_entity_ids": "Mostrato insieme alla stanza (verrà usato in seguito per la protezione dalla muffa).",
@@ -241,13 +251,15 @@
         "description": "Dati facoltativi dal tuo contatore di calore o dal gestore. Vengono usati per capire quanto calore perde la casa per grado.",
         "data": {
           "heat_energy_entity_id": "Contatore di calore (facoltativo)",
+          "heat_per_unit": "Calore per unità del contatore",
           "meter_lag_days": "Ritardo dei dati del contatore",
           "expected_return_entity_id": "Temperatura di ritorno prevista (facoltativa)",
           "return_tariff_entity_id": "Tariffa della temperatura di ritorno (facoltativa)",
           "target_return_temperature": "Obiettivo della temperatura di ritorno"
         },
         "data_description": {
-          "heat_energy_entity_id": "Un sensore di energia di Dansk Fjernvarme, ad esempio Energia (ultimo giorno): il calore di ogni giorno viene poi letto dalla sua statistica giornaliera, per tutto il tempo disponibile. Altrimenti un sensore con la lettura del contatore in Wh, kWh, MWh, MJ o GJ (un totale che aumenta), oppure un sensore con il calore di un giorno e quel giorno in un attributo data.",
+          "heat_energy_entity_id": "Un sensore di energia di Dansk Fjernvarme, ad esempio Energia (ultimo giorno): il calore di ogni giorno viene poi letto dalla sua statistica giornaliera, per tutto il tempo disponibile. Altrimenti un sensore con la lettura del contatore in Wh, kWh, MWh, MJ o GJ (un totale che aumenta), oppure un sensore con il calore di un giorno e quel giorno in un attributo data. Per il gas o una caldaia anche un sensore con il consumo in m³, ft³, CCF, MCF, L, gal o kg.",
+          "heat_per_unit": "Quanti kWh di calore la casa riceve da un’unità del contatore: circa 10,5 per m³ di gas, 8,5 per litro di gasolio, 4,5 per kg di pellet e, per una pompa di calore, il suo rendimento annuo (circa 3 per kWh di elettricità). Usa 1 se il contatore misura il calore stesso. Circa 1 anche per il gas misurato in kWh.",
           "meter_lag_days": "Giorni di ritardo con cui arrivano le letture del contatore. 0 per un contatore locale, spesso 1 per i dati del gestore. Non usato per i giorni con una data.",
           "expected_return_entity_id": "La temperatura di ritorno che il tuo gestore si aspetta. Viene usata come obiettivo al posto del valore fisso.",
           "return_tariff_entity_id": "Il sensore della tariffa Motivazione di Dansk Fjernvarme. La tariffa viene calcolata sulla temperatura di ritorno dell’anno: un abbassamento notturno costa tariffa solo quando alza il ritorno annuo sopra la temperatura di penalità, e il suo prezzo per K sostituisce la tariffa fissa. Se il gestore dà un bonus, un abbassamento notturno perde bonus mentre il ritorno annuo è sotto la temperatura di bonus. Richiede un contatore con dati giornalieri (ad esempio quello di Dansk Fjernvarme) ed è considerata affidabile solo finché tali dati hanno al massimo tre giorni. Senza una tariffa utilizzabile, l’intero aumento viene addebitato alla tariffa fissa o all’ultimo prezzo della tariffa, quale è più alto.",
@@ -259,6 +271,7 @@
         "description": "Prezzi e limiti per l’abbassamento notturno. I prezzi sono nella valuta di Home Assistant.",
         "data": {
           "heat_price": "Prezzo del calore per kWh",
+          "fuel_price": "Prezzo per unità",
           "return_penalty": "Tariffa della temperatura di ritorno",
           "recovery_return_rise": "Aumento del ritorno durante il riscaldamento",
           "min_saving": "Risparmio minimo",
@@ -273,6 +286,7 @@
         },
         "data_description": {
           "heat_price": "Il tuo prezzo variabile per kWh di calore incl. tasse.",
+          "fuel_price": "Quanto costa un’unità del contatore tasse incluse: un m³ di gas, un litro di gasolio, un kg di pellet o un kWh di elettricità. Con un contatore in Wh, MWh, MJ o GJ: il prezzo per kWh.",
           "return_penalty": "Costo extra per K di cui il ritorno supera il ritorno atteso, per MWh (tariffa motivazione). Usato quando non c’è una tariffa utilizzabile; un recupero viene allora addebitato per l’intero aumento. 0 se il tuo gestore non ne ha una.",
           "recovery_return_rise": "Di quanti K sale la temperatura di ritorno mentre la casa si riscalda di nuovo dopo un abbassamento.",
           "min_saving": "Un abbassamento viene consigliato solo quando fa risparmiare almeno questa cifra per notte.",
@@ -325,10 +339,20 @@
       "room_empty": "Scegli almeno un termostato o un sensore di temperatura.",
       "limits_reversed": "Il limite più basso deve essere inferiore al più alto.",
       "thermostat_twice": "Uno dei termostati è già scelto per un’altra stanza.",
-      "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza."
+      "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza.",
+      "plant_sensors_required": "Il teleriscaldamento richiede sia il sensore di mandata sia quello di ritorno.",
+      "valve_twice": "La valvola è già usata in un’altra stanza."
     }
   },
   "selector": {
+    "heat_source": {
+      "options": {
+        "district_heating": "Teleriscaldamento",
+        "gas_boiler": "Gas naturale",
+        "heat_pump": "Pompa di calore",
+        "boiler": "Caldaia (gasolio, legna, pellet)"
+      }
+    },
     "control_mode": {
       "options": {
         "return": "Limite della temperatura di ritorno (teleriscaldamento allacciato direttamente)",
@@ -440,6 +464,9 @@
       "room_control": {
         "name": "{room}: Controlla i termostati"
       },
+      "valve_control": {
+        "name": "{room}: Controlla la valvola direttamente"
+      },
       "exclude_from_supply": {
         "name": "{room}: Tieni fuori dal consiglio"
       },
@@ -510,6 +537,12 @@
       },
       "heat_price": {
         "name": "Prezzo del calore per kWh"
+      },
+      "fuel_price": {
+        "name": "Prezzo per unità"
+      },
+      "heat_per_unit": {
+        "name": "Calore per unità del contatore"
       },
       "return_penalty": {
         "name": "Tariffa della temperatura di ritorno"
@@ -651,6 +684,15 @@
       }
     },
     "select": {
+      "heat_source": {
+        "name": "Fonte di calore",
+        "state": {
+          "district_heating": "Teleriscaldamento",
+          "gas_boiler": "Gas naturale",
+          "heat_pump": "Pompa di calore",
+          "boiler": "Caldaia (gasolio, legna, pellet)"
+        }
+      },
       "house_mode": {
         "name": "Modalità casa",
         "state": {
@@ -770,6 +812,10 @@
       "title": "Un termostato non accetta il suo setpoint",
       "description": "Degree Dealer ha inviato un setpoint tre volte senza che il termostato lo mostri: {thermostats}. Controlla che sia online, che abbia batteria e che consenta la temperatura. Degree Dealer riprova ogni ora e questo avviso scompare quando funziona."
     },
+    "valve_not_keeping": {
+      "title": "Una valvola non mantiene la sua apertura",
+      "description": "Degree Dealer controlla queste valvole direttamente, ma non mantengono l’apertura inviata: {valves}. Probabilmente è il termostato a muovere la valvola. La stanza è ora controllata con il setpoint del termostato e la valvola verrà riprovata dopo un giorno. Se continua a succedere, disattiva Controlla la valvola direttamente per la stanza."
+    },
     "cold_radiator": {
       "title": "Un radiatore non si scalda",
       "description": "{rooms}: la valvola è aperta da ore e la mandata è calda, ma il radiatore resta freddo. Sfiatalo e controlla che il perno della valvola non sia bloccato e che il detentore sia aperto. Se la maggior parte dei radiatori è fredda, controlla invece la pompa e la mandata."
@@ -820,6 +866,9 @@
     },
     "not_a_weekly_plan": {
       "message": "Scegli il sensore del programma settimanale di Degree Dealer."
+    },
+    "plant_sensors_required": {
+      "message": "Il teleriscaldamento richiede sia il sensore di mandata sia quello di ritorno."
     }
   },
   "services": {

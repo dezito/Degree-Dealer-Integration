@@ -48,7 +48,7 @@ from .const import (
     CONF_EXPECTED_RETURN,
     CONF_FIXED_CHARGES_PER_YEAR,
     CONF_HEAT_ENERGY,
-    CONF_HEAT_PRICE,
+    CONF_HEAT_SOURCE,
     CONF_MANUAL_UA,
     CONF_MAX_SETBACK,
     CONF_METER_LAG,
@@ -76,6 +76,13 @@ from .const import (
     CONF_WEATHER,
     CONTROL_RETURN,
     CONTROL_SUPPLY,
+    RECOVERY_LOSS,
+    SOURCE_DISTRICT,
+    SOURCE_SETTINGS,
+    CONF_HEAT_PER_UNIT,
+    heat_per_unit,
+    heat_price,
+    source_options,
     DEFAULT_HEAT_UP_RATE,
     DOMAIN,
     FORECAST_MAX_AGE,
@@ -91,7 +98,6 @@ from .const import (
     ROOM_MOTION,
     ROOM_OPENINGS,
     ROOM_TEMPERATURES,
-    ROOM_VALVES,
     SAVE_DELAY,
     STORAGE_VERSION,
     UPDATE_INTERVAL,
@@ -104,6 +110,7 @@ from .health import airing, leak_known, learning_state, parse, slower, suggest, 
 from .cold import cold_spell, coldest_forecast
 from .controller import SENSOR_SILENT, ThermostatController, controlled_rooms, room_unique_id
 from .notifier import Notifier
+from .valves import percent, valve_readers
 from .weekly import house_plan, level_at, night_base
 from .learning import DROP_SETPOINT_MIN, HouseLearner, day_setpoint
 from .openings import OpeningMemory
@@ -121,8 +128,8 @@ from .solar import (
 )
 from .meters import (
     TARIFF_MAX_DATA_AGE,
-    TO_KWH,
     day_energy_kwh,
+    energy_factor,
     energy_statistic_id,
     is_per_day_sensor,
     plausible_temperature,
@@ -261,11 +268,11 @@ def _number(get: StateGetter, entity_id: str | None, attribute: str | None = Non
         return None
 
 
-def _energy_kwh(get: StateGetter, entity_id: str | None) -> float | None:
+def _energy_kwh(get: StateGetter, entity_id: str | None, per_unit: float | None = None) -> float | None:
     value = _number(get, entity_id)
     if value is None or (state := get(entity_id or "")) is None:
         return None
-    factor = TO_KWH.get(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT, "kWh"))
+    factor = energy_factor(state.attributes.get(ATTR_UNIT_OF_MEASUREMENT), per_unit)
     return None if factor is None else value * factor
 
 
@@ -632,11 +639,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
     @property
     def options(self) -> dict[str, Any]:
-        return {**default_options(), **self.entry.data, **self.entry.options}
+        return source_options({**default_options(), **self.entry.data, **self.entry.options})
+
+    @property
+    def per_unit(self) -> float | None:
+        """The kWh of heat from a unit on the meter (meters.energy_factor), None for district heating and until entered."""
+        options = self.options
+        return None if options[CONF_HEAT_SOURCE] == SOURCE_DISTRICT or not options.get(CONF_HEAT_PER_UNIT) else heat_per_unit(options)
 
     async def async_load(self) -> None:
         if data := await self._store.async_load():
             self.learner = HouseLearner.from_dict(data)
+        self.learner.use_meter_factor(heat_per_unit(self.options), self.options.get(CONF_HEAT_ENERGY))
         await self.control.async_load()
         await self.notifier.async_load()
 
@@ -695,7 +709,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             self.statistic_available = False
             return
         self.statistic_available = days is not None
-        self.learner.add_meter_days(days or {})
+        self.learner.add_meter_days({day: value * self.learner.meter_factor for day, value in (days or {}).items()})
 
     async def _async_read_forecast(self, now: datetime) -> None:
         """Read the weather entity's hourly forecast (every FORECAST_REFRESH).
@@ -1002,15 +1016,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             reading.setpoint = target
             reading.setpoint_max = target if target is not None else reading.setpoint_max
 
-        valves = [value for entity_id in room.get(ROOM_VALVES, []) if (value := _number(get, entity_id)) is not None]
+        actions = [HVAC_ACTION_DEMAND.get(str(state.attributes.get("hvac_action"))) for state in heating]
+        measured, wanted = valve_readers(room)
+        valves = [value for entity_id in wanted if (value := percent(get(entity_id))) is not None]
+        if valves and not measured and actions and not any(value is None or value > 0 for value in actions):
+            valves = [0.0]  # a number that can be set is often only how far the thermostat may open: it is closed now
         if valves:
             reading.demand = min(max(max(valves), 0.0), 100.0)
-            if len(valves) == len(room.get(ROOM_VALVES, [])) and len(valves) >= len(climates):
+            if measured and len(valves) == len(wanted) and len(valves) >= len(climates):
                 reading.valve_min, reading.valve_max = min(max(min(valves), 0.0), 100.0), reading.demand
         elif climates and not heating:
             reading.demand = 0.0
         else:
-            actions = [HVAC_ACTION_DEMAND.get(str(state.attributes.get("hvac_action"))) for state in heating]
             known = [value for value in actions if value is not None]
             reading.demand = max(known) if known else None
             reading.valve_max = reading.demand if len(known) == len(heating) else None
@@ -1072,13 +1089,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         meter_state = get(meter) if meter else None
         per_day = self.meter_is_per_day() or is_per_day_sensor(meter_state)
         # the statistic is the better source: the sensor's date can belong to another day than its kWh
-        meter_days = day_energy_kwh(meter_state) if per_day and not self.statistic_available else {}
+        meter_days = day_energy_kwh(meter_state, self.per_unit) if per_day and not self.statistic_available else {}
         return Snapshot(
             outdoor=outdoor,
             supply=_celsius(get, options.get(CONF_SUPPLY)),
             return_temperature=_celsius(get, options.get(CONF_RETURN)),
             # a sensor with dated amounts per day is not a meter reading: its state must not be diffed
-            meter_kwh=None if per_day else _energy_kwh(get, meter),
+            meter_kwh=None if per_day else _energy_kwh(get, meter, self.per_unit),
             rooms=[read(room) for room in options[CONF_ROOMS]],
             meter_days=meter_days,
             **self._sun(get, now),
@@ -1335,7 +1352,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             if climates and (
                 snapshot.supply is None
                 or not room.get(ROOM_TEMPERATURES)
-                or len(room.get(ROOM_VALVES, [])) < len(climates)
+                or not (readers := valve_readers(room))[0]
+                or len(readers[1]) < len(climates)
                 or any(entity_id not in near or not leak_known(learner.valve, entity_id) for entity_id in reading.thermostats)
             ):
                 data.unchecked.append(status.name)
@@ -1559,7 +1577,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         expected = plausible_temperature(_celsius(self.hass.states.get, options.get(CONF_EXPECTED_RETURN)))
         if expected is not None:
             data.return_target, data.return_target_source = expected, "expected_return"
-        else:
+        elif options[CONF_HEAT_SOURCE] in SOURCE_SETTINGS[CONF_TARGET_RETURN]:
             data.return_target, data.return_target_source = float(options[CONF_TARGET_RETURN]), "configured"
         self._return_excess(data, now)
 
@@ -1688,7 +1706,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     time_constant=data.time_constant,
                     heat_up_rate=data.heat_up_rate,
                     dead_time=data.dead_time,
-                    heat_price=float(options[CONF_HEAT_PRICE]),
+                    heat_price=heat_price(options),
+                    recovery_loss=RECOVERY_LOSS.get(options[CONF_HEAT_SOURCE], 0.0),
                     return_penalty=return_penalty,
                     recovery_return_rise=data.return_rise,
                     min_room_temperature=data.min_room_temperature,
@@ -1722,7 +1741,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         """The metered days, and what they would have cost with the house at its day temperature all the time
         (savings.py), with the heat loss coefficient, the prices and the tariff in use now."""
         options, learner = self.options, self.learner
-        price, lag = float(options[CONF_HEAT_PRICE]), int(options[CONF_METER_LAG])
+        price, lag = heat_price(options), int(options[CONF_METER_LAG])
         saved = []
         if data.ua is not None:
             inputs = SetbackInputs(
@@ -1733,6 +1752,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 time_constant=data.time_constant or 0.0,
                 heat_up_rate=0.0,
                 heat_price=price,
+                recovery_loss=RECOVERY_LOSS.get(options[CONF_HEAT_SOURCE], 0.0),
                 return_penalty=float(options[CONF_RETURN_PENALTY]),
                 recovery_return_rise=data.return_rise or 0.0,
                 min_room_temperature=0.0,
@@ -1754,10 +1774,12 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         the heat loss fit in use and last year's weather for the days left (see _rest_of_year).
         """
         options = self.options
-        heat_price = float(options[CONF_HEAT_PRICE])
+        price = heat_price(options)
+        # only district heating has a return tariff that can be missing
+        tariff_known = data.tariff is not None or options[CONF_HEAT_SOURCE] != SOURCE_DISTRICT
         tariff, year_kwh = data.tariff, data.year_kwh
         if year_kwh is not None:
-            data.year_heat_cost = round(year_kwh * heat_price, 2)
+            data.year_heat_cost = round(year_kwh * price, 2)
         if tariff is not None and year_kwh is not None:
             data.year_tariff_cost = round(tariff_charge(tariff, year_kwh), 2)
         fit, sun_source = self._projection_fit(data)
@@ -1768,9 +1790,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         if projected is not None:
             data.year_projected_kwh = round(projected)
         projected_cost = None
-        if projected is not None and tariff is not None:
+        if projected is not None and tariff_known:
             fixed = float(options[CONF_FIXED_CHARGES_PER_YEAR])
-            projected_cost = projected * heat_price + tariff_charge(tariff, projected) + fixed
+            projected_cost = projected * price + (tariff_charge(tariff, projected) if tariff is not None else 0.0) + fixed
             data.year_projected_cost = round(projected_cost, 2)
         aconto = float(options[CONF_ACONTO_PER_MONTH])
         if aconto > 0:

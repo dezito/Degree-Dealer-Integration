@@ -6,9 +6,11 @@
 [![License](https://img.shields.io/github/license/dezito/Degree-Dealer-Integration)](LICENSE)
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/dezito)
 
-District heating optimisation that only deals out the degrees that pay off.
+Heating optimisation that only deals out the degrees that pay off.
 
-Degree Dealer aims to get as much heat as possible out of every litre of district heating water:
+Degree Dealer works with district heating, a gas boiler, a heat pump, and an older boiler that can only be controlled
+through the radiator thermostats. It began with district heating, where it aims to get as much heat as possible out of
+every litre of water:
 
 - **Low return temperature**: keeps the supply temperature as low as the house allows, so the
   water goes back to the utility cold.
@@ -25,7 +27,8 @@ Degree Dealer aims to get as much heat as possible out of every litre of distric
 
 Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for:
 
-1. **Heating plant**: supply and return temperature (every temperature sensor, also a room's, is
+1. **Heating plant**: what heats the house (see [Heat sources](#heat-sources)); supply and return temperature
+   (needed for district heating, optional for the others; every temperature sensor, also a room's, is
    converted to °C from the unit it gives, a thermostat's from Home Assistant's unit system when
    its state was written, also in the history after the unit system was changed),
    outdoor temperature (sensor or weather
@@ -42,7 +45,7 @@ Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for
      controller's supply reference and the limits.
    - **Nothing**: only monitoring and the night setback.
 2. **Rooms**: choose Home Assistant **areas**. For each area Degree Dealer finds the thermostats,
-   temperature sensors, valve demand sensors, windows/doors, motion/presence and humidity
+   temperature sensors, valve demand sensors (add a valve that can be set yourself), windows/doors, motion/presence and humidity
    sensors in it. Check and adjust them, and optionally keep a room out of the advice
    (e.g. a bathroom with floor heating).
 3. **Meter data** (optional): a [Dansk Fjernvarme](https://github.com/DKAnord/fjernvarme-dk-ha)
@@ -53,8 +56,9 @@ Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for
    tariff is settled on the year's return temperature; its price replaces the fixed tariff). The
    tariff is only trusted while the meter's newest day is at most three days old. Without it a
    recovery is charged its whole rise at the fixed tariff or the tariff's last price, whichever
-   is higher; with neither, no setback is advised.
-4. **Economy and setback**: heat price, return temperature tariff, lowest room
+   is higher; with neither, no setback is advised. Another heat source than district heating has no expected return and no
+   tariff here, but the heat per unit on its meter.
+4. **Economy and setback**: heat price (or the price of the fuel or power), return temperature tariff (district heating), lowest room
    temperature, largest setback, the minimum saving and the setpoint margin (how far below its
    setpoint a room still counts as having reached it). The heat loss coefficient can be set by
    hand when there is no meter data. Optional for the dashboard's year: the aconto per month and
@@ -69,6 +73,27 @@ Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for
 6. **Dashboard**: whether to add the Degree Dealer dashboard to the sidebar.
 
 Everything here can be changed later under *Configure*.
+
+## Heat sources
+
+Choose *What heats the house* on the heating plant's page. An installation from before this choice is district heating and
+works as before.
+
+| Heat source | Supply and return | Meter and price | What is different |
+|---|---|---|---|
+| District heating | Needed | Heat meter, price per kWh of heat | Everything below |
+| Gas boiler | Optional | Gas meter (m³, ft³, CCF, MCF or kWh), price per unit | A low return makes the boiler condense: a target can be set. Heating back up after a setback is counted 5 % dearer |
+| Heat pump | Optional | Power meter (kWh), price per kWh | Heating back up is counted 15 % dearer, so a setback pays less often; a new installation starts with *Only as low as it pays* |
+| Older boiler (oil, pellets, wood) | Optional | Optional: litres, gallons, kg or kWh, price per unit | Nothing at the boiler is controlled or advised: only the thermostats are |
+
+*Heat per unit on the meter* turns the meter's reading into heat: about 10.5 kWh per m³ of gas, 3 kWh per kWh of power for a
+heat pump, and 8.5 kWh per litre of oil after the boiler's own loss. The setup suggests them; the gas bill or the heat
+pump's yearly efficiency is better. After choosing another heat source on the dashboard, enter the heat and the price per
+unit again: until then a meter in kWh counts as heat, a fuel meter is not read, and the old price per kWh of heat is used. For pellets it is about 4.5 kWh per kg, and 1 for a meter that counts heat or for gas in kWh. A new value also converts the days
+already learnt from the same meter. Without a meter everything works except the measured heat and money: enter the heat loss coefficient by hand.
+
+The 5 % and 15 % are cautious estimates, not measured in your house. The return temperature tariff exists only for district
+heating, and Degree Dealer never writes to a boiler or a heat pump that heats the whole house.
 
 ## Learning from the history
 
@@ -277,6 +302,29 @@ All off or as before from the start, on the dashboard's settings page, for admin
 - **Few writes**: a planned change is sent at once, the regulation at most every 15 minutes and only
   for a clear change. A setpoint the thermostat does not show is sent three times, then a repair names
   the thermostat and it is tried once an hour.
+
+### Controlling the valves directly
+
+Some thermostats have a setting for how far the valve opens, as a `number` from 0 to 100 % or a `valve` entity. When a room has
+such an entity among its valves (under *Configure*) and a temperature sensor of its own, the switch *Control the valve directly*
+in the room's section of the settings page lets Degree Dealer set the opening itself. It is off from the start, and does
+nothing while *Control thermostats* is off.
+
+- The opening follows the room's own sensor and learns how open the valve usually has to be. It is sent at most every 10
+  minutes and only for a change of 5 percentage points; a large change, an open window and the valve exercise at once.
+- The thermostat's setpoint is kept 1.5 °C above the target meanwhile, so the thermostat does not close the valve itself.
+- Degree Dealer goes back to setpoints, and gives the valve the opening it had before, when the room's sensor has been silent for
+  2 hours, a thermostat of the room is off, the switch is turned off, or Home Assistant stops.
+- A valve that is offline gets its earlier opening when it is back, and one that does not take it is tried once an hour.
+- Many thermostats move the valve themselves, whatever was sent. When the valve does not keep the opening, the room goes back to
+  setpoints, a repair names the valve, and it is tried again after a day.
+
+The switch's attributes `active`, `opening` and `reason` show what it does now.
+
+> [!NOTE]
+> If Home Assistant crashes or loses power, the valve stays where it was until Home Assistant is back. With a `number` that is
+> only a limit, the thermostat still closes at its setpoint. A valve without a thermostat of its own does not: use it only
+> where the heating has another limit.
 
 ### Extra heat sources
 

@@ -13,6 +13,8 @@ from datetime import datetime, timedelta
 import math
 from typing import TYPE_CHECKING, Any
 
+from .valves import ValveState
+
 if TYPE_CHECKING:
     from .weekly import Level
 
@@ -188,6 +190,16 @@ class RoomControl:
     # the room's own presence entities say nobody is in it (presence_state); stored, so a restart keeps it
     room_away: bool = False
     room_silent_since: str | None = None
+    # the valves set directly (valves.py): what was sent to each, the opening the room needs at its target (%), whether they are
+    # set now, the opening, why not, and those that did not keep it
+    valves: dict[str, ValveState] = field(default_factory=dict)
+    valve_integral: float | None = None
+    valve_at: str | None = None
+    valve_driven: bool = False
+    valve_opening: float | None = None
+    valve_reason: str | None = None
+    valve_failed_at: str | None = None
+    valve_failed: list[str] = field(default_factory=list)
 
     @property
     def usual(self) -> float | None:
@@ -203,6 +215,8 @@ class RoomControl:
         room: RoomControl = _load(cls, data)
         stored = room.thermostats if isinstance(room.thermostats, dict) else {}
         room.thermostats = {entity_id: _load(ThermostatState, item) for entity_id, item in stored.items()}
+        valves = room.valves if isinstance(room.valves, dict) else {}
+        room.valves = {entity_id: _load(ValveState, item) for entity_id, item in valves.items()}
         return room
 
 

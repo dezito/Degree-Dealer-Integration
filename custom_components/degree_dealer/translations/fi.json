@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Lisää Degree Dealer",
-        "description": "Degree Dealer oppii, miten talo käyttää kaukolämpöä, ja neuvoo menoveden lämpötilan, paluuveden lämpötilatavoitteen ja yöalennuksen, joka kannattaa.\n\nTämä versio vain laskee ja neuvoo; se ei vielä ohjaa mitään.",
+        "description": "Degree Dealer oppii, miten talo käyttää kaukolämpöä, ja neuvoo menoveden lämpötilan, paluuveden lämpötilatavoitteen ja yöalennuksen, joka kannattaa.\n\nSe voi myös ohjata termostaatteja, mutta ei kirjoita niille mitään ennen kuin kytket päälle **Ohjaa termostaatteja**.",
         "data": {
           "name": "Nimi"
         }
@@ -57,7 +57,9 @@
           "opening_entity_ids": "Ikkunat ja ovet",
           "motion_entity_ids": "Liike ja läsnäolo",
           "humidity_entity_ids": "Kosteusanturit",
-          "exclude_from_supply": "Pidä pois neuvosta"
+          "exclude_from_supply": "Pidä pois neuvosta",
+          "control_thermostats": "Ohjaa termostaatteja",
+          "schedule_entity_id": "Viikkoaikataulu"
         },
         "data_description": {
           "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
@@ -66,7 +68,9 @@
           "opening_entity_ids": "Kun jokin niistä on ollut auki 3 minuuttia, huone pitää oppimisessa tauon eikä päätä menoveden lämpötilaa. Vain hetkeksi avattua ovea ei lasketa.",
           "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
           "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
-          "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä."
+          "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä.",
+          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu.",
+          "schedule_entity_id": "Aikatauluapuri (Asetukset → Laitteet ja palvelut → Apurit). Päällä: päivälämpötila tai lohkon lisätietojen lämpötila (temperature: 22). Pois: alennettu lämpötila. Ilman aikataulua huone pitää päivälämpötilan yön ulkopuolella."
         }
       },
       "meter": {
@@ -120,6 +124,24 @@
           "fixed_charges_per_year": "Perusmaksu, tehomaksu ja muut kiinteät maksut vuodessa, jotka ennakko kattaa. Ne lisätään vuoden arvioituun kustannukseen. 0, jos niitä ei ole."
         }
       },
+      "control": {
+        "title": "Termostaattien ohjaus",
+        "description": "Miten Degree Dealer ohjaa termostaatteja. Niille ei kirjoiteta mitään ennen kuin kytket päälle kytkimen **Ohjaa termostaatteja**.",
+        "data": {
+          "recovery_mode": "Lämmitys yön jälkeen",
+          "room_regulation": "Huonesäätö",
+          "presence_entity_id": "Läsnäolo",
+          "away_temperature": "Poissaololämpötila",
+          "holiday_temperature": "Lomalämpötila"
+        },
+        "data_description": {
+          "recovery_mode": "Portaittain venttiilit eivät avaudu kaikki täysin yhtä aikaa ja paluuvesi pysyy viileämpänä, mutta lämmitys kestää kauemmin ja alkaa aikaisemmin.",
+          "room_regulation": "Siirtää termostaattien asetusarvoa enintään 3 K, jotta huoneen oma lämpötila-anturi saavuttaa tavoitteen. Vain huoneissa, joissa on anturi termostaattien lisäksi.",
+          "presence_entity_id": "Kun kukaan ei ole ollut kotona 30 minuuttiin, huoneet siirtyvät poissaololämpötilaan.",
+          "away_temperature": "Käytössä, kun kukaan ei ole kotona. Huone pidetään lämpimämpänä, jos muuten kasvaisi hometta.",
+          "holiday_temperature": "Käytössä talon tilassa Loma. Lämmitys alkaa riittävän ajoissa ennen loman päättymistä."
+        }
+      },
       "dashboard": {
         "title": "Koontinäkymä",
         "description": "Degree Dealer voi lisätä sivupalkkiin koontinäkymän, jossa on neuvo, meno ja paluu, yöalennus, talomalli sekä yksi osio huonetta kohden. Voit muokata sitä käyttöliittymässä.",
@@ -134,7 +156,8 @@
       "no_areas": "Valitse vähintään yksi alue.",
       "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
       "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
-      "night_empty": "Yön on alettava ja päätyttävä eri aikoina."
+      "night_empty": "Yön on alettava ja päätyttävä eri aikoina.",
+      "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen."
     }
   },
   "options": {
@@ -188,7 +211,9 @@
           "opening_entity_ids": "Ikkunat ja ovet",
           "motion_entity_ids": "Liike ja läsnäolo",
           "humidity_entity_ids": "Kosteusanturit",
-          "exclude_from_supply": "Pidä pois neuvosta"
+          "exclude_from_supply": "Pidä pois neuvosta",
+          "control_thermostats": "Ohjaa termostaatteja",
+          "schedule_entity_id": "Viikkoaikataulu"
         },
         "data_description": {
           "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
@@ -197,7 +222,9 @@
           "opening_entity_ids": "Kun jokin niistä on ollut auki 3 minuuttia, huone pitää oppimisessa tauon eikä päätä menoveden lämpötilaa. Vain hetkeksi avattua ovea ei lasketa.",
           "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
           "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
-          "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä."
+          "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä.",
+          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu.",
+          "schedule_entity_id": "Aikatauluapuri (Asetukset → Laitteet ja palvelut → Apurit). Päällä: päivälämpötila tai lohkon lisätietojen lämpötila (temperature: 22). Pois: alennettu lämpötila. Ilman aikataulua huone pitää päivälämpötilan yön ulkopuolella."
         }
       },
       "meter": {
@@ -251,6 +278,24 @@
           "fixed_charges_per_year": "Perusmaksu, tehomaksu ja muut kiinteät maksut vuodessa, jotka ennakko kattaa. Ne lisätään vuoden arvioituun kustannukseen. 0, jos niitä ei ole."
         }
       },
+      "control": {
+        "title": "Termostaattien ohjaus",
+        "description": "Miten Degree Dealer ohjaa termostaatteja. Niille ei kirjoiteta mitään ennen kuin kytket päälle kytkimen **Ohjaa termostaatteja**.",
+        "data": {
+          "recovery_mode": "Lämmitys yön jälkeen",
+          "room_regulation": "Huonesäätö",
+          "presence_entity_id": "Läsnäolo",
+          "away_temperature": "Poissaololämpötila",
+          "holiday_temperature": "Lomalämpötila"
+        },
+        "data_description": {
+          "recovery_mode": "Portaittain venttiilit eivät avaudu kaikki täysin yhtä aikaa ja paluuvesi pysyy viileämpänä, mutta lämmitys kestää kauemmin ja alkaa aikaisemmin.",
+          "room_regulation": "Siirtää termostaattien asetusarvoa enintään 3 K, jotta huoneen oma lämpötila-anturi saavuttaa tavoitteen. Vain huoneissa, joissa on anturi termostaattien lisäksi.",
+          "presence_entity_id": "Kun kukaan ei ole ollut kotona 30 minuuttiin, huoneet siirtyvät poissaololämpötilaan.",
+          "away_temperature": "Käytössä, kun kukaan ei ole kotona. Huone pidetään lämpimämpänä, jos muuten kasvaisi hometta.",
+          "holiday_temperature": "Käytössä talon tilassa Loma. Lämmitys alkaa riittävän ajoissa ennen loman päättymistä."
+        }
+      },
       "dashboard": {
         "title": "Koontinäkymä",
         "description": "Degree Dealer voi lisätä sivupalkkiin koontinäkymän, jossa on neuvo, meno ja paluu, yöalennus, talomalli sekä yksi osio huonetta kohden. Voit muokata sitä käyttöliittymässä.",
@@ -265,7 +310,8 @@
       "no_areas": "Valitse vähintään yksi alue.",
       "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
       "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
-      "night_empty": "Yön on alettava ja päätyttävä eri aikoina."
+      "night_empty": "Yön on alettava ja päätyttävä eri aikoina.",
+      "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen."
     }
   },
   "selector": {
@@ -274,6 +320,12 @@
         "return": "Paluulämpötilan raja (suoraan kytketty kaukolämpö)",
         "supply": "Menoveden lämpötila (sekoitusventtiili, lämmönvaihdin, kattila, lämpöpumppu)",
         "none": "Ei mitään: vain seuranta ja neuvot alennukseen"
+      }
+    },
+    "recovery_mode": {
+      "options": {
+        "steps": "0,5 °C:n portaina huoneiden seuratessa",
+        "direct": "Suoraan päivälämpötilaan"
       }
     }
   },
@@ -319,11 +371,155 @@
       },
       "learning_days": {
         "name": "Opittuja päiviä"
+      },
+      "problems": {
+        "name": "Lämmitysongelmat"
       }
     },
     "switch": {
       "explore_setback": {
         "name": "Kokeile alennuksia"
+      },
+      "control_thermostats": {
+        "name": "Ohjaa termostaatteja"
+      },
+      "room_regulation": {
+        "name": "Huonesäätö"
+      },
+      "room_control": {
+        "name": "{room}: Ohjaa termostaatteja"
+      },
+      "exclude_from_supply": {
+        "name": "{room}: Pidä pois neuvosta"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "{room}",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "plan": "Suunnitelma",
+              "manual": "Käsin"
+            }
+          }
+        }
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "name": "Loma päättyy"
+      }
+    },
+    "number": {
+      "day_temperature": {
+        "name": "{room} päivälämpötila"
+      },
+      "reduced_temperature": {
+        "name": "{room} alennettu lämpötila"
+      },
+      "away_temperature": {
+        "name": "Poissaololämpötila"
+      },
+      "holiday_temperature": {
+        "name": "Lomalämpötila"
+      },
+      "min_saving": {
+        "name": "Vähimmäissäästö"
+      },
+      "min_room_temperature": {
+        "name": "Alin huonelämpötila"
+      },
+      "max_setback": {
+        "name": "Suurin alennus"
+      },
+      "heat_price": {
+        "name": "Lämmön hinta per kWh"
+      },
+      "return_penalty": {
+        "name": "Paluulämpötilan tariffi"
+      },
+      "recovery_return_rise": {
+        "name": "Paluun nousu palautumisen aikana"
+      },
+      "surface_temperature_factor": {
+        "name": "Kylmimmän pinnan lämpötilakerroin"
+      },
+      "manual_heat_loss_coefficient": {
+        "name": "Lämpöhäviökerroin (W/K)"
+      },
+      "setpoint_margin": {
+        "name": "Asetusarvon marginaali"
+      },
+      "aconto_per_month": {
+        "name": "Ennakkomaksu kuukaudessa"
+      },
+      "fixed_charges_per_year": {
+        "name": "Kiinteät maksut vuodessa"
+      },
+      "return_limit_min_temperature": {
+        "name": "Alin paluuraja"
+      },
+      "return_limit_max_temperature": {
+        "name": "Ylin paluuraja"
+      },
+      "supply_min_temperature": {
+        "name": "Alin menoveden lämpötila"
+      },
+      "supply_max_temperature": {
+        "name": "Ylin menoveden lämpötila"
+      },
+      "meter_lag_days": {
+        "name": "Mittaritietojen viive"
+      },
+      "target_return_temperature": {
+        "name": "Paluulämpötilan tavoite"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "name": "Talon tila",
+        "state": {
+          "auto": "Automaattinen",
+          "home": "Kotona",
+          "away": "Poissa",
+          "holiday": "Loma"
+        }
+      },
+      "recovery_mode": {
+        "name": "Lämmitys yön jälkeen",
+        "state": {
+          "steps": "0,5 °C:n portaina huoneiden seuratessa",
+          "direct": "Suoraan päivälämpötilaan"
+        }
+      },
+      "control_mode": {
+        "name": "Mitä säädin voi ohjata",
+        "state": {
+          "return": "Paluulämpötilan raja (suoraan kytketty kaukolämpö)",
+          "supply": "Menoveden lämpötila (sekoitusventtiili, lämmönvaihdin, kattila, lämpöpumppu)",
+          "none": "Ei mitään: vain seuranta ja neuvot alennukseen"
+        }
+      },
+      "presence_entity_id": {
+        "name": "Läsnäolo",
+        "state": {
+          "none": "Ei mitään"
+        }
+      },
+      "schedule_entity_id": {
+        "name": "{room}: Viikkoaikataulu",
+        "state": {
+          "none": "Ei mitään"
+        }
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Yö alkaa"
+      },
+      "night_end": {
+        "name": "Yö päättyy"
       }
     }
   },
@@ -331,6 +527,45 @@
     "dashboard_saved_copy_old": {
       "title": "Tallennettu Degree Dealer -kojelauta käyttää vanhoja kortteja",
       "description": "Degree Dealer -kojelauta käyttää nyt omia kortteitaan. Home Assistantiin tallentamasi kojelauta käyttää yhä vanhoja sisäänrakennettuja kortteja, ja tallennettu kopio näytetään uuden kojelaudan sijaan. Uuden kojelaudan saat avaamalla Degree Dealer -kojelaudan, valitsemalla **Muokkaa**, sitten kolme pistettä (⋮) ja **Raakakokoonpanon editori**. Poista kaikki ja tallenna: luotu kojelauta näytetään taas. Korjaus poistuu, kun tallennettu kopio käyttää uusia kortteja."
+    },
+    "thermostat_not_accepting": {
+      "title": "Termostaatti ei ota asetusarvoa vastaan",
+      "description": "Degree Dealer on lähettänyt asetusarvon kolme kertaa ilman, että termostaatti näyttää sitä: {thermostats}. Tarkista, että se on verkossa, sen paristo on kunnossa ja se sallii lämpötilan. Degree Dealer yrittää uudelleen joka tunti, ja ilmoitus poistuu, kun se onnistuu."
+    },
+    "cold_radiator": {
+      "title": "Patteri ei lämpene",
+      "description": "{rooms}: venttiili on ollut auki tunteja ja menovesi on kuumaa, mutta patteri pysyy kylmänä. Ilmaa patteri ja tarkista, ettei venttiilin tappi ole jumissa ja että paluuventtiili on auki. Jos useimmat patterit ovat kylmiä, tarkista sen sijaan pumppu ja menovesi."
+    },
+    "leaking_valve": {
+      "title": "Patteriventtiili ei sulkeudu",
+      "description": "{rooms}: venttiili on ollut kiinni tunteja, mutta patteri on yhä lämmin. Tarkista, että termostaatti on asennettu ja kalibroitu oikein ja ettei venttiili ole likainen tai jumissa."
+    },
+    "offline": {
+      "title": "Termostaatti ei vastaa",
+      "description": "{rooms}: ei vastausta vähintään tuntiin. Tarkista paristo ja yhteys."
+    },
+    "silent": {
+      "title": "Termostaatti on hiljentynyt",
+      "description": "{rooms}: ei ilmoituksia vuorokauteen, joten arvot voivat olla vanhoja. Tarkista paristo ja yhteys."
+    },
+    "battery": {
+      "title": "Termostaatin paristo on heikko",
+      "description": "{rooms}: vaihda paristo ennen kuin termostaatti pysähtyy."
+    },
+    "slower": {
+      "title": "Huone lämpenee hitaammin kuin ennen",
+      "description": "{rooms}: kahden viime viikon lämpenemiset ovat vähintään 25 % hitaampia kuin ennen suunnilleen samassa ulkolämpötilassa. Tarkista patterin ilma, peitetty patteri, pumppu ja menoveden lämpötila."
+    }
+  },
+  "exceptions": {
+    "control_off": {
+      "message": "Kytke ensin päälle Ohjaa termostaatteja: Degree Dealer ei nyt ohjaa termostaatteja."
+    },
+    "night_empty": {
+      "message": "Yön on alettava ja päätyttävä eri aikoina."
+    },
+    "limits_reversed": {
+      "message": "Alimman rajan on oltava ylimmän alapuolella."
     }
   }
 }

@@ -1,7 +1,7 @@
 """Nights: what a setback did (recorded from the samples) and the plan for the next night.
 
 Plain dicts and pure functions, so the live updates, the history replay and the store share
-them. The owner's own automation applies the depth; Degree Dealer never writes a setpoint.
+them. The depth is applied by the thermostat control (controller.py) or the owner's own automation.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import math
 from statistics import median, quantiles
 from typing import Any
 
+from .const import DEFAULT_HEAT_UP_RATE
 from .model import SetbackOption, recovery_lead, recovery_offset
 
 # the depths tried while trying setbacks is switched on, and the valid nights wanted of each
@@ -1139,3 +1140,20 @@ def recovery_start(
     if not offset:
         return None
     return (start + timedelta(hours=offset)).astimezone(window_start.tzinfo)
+
+
+def moved_night(plan: dict[str, Any], start: datetime, end: datetime, now: datetime) -> dict[str, Any] | None:
+    """The plan of a night whose times were changed while it was running: the same depth, heated up for the
+    new end. None for another night, or one that has not started (it is planned anew)."""
+    try:
+        old_start, old_end = datetime.fromisoformat(plan["start"]), datetime.fromisoformat(plan["end"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not old_start <= now < old_end or start >= old_end or end <= now:
+        return None
+    moved = {**plan, "start": start.isoformat(), "end": end.isoformat(), "predicted": None, "curve": None}
+    if plan.get("depth") and plan.get("recovery_start"):
+        rate = plan.get("heat_up_rate") or DEFAULT_HEAT_UP_RATE
+        recovery = recovery_start(start, end, plan["depth"], rate, plan.get("dead_time"))
+        moved["recovery_start"] = (recovery or now).isoformat()  # too short to recover in: heat now
+    return moved

@@ -2,7 +2,9 @@
   "domain": "degree_dealer",
   "name": "Degree Dealer",
   "after_dependencies": [
+    "climate",
     "recorder",
+    "schedule",
     "weather"
   ],
   "categories": [

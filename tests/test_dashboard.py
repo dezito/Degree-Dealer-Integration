@@ -80,7 +80,8 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     sensors["learn_from_history"] = "button.dd_learn_from_history"
     sensors["explore_setback"] = "switch.dd_explore_setback"
     config = build_dashboard(texts, sensors, {**plant, "return_limit": "number.limit"}, rooms, "DKK", "supply")
-    overview, rooms_view = config["views"]
+    overview, rooms_view, settings_view = config["views"]
+    assert settings_view["path"] == "settings"
     assert overview["title"] == "Overblik"
     assert len(overview["sections"]) == 4
     assert len(rooms_view["sections"]) == 3
@@ -120,7 +121,7 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     assert any("state_attr(e, 'nights')" in card.get("content", "") for card in _cards(config))
     assert any("annual_return" in card.get("content", "") for card in _cards(config))
     # no debug tab without the switch
-    assert len(config["views"]) == 2
+    assert len(config["views"]) == 3
     text = json.dumps(config, ensure_ascii=False)
     # every text and value filled in (the graphs' JavaScript has its own [[ ]])
     assert not re.search(r"\[\[\w+\]\]", text) and "<<" not in text
@@ -364,7 +365,7 @@ def test_insights_only_on_the_status_card_and_the_new_charts() -> None:
     config = build_dashboard(texts, sensors, {"supply": "sensor.supply", "weather": "weather.home"}, [], "DKK", "supply", temperature_unit="°F")
     statuses = [card for card in _cards(config) if card["type"].endswith("status-card")]
     # the tiles for tonight and the advice only on the status section's card, which has both sensors as rows
-    assert [card["insights"] for card in statuses] == [True, False, False, False, False]
+    assert [card["insights"] for card in statuses] == [True, False, False, False, False, False]
     assert {"entity": "sensor.dd_night_setback", "name": {"type": "entity"}} in statuses[0]["entities"]
     # without an outdoor sensor the weather entity's temperature, from its attribute history (cached)
     outdoor = _chart(config, "4d")["series"][1]

@@ -242,7 +242,8 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
         statistics_days = sum(1 for record in learner.days if record["samples"])
 
     # 2. replay the recorded states
-    entity_ids = _entity_ids(options)
+    # the rooms' own climate entities hold the targets of the time Degree Dealer was in control
+    entity_ids = sorted({*_entity_ids(options), *coordinator.room_climates().values()})
     state_days = 0
     first_day: date | None = date.fromisoformat(learner.days[0]["date"]) if learner.days else None
     moment = states_start

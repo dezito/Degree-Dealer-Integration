@@ -91,6 +91,7 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
             ROOM_VALVES: ["sensor.living_heating_power"],
             ROOM_OPENINGS: ["binary_sensor.living_window"],
             ROOM_EXCLUDE: False,
+            "schedule_entity_id": "schedule.living",
         },
     )
     assert result["description_placeholders"] == {"room": "Bathroom"}
@@ -113,6 +114,10 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.9, "setpoint_margin": 0.5, "surface_temperature_factor": 0.6}
     )
+    assert result["step_id"] == "control"
+    control = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
+    assert (control["recovery_mode"], control["room_regulation"]) == ("steps", True)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {**control, "recovery_mode": "direct", "presence_entity_id": "zone.home"})
     assert result["step_id"] == "dashboard"
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"dashboard": False})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -125,6 +130,9 @@ async def test_full_config_flow(hass: HomeAssistant, areas: dict[str, str]) -> N
     assert options["setpoint_margin"] == 0.5
     assert options["surface_temperature_factor"] == 0.6
     assert [room[ROOM_AREA] for room in options[CONF_ROOMS]] == [areas["living"], areas["bath"]]
+    assert (options["recovery_mode"], options["presence_entity_id"]) == ("direct", "zone.home")
+    assert options[CONF_ROOMS][0]["control_thermostats"] is True and options[CONF_ROOMS][0]["schedule_entity_id"] == "schedule.living"
+    assert "schedule_entity_id" not in options[CONF_ROOMS][1]
     assert options[CONF_ROOMS][0][ROOM_MOTION] == []
     assert options[CONF_ROOMS][1][ROOM_EXCLUDE] is True
 
@@ -154,6 +162,10 @@ async def test_options_flow_keeps_the_rooms_and_clears_a_field(hass: HomeAssista
     )
     economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
     result = await hass.config_entries.options.async_configure(result["flow_id"], economy)
+    assert result["step_id"] == "control"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
+    )
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"dashboard": True})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -174,6 +186,10 @@ async def _finish_options(hass: HomeAssistant, result, areas: dict[str, str]):
     )
     economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
     result = await hass.config_entries.options.async_configure(result["flow_id"], economy)
+    assert result["step_id"] == "control"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
+    )
     return await hass.config_entries.options.async_configure(result["flow_id"], {"dashboard": True})
 
 
@@ -284,4 +300,37 @@ async def test_a_night_must_start_and_end_at_different_times(hass: HomeAssistant
     assert (result["step_id"], result["errors"]) == ("economy", {"base": "night_empty"})
     assert _default(result, CONF_HEAT_PRICE) == 0.77  # the page is shown again with what was entered
     result = await hass.config_entries.options.async_configure(result["flow_id"], {**economy, CONF_NIGHT_START: "22:00:00", CONF_NIGHT_END: "06:00:00"})
-    assert result["step_id"] == "dashboard"
+    assert result["step_id"] == "control"
+
+
+def test_room_settings_changed_on_the_dashboard_meanwhile_are_kept() -> None:
+    from custom_components.degree_dealer.config_flow import _merge_rooms
+
+    before = [{"area_id": "a", "climate_entity_ids": ["climate.a"]}, {"area_id": "b", "climate_entity_ids": ["climate.b"]}]
+    current = [{**before[0], "control_thermostats": False}, {**before[1], "schedule_entity_id": "schedule.b"}]
+    chosen = [
+        {"area_id": "a", "climate_entity_ids": ["climate.a", "climate.c"], "control_thermostats": True, "exclude_from_supply": False},
+        {"area_id": "b", "climate_entity_ids": ["climate.b"], "control_thermostats": True, "exclude_from_supply": False},
+        {"area_id": "new", "climate_entity_ids": []},
+    ]
+    merged = _merge_rooms(before, chosen, current)
+    assert merged[0]["climate_entity_ids"] == ["climate.a", "climate.c"]  # changed in the flow
+    assert merged[0]["control_thermostats"] is False  # switched off on the dashboard meanwhile
+    assert merged[1]["schedule_entity_id"] == "schedule.b"
+    assert merged[2] == chosen[2]
+
+
+async def test_a_thermostat_belongs_to_one_room(hass: HomeAssistant, entry, areas) -> None:
+    set_plant(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR}
+    )
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_AREAS: [areas["living"], areas["bath"]]})
+    for _ in range(2):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {ROOM_CLIMATES: ["climate.living_trv"], ROOM_EXCLUDE: False}
+        )
+    assert result["step_id"] == "room" and result["errors"] == {"base": "thermostat_twice"}

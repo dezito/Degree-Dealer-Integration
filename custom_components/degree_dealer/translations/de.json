@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Degree Dealer hinzufügen",
-        "description": "Degree Dealer lernt, wie dein Haus die Fernwärme nutzt, und empfiehlt eine Vorlauftemperatur, ein Rücklaufziel und eine Nachtabsenkung, die sich lohnt.\n\nDiese Version rechnet und empfiehlt nur; sie steuert noch nichts.",
+        "description": "Degree Dealer lernt, wie dein Haus die Fernwärme nutzt, und empfiehlt eine Vorlauftemperatur, ein Rücklaufziel und eine Nachtabsenkung, die sich lohnt.\n\nEs kann auch die Thermostate steuern, schreibt aber nichts an sie, bis du **Thermostate steuern** einschaltest.",
         "data": {
           "name": "Name"
         }
@@ -57,7 +57,9 @@
           "opening_entity_ids": "Fenster und Türen",
           "motion_entity_ids": "Bewegung und Anwesenheit",
           "humidity_entity_ids": "Feuchtigkeitssensoren",
-          "exclude_from_supply": "Aus der Empfehlung heraushalten"
+          "exclude_from_supply": "Aus der Empfehlung heraushalten",
+          "control_thermostats": "Thermostate steuern",
+          "schedule_entity_id": "Wochenplan"
         },
         "data_description": {
           "climate_entity_ids": "Heizkörperthermostate oder andere Climate-Entitäten im Raum.",
@@ -66,7 +68,9 @@
           "opening_entity_ids": "Sobald eines 3 Minuten offen ist, pausiert der Raum das Lernen und bestimmt nicht die Vorlauftemperatur. Eine nur kurz geöffnete Tür zählt nicht.",
           "motion_entity_ids": "Zeigt, ob der Raum genutzt wird (später für Absenkung pro Raum).",
           "humidity_entity_ids": "Wird beim Raum angezeigt (später für den Schimmelschutz).",
-          "exclude_from_supply": "Für Räume aktivieren, die die Empfehlung (Vorlauf oder Rücklaufgrenze) nicht bestimmen sollen, z. B. ein Bad mit Fußbodenheizung oder ein Raum, der immer kalt ist."
+          "exclude_from_supply": "Für Räume aktivieren, die die Empfehlung (Vorlauf oder Rücklaufgrenze) nicht bestimmen sollen, z. B. ein Bad mit Fußbodenheizung oder ein Raum, der immer kalt ist.",
+          "control_thermostats": "Degree Dealer steuert die Thermostate dieses Raums, sobald der Schalter Thermostate steuern an ist. Schalte vorher deine eigenen Automationen und den eigenen Zeitplan der Thermostate dafür aus.",
+          "schedule_entity_id": "Ein Zeitplan-Helfer (Einstellungen → Geräte & Dienste → Helfer). An: Tagestemperatur oder die Temperatur in den zusätzlichen Daten des Blocks (temperature: 22). Aus: abgesenkte Temperatur. Ohne Zeitplan hält der Raum außerhalb der Nacht die Tagestemperatur."
         }
       },
       "meter": {
@@ -120,6 +124,24 @@
           "fixed_charges_per_year": "Grundgebühr, Leistungspreis und andere feste Kosten pro Jahr, die der Abschlag deckt. Sie werden zu den voraussichtlichen Jahreskosten addiert. 0, wenn es keine gibt."
         }
       },
+      "control": {
+        "title": "Thermostatsteuerung",
+        "description": "Wie Degree Dealer die Thermostate steuert. Es wird nichts an sie geschrieben, bis du den Schalter **Thermostate steuern** einschaltest.",
+        "data": {
+          "recovery_mode": "Aufheizen nach der Nacht",
+          "room_regulation": "Raumregelung",
+          "presence_entity_id": "Anwesenheit",
+          "away_temperature": "Abwesenheitstemperatur",
+          "holiday_temperature": "Urlaubstemperatur"
+        },
+        "data_description": {
+          "recovery_mode": "In Schritten öffnen die Ventile nicht alle auf einmal ganz, der Rücklauf bleibt kühler, aber das Aufheizen dauert länger und beginnt früher.",
+          "room_regulation": "Verschiebt den Sollwert der Thermostate um bis zu 3 K, damit der eigene Temperatursensor des Raums das Ziel erreicht. Nur in Räumen mit einem Sensor neben den Thermostaten.",
+          "presence_entity_id": "Wenn 30 Minuten lang niemand zu Hause war, gehen die Räume auf die Abwesenheitstemperatur.",
+          "away_temperature": "Gilt, solange niemand zu Hause ist. Ein Raum bleibt wärmer, wo sonst Schimmel wachsen würde.",
+          "holiday_temperature": "Gilt im Hausmodus Urlaub. Das Aufheizen beginnt früh genug für das Urlaubsende."
+        }
+      },
       "dashboard": {
         "title": "Dashboard",
         "description": "Degree Dealer kann ein Dashboard in der Seitenleiste hinzufügen mit der Empfehlung, Vor- und Rücklauf, der Nachtabsenkung, dem Hausmodell und einem Abschnitt pro Raum. Du kannst es in der Oberfläche bearbeiten.",
@@ -134,7 +156,8 @@
       "no_areas": "Wähle mindestens einen Bereich.",
       "room_empty": "Wähle mindestens ein Thermostat oder einen Temperatursensor.",
       "limits_reversed": "Die untere Grenze muss unter der oberen liegen.",
-      "night_empty": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden."
+      "night_empty": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden.",
+      "thermostat_twice": "Eines der Thermostate ist schon für einen anderen Raum gewählt."
     }
   },
   "options": {
@@ -188,7 +211,9 @@
           "opening_entity_ids": "Fenster und Türen",
           "motion_entity_ids": "Bewegung und Anwesenheit",
           "humidity_entity_ids": "Feuchtigkeitssensoren",
-          "exclude_from_supply": "Aus der Empfehlung heraushalten"
+          "exclude_from_supply": "Aus der Empfehlung heraushalten",
+          "control_thermostats": "Thermostate steuern",
+          "schedule_entity_id": "Wochenplan"
         },
         "data_description": {
           "climate_entity_ids": "Heizkörperthermostate oder andere Climate-Entitäten im Raum.",
@@ -197,7 +222,9 @@
           "opening_entity_ids": "Sobald eines 3 Minuten offen ist, pausiert der Raum das Lernen und bestimmt nicht die Vorlauftemperatur. Eine nur kurz geöffnete Tür zählt nicht.",
           "motion_entity_ids": "Zeigt, ob der Raum genutzt wird (später für Absenkung pro Raum).",
           "humidity_entity_ids": "Wird beim Raum angezeigt (später für den Schimmelschutz).",
-          "exclude_from_supply": "Für Räume aktivieren, die die Empfehlung (Vorlauf oder Rücklaufgrenze) nicht bestimmen sollen, z. B. ein Bad mit Fußbodenheizung oder ein Raum, der immer kalt ist."
+          "exclude_from_supply": "Für Räume aktivieren, die die Empfehlung (Vorlauf oder Rücklaufgrenze) nicht bestimmen sollen, z. B. ein Bad mit Fußbodenheizung oder ein Raum, der immer kalt ist.",
+          "control_thermostats": "Degree Dealer steuert die Thermostate dieses Raums, sobald der Schalter Thermostate steuern an ist. Schalte vorher deine eigenen Automationen und den eigenen Zeitplan der Thermostate dafür aus.",
+          "schedule_entity_id": "Ein Zeitplan-Helfer (Einstellungen → Geräte & Dienste → Helfer). An: Tagestemperatur oder die Temperatur in den zusätzlichen Daten des Blocks (temperature: 22). Aus: abgesenkte Temperatur. Ohne Zeitplan hält der Raum außerhalb der Nacht die Tagestemperatur."
         }
       },
       "meter": {
@@ -251,6 +278,24 @@
           "fixed_charges_per_year": "Grundgebühr, Leistungspreis und andere feste Kosten pro Jahr, die der Abschlag deckt. Sie werden zu den voraussichtlichen Jahreskosten addiert. 0, wenn es keine gibt."
         }
       },
+      "control": {
+        "title": "Thermostatsteuerung",
+        "description": "Wie Degree Dealer die Thermostate steuert. Es wird nichts an sie geschrieben, bis du den Schalter **Thermostate steuern** einschaltest.",
+        "data": {
+          "recovery_mode": "Aufheizen nach der Nacht",
+          "room_regulation": "Raumregelung",
+          "presence_entity_id": "Anwesenheit",
+          "away_temperature": "Abwesenheitstemperatur",
+          "holiday_temperature": "Urlaubstemperatur"
+        },
+        "data_description": {
+          "recovery_mode": "In Schritten öffnen die Ventile nicht alle auf einmal ganz, der Rücklauf bleibt kühler, aber das Aufheizen dauert länger und beginnt früher.",
+          "room_regulation": "Verschiebt den Sollwert der Thermostate um bis zu 3 K, damit der eigene Temperatursensor des Raums das Ziel erreicht. Nur in Räumen mit einem Sensor neben den Thermostaten.",
+          "presence_entity_id": "Wenn 30 Minuten lang niemand zu Hause war, gehen die Räume auf die Abwesenheitstemperatur.",
+          "away_temperature": "Gilt, solange niemand zu Hause ist. Ein Raum bleibt wärmer, wo sonst Schimmel wachsen würde.",
+          "holiday_temperature": "Gilt im Hausmodus Urlaub. Das Aufheizen beginnt früh genug für das Urlaubsende."
+        }
+      },
       "dashboard": {
         "title": "Dashboard",
         "description": "Degree Dealer kann ein Dashboard in der Seitenleiste hinzufügen mit der Empfehlung, Vor- und Rücklauf, der Nachtabsenkung, dem Hausmodell und einem Abschnitt pro Raum. Du kannst es in der Oberfläche bearbeiten.",
@@ -265,7 +310,8 @@
       "no_areas": "Wähle mindestens einen Bereich.",
       "room_empty": "Wähle mindestens ein Thermostat oder einen Temperatursensor.",
       "limits_reversed": "Die untere Grenze muss unter der oberen liegen.",
-      "night_empty": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden."
+      "night_empty": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden.",
+      "thermostat_twice": "Eines der Thermostate ist schon für einen anderen Raum gewählt."
     }
   },
   "selector": {
@@ -274,6 +320,12 @@
         "return": "Rücklauftemperaturgrenze (direkt angeschlossene Fernwärme)",
         "supply": "Vorlauftemperatur (Mischkreis, Wärmetauscher, Kessel, Wärmepumpe)",
         "none": "Nichts: nur überwachen und Absenkung empfehlen"
+      }
+    },
+    "recovery_mode": {
+      "options": {
+        "steps": "In Schritten von 0,5 °C, sobald die Räume folgen",
+        "direct": "Direkt auf die Tagestemperatur"
       }
     }
   },
@@ -319,11 +371,155 @@
       },
       "learning_days": {
         "name": "Gelernte Tage"
+      },
+      "problems": {
+        "name": "Heizungsprobleme"
       }
     },
     "switch": {
       "explore_setback": {
         "name": "Absenkungen ausprobieren"
+      },
+      "control_thermostats": {
+        "name": "Thermostate steuern"
+      },
+      "room_regulation": {
+        "name": "Raumregelung"
+      },
+      "room_control": {
+        "name": "{room}: Thermostate steuern"
+      },
+      "exclude_from_supply": {
+        "name": "{room}: Aus der Empfehlung heraushalten"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "{room}",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "plan": "Plan",
+              "manual": "Manuell"
+            }
+          }
+        }
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "name": "Urlaubsende"
+      }
+    },
+    "number": {
+      "day_temperature": {
+        "name": "{room} Tagestemperatur"
+      },
+      "reduced_temperature": {
+        "name": "{room} abgesenkte Temperatur"
+      },
+      "away_temperature": {
+        "name": "Abwesenheitstemperatur"
+      },
+      "holiday_temperature": {
+        "name": "Urlaubstemperatur"
+      },
+      "min_saving": {
+        "name": "Mindestersparnis"
+      },
+      "min_room_temperature": {
+        "name": "Niedrigste Raumtemperatur"
+      },
+      "max_setback": {
+        "name": "Größte Absenkung"
+      },
+      "heat_price": {
+        "name": "Wärmepreis pro kWh"
+      },
+      "return_penalty": {
+        "name": "Rücklauftarif"
+      },
+      "recovery_return_rise": {
+        "name": "Rücklaufanstieg beim Aufheizen"
+      },
+      "surface_temperature_factor": {
+        "name": "Temperaturfaktor der kältesten Fläche"
+      },
+      "manual_heat_loss_coefficient": {
+        "name": "Wärmeverlustkoeffizient (W/K)"
+      },
+      "setpoint_margin": {
+        "name": "Sollwertmarge"
+      },
+      "aconto_per_month": {
+        "name": "Abschlagszahlung pro Monat"
+      },
+      "fixed_charges_per_year": {
+        "name": "Feste Kosten pro Jahr"
+      },
+      "return_limit_min_temperature": {
+        "name": "Niedrigste Rücklaufgrenze"
+      },
+      "return_limit_max_temperature": {
+        "name": "Höchste Rücklaufgrenze"
+      },
+      "supply_min_temperature": {
+        "name": "Niedrigste Vorlauftemperatur"
+      },
+      "supply_max_temperature": {
+        "name": "Höchste Vorlauftemperatur"
+      },
+      "meter_lag_days": {
+        "name": "Verzögerung der Zählerdaten"
+      },
+      "target_return_temperature": {
+        "name": "Rücklaufziel"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "name": "Hausmodus",
+        "state": {
+          "auto": "Automatisch",
+          "home": "Zu Hause",
+          "away": "Abwesend",
+          "holiday": "Urlaub"
+        }
+      },
+      "recovery_mode": {
+        "name": "Aufheizen nach der Nacht",
+        "state": {
+          "steps": "In Schritten von 0,5 °C, sobald die Räume folgen",
+          "direct": "Direkt auf die Tagestemperatur"
+        }
+      },
+      "control_mode": {
+        "name": "Was der Regler regeln kann",
+        "state": {
+          "return": "Rücklauftemperaturgrenze (direkt angeschlossene Fernwärme)",
+          "supply": "Vorlauftemperatur (Mischkreis, Wärmetauscher, Kessel, Wärmepumpe)",
+          "none": "Nichts: nur überwachen und Absenkung empfehlen"
+        }
+      },
+      "presence_entity_id": {
+        "name": "Anwesenheit",
+        "state": {
+          "none": "Keine"
+        }
+      },
+      "schedule_entity_id": {
+        "name": "{room}: Wochenplan",
+        "state": {
+          "none": "Keine"
+        }
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Nacht beginnt"
+      },
+      "night_end": {
+        "name": "Nacht endet"
       }
     }
   },
@@ -331,6 +527,45 @@
     "dashboard_saved_copy_old": {
       "title": "Das gespeicherte Degree-Dealer-Dashboard verwendet alte Karten",
       "description": "Das Degree-Dealer-Dashboard verwendet jetzt eigene Karten. Das in Home Assistant gespeicherte Dashboard verwendet noch die alten eingebauten Karten, und diese gespeicherte Kopie wird statt des neuen Dashboards angezeigt. Um das neue Dashboard zu bekommen: Öffne das Degree-Dealer-Dashboard, wähle **Bearbeiten**, dann die drei Punkte (⋮) und **Rohkonfigurations-Editor**. Lösche alles und speichere: Das erzeugte Dashboard wird wieder angezeigt. Die Reparatur verschwindet, sobald die gespeicherte Kopie die neuen Karten verwendet."
+    },
+    "thermostat_not_accepting": {
+      "title": "Ein Thermostat übernimmt seinen Sollwert nicht",
+      "description": "Degree Dealer hat dreimal einen Sollwert gesendet, ohne dass das Thermostat ihn anzeigt: {thermostats}. Prüfe, ob es online ist, Batterie hat und die Temperatur zulässt. Degree Dealer versucht es jede Stunde erneut; die Meldung verschwindet, sobald es klappt."
+    },
+    "cold_radiator": {
+      "title": "Ein Heizkörper wird nicht warm",
+      "description": "{rooms}: Das Ventil ist seit Stunden offen und der Vorlauf ist heiß, aber der Heizkörper bleibt kalt. Entlüfte ihn und prüfe, ob der Ventilstift festsitzt und die Rücklaufverschraubung offen ist. Sind die meisten Heizkörper kalt, prüfe stattdessen die Pumpe und den Vorlauf."
+    },
+    "leaking_valve": {
+      "title": "Ein Heizkörperventil schließt nicht",
+      "description": "{rooms}: Das Ventil ist seit Stunden geschlossen, aber der Heizkörper ist noch warm. Prüfe, ob das Thermostat richtig montiert und kalibriert ist und das Ventil nicht verschmutzt ist oder festsitzt."
+    },
+    "offline": {
+      "title": "Ein Thermostat antwortet nicht",
+      "description": "{rooms}: seit mindestens einer Stunde keine Antwort. Prüfe Batterie und Verbindung."
+    },
+    "silent": {
+      "title": "Ein Thermostat meldet nichts mehr",
+      "description": "{rooms}: seit einem Tag nichts gemeldet, die Werte können alt sein. Prüfe Batterie und Verbindung."
+    },
+    "battery": {
+      "title": "Die Batterie eines Thermostats ist schwach",
+      "description": "{rooms}: Wechsle die Batterie, bevor das Thermostat ausfällt."
+    },
+    "slower": {
+      "title": "Ein Raum heizt langsamer auf als früher",
+      "description": "{rooms}: Das Aufheizen der letzten zwei Wochen ist mindestens 25 % langsamer als davor bei etwa gleicher Außentemperatur. Prüfe auf Luft im Heizkörper, einen verdeckten Heizkörper, die Pumpe und die Vorlauftemperatur."
+    }
+  },
+  "exceptions": {
+    "control_off": {
+      "message": "Schalte zuerst Thermostate steuern ein: Degree Dealer steuert die Thermostate gerade nicht."
+    },
+    "night_empty": {
+      "message": "Die Nacht muss zu verschiedenen Zeiten beginnen und enden."
+    },
+    "limits_reversed": {
+      "message": "Die untere Grenze muss unter der oberen liegen."
     }
   }
 }

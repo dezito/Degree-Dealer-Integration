@@ -289,7 +289,7 @@ not matter; close to it, set the setback depth by hand.
 
 ### The night plan and what each night did (`nights.py`)
 
-Degree Dealer never writes a setpoint; the owner's automation applies the setback. So the
+The thermostat control (below) or, with it off, the owner's automation applies the setback. The
 depth must not move during the night:
 
 - The plan for a night is fixed once, in the hour before the night starts, and kept until
@@ -530,8 +530,8 @@ Shown only, never used by the advice or the plan:
 
 ## Design rules
 
-- One owner of setpoints: Degree Dealer writes setpoints locally (Matter);
-  the thermostat app schedule is disabled. Cloud is read only.
+- One owner of setpoints: with the control on, Degree Dealer writes them through Home Assistant's
+  climate entities; the thermostat app schedule and the owner's automations are disabled. Cloud is read only.
 - The controller stays in comfort mode; Degree Dealer switches to saving.
 - Rate limit controller writes (>= 0.5 K change, a few per hour).
 - Shadow mode first: recommendations without writes.
@@ -697,13 +697,80 @@ windows/doors, motion/presence and humidity sensors.
   temperature a house with such rooms gets no setback below comfort. Without a humidity sensor
   (or a reading) nothing changes.
 
+## Thermostat control (`control.py`, `controller.py`)
+
+Behind the *Control thermostats* switch (administrators only, off by default). `control.py` is pure
+logic, `controller.py` reads the states, writes and stores. It runs after every calculation and at
+once after a change by the user.
+
+- **Target and setpoint** are two things. The target is what the room should be, the setpoint what
+  the thermostat is told: target + the regulation's offset. All learning sees the target only
+  (`coordinator._room`), or the offset would read as a warmer comfort or a shallower night. Live it
+  comes from the controller; in the history replay from the recorded state of the room's climate
+  entity (`controlling`, `temperature`). A setpoint below `DROP_SETPOINT_MIN` is passed on as it is.
+- **Priority**: room off, away/holiday, night, weekly schedule. Away never heats more than the plan
+  and stays above the mould limit. In the night the schedule waits and the setback counts from what
+  the day ended with (`night_reduced`, `night_block`), so the plan's economics and `recovery_start`
+  hold.
+- **By hand**: a confirmed setpoint that changes is the user's. It moves the target by the same amount
+  until `Plan.key` changes: the next schedule block, or the end of the night (one key for setback and recovery).
+- **Heat-up in steps** from `recovery_start`; the end of the night always gives the full target. The
+  learnt heat-up rate follows the slower heat-up, so later starts move earlier.
+- **Regulation**: slow integral plus a small direct part, at most ±3 K, only from the room's own
+  sensors that reported within 6 hours. It learns only near a target that has stood an hour, not
+  with an open window and not when the valve is already fully open or closed (a starved room must not
+  wind the setpoint up).
+- **Writing** (`decide`): a new target at once, per thermostat (`ThermostatState.target`), so one that
+  was offline gets it when it is back; the regulation at most every 15 minutes and for at least 0.75
+  of a step. Resent after 10 minutes; after three tries a repair, then hourly.
+- **On its way or by hand**: a setpoint that is neither the one sent nor one from before it
+  (`ThermostatState.pending`) is by hand. A state listener notes the moment a thermostat takes what was
+  sent, so a change by hand before the next update is seen; a slow thermostat's old value is not.
+- **Only what heats**: modes `heat`, and `auto` on a device that cannot cool. A room whose thermostat has
+  not taken its setpoint counts in the learning with the setpoint it shows.
+- **Not matched to the plan** (known): a room already reduced stops at the lowest room temperature, so the
+  house's setback can be shallower than planned; the morning heats up to what the evening had, also when
+  the weekly schedule is reduced in the morning.
+- **Never left behind**: the thermostats get the day temperature when the switch is turned off, a
+  room is taken out or the entry is removed. Missing presence, schedule or temperature never counts
+  as away, off or cold.
+
+Settings that are also entities (`const.LIVE_KEYS`) stay in the entry's options, the one place for
+them. A change of only those is applied without a reload or a learning sample
+(`coordinator.async_apply_settings`); anything else (the control mode, the
+meter's delay, a room's settings) reloads the entry. Both the settings page and the entities reject a night of
+no length and reversed limits (`entity.settings_error`).
+
+## Faults and hints (`health.py`)
+
+Pure logic; the state is stored in `RoomLearner` (`valve`, `extra`, `heat_ups`) and `RoomControl.manual`.
+It is fed by `coordinator.learn` and judged in `coordinator._problems`. The valves are followed live only: in the
+replay Home Assistant's own downtime looks like hours in which nothing moved.
+
+- What cannot be judged is not judged: a gap of 20 minutes, an open window, no supply temperature or no
+  room sensor ends or holds an episode. A fault needs two judgements in a row (`FAULT_EPISODES`), and one good
+  one clears it.
+- A room with a cold radiator is excluded from the advice. When more than half of the rooms with thermostats
+  have one, none is: the cause is the water, and the advice must still react.
+- A thermostat's usual reading above its room (`valve["rest"]`) is learnt with the valve closed, so one behind
+  a curtain is no leak. More than 2 K is not learnt (`REST_MAX`), and nothing is reported before three closings:
+  a leak that was there from the first day is not found.
+- Only a thermostat that has followed its radiator (`valve["near"]`) is judged, and a leak only in the dark: the sun
+  on a thermostat looks the same.
+- Heat-ups are only compared with those of the same kind (own thermostat, direct, steps; replayed ones of a controlled
+  room are never judged, as the history does not say which): steps are slower by design.
+- Extra heat drops the running measurements and pauses the regulation and the comfort samples, never the
+  mould mean.
+
 ## Phases
 
 1. Measurement and advice (implemented): rooms from areas, learn UA, cooling
    and heat-up rates, supply advice, return target, night setback economics.
-   Nothing is written to hardware.
+   Nothing is written to the heating controller.
+   Thermostat control (implemented, off by default): see above.
 2. Valve-led supply temperature and return guard.
-3. Optimum start and economic setback.
+3. Optimum start and economic setback (implemented for the night; the weekly schedule's blocks have
+   no optimum start yet).
 4. Per-room diagnostics: which radiators raise the return when they open
    (hydraulic balancing hints).
 

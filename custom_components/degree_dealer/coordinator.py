@@ -31,7 +31,8 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import area_registry as ar, entity_registry as er
+from homeassistant.helpers.issue_registry import IssueSeverity, async_create_issue, async_delete_issue
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -54,6 +55,7 @@ from .const import (
     CONF_NIGHT_START,
     CONF_OUTDOOR,
     CONF_RECOVERY_RETURN_RISE,
+    CONF_RECOVERY_MODE,
     CONF_RETURN,
     CONF_RETURN_LIMIT,
     CONF_RETURN_LIMIT_MAX,
@@ -91,8 +93,10 @@ from .const import (
     UPDATE_INTERVAL,
     default_options,
 )
+from .health import airing, leak_known, learning_state, parse, slower, suggest, valve_faults, water
+from .controller import SENSOR_SILENT, ThermostatController, controlled_rooms, room_unique_id
 from .learning import DROP_SETPOINT_MIN, HouseLearner, day_setpoint
-from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, room_mould
+from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, plausible_humidity, room_mould
 from .solar import (
     SENSOR_STUCK,
     WEATHER_STALE,
@@ -124,6 +128,7 @@ from .model import (
     energy_check,
     fit_heat_loss,
     fit_heat_loss_sun,
+    heat_by_month,
     in_window,
     next_window,
     night_outdoor,
@@ -149,12 +154,20 @@ from .nights import (
     learnt_return_rise,
     merge_nights,
     model_check,
+    moved_night,
     night_prediction,
     recoverable_depth,
     recovery_start,
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+THERMOSTAT_OFFLINE = timedelta(hours=1)
+THERMOSTAT_SILENT = timedelta(hours=24)  # some only report a change
+BATTERY_LOW = 20.0  # %
+PROGRESS_SHORT = 0.5  # K below the setpoint: nearer to it the room has little left to gain
+# the kinds of problems that are also repairs (no_progress is shown on the dashboard only: a cold spell does it too)
+PROBLEM_ISSUES = ("cold_radiator", "leaking_valve", "offline", "silent", "battery", "slower")
 
 HVAC_ACTION_DEMAND = {"heating": 100.0, "preheating": 100.0, "idle": 0.0, "off": 0.0}
 
@@ -327,6 +340,13 @@ class RoomReading:
     # the highest setpoint of the thermostats that heat (one of two may heat while the other is at
     # frost: the mean is the room's setpoint, this whether the house is heated)
     setpoint_max: float | None = None
+    # the least and most open of the room's valves, None unless every one of them is known (the least only
+    # from valve positions: a thermostat that says "heating" does not say how open it is), what each
+    # thermostat reads, and whether Degree Dealer controls the room
+    valve_min: float | None = None
+    valve_max: float | None = None
+    thermostats: dict[str, float] = field(default_factory=dict)
+    controlled: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -394,6 +414,11 @@ class RoomStatus:
     surface_humidity_mean: float | None = None
     mould_risk: str | None = None
     mould_min_temperature: float | None = None
+    # health.py: what the learning measures or waits for, a stove or shower heating the room, whether
+    # airing dries it now
+    learning: str | None = None
+    extra_heat: bool = False
+    airing: dict[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -421,6 +446,8 @@ class RoomStatus:
             "surface_humidity_mean": self.surface_humidity_mean,
             "mould_risk": self.mould_risk,
             "mould_min_temperature": _round(self.mould_min_temperature),
+            "learning": self.learning,
+            "extra_heat": self.extra_heat,
         }
 
 
@@ -461,6 +488,13 @@ class DegreeDealerData:
     settlement: float | None = None
     # the plant's return by month (model.return_by_month), oldest first
     return_months: list[dict[str, Any]] = field(default_factory=list)
+    # the heat per degree day by month (model.heat_by_month)
+    degree_months: list[dict[str, Any]] = field(default_factory=list)
+    # what is wrong with the heating (health.py): {kind, area_id, room, entity_id, percent}, and the changes
+    # by hand the weekly schedule could make
+    problems: list[dict[str, Any]] = field(default_factory=list)
+    suggestions: list[dict[str, Any]] = field(default_factory=list)
+    unchecked: list[str] = field(default_factory=list)
     heat_loss: HeatLossFit | None = None
     # the fit with the sun (model.fit_heat_loss_sun) and whether the heat loss coefficient is its
     # own: only once the energy check shows it predicted the meter's days better
@@ -552,6 +586,12 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self.entry = entry
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
         self.learner = HouseLearner()
+        self.control = ThermostatController(hass, self)
+        # the options the entry was set up with (__init__._async_options_changed)
+        self.loaded_options = self.options
+        self._snapshot: Snapshot | None = None
+        # since when each thermostat has not answered
+        self._offline_since: dict[str, datetime] = {}
         # while history is replayed into a new learner, the live samples are not learnt
         self.history_running = False
         # the meter's daily energy statistic was read (when it was, and whether it exists)
@@ -576,6 +616,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
     async def async_load(self) -> None:
         if data := await self._store.async_load():
             self.learner = HouseLearner.from_dict(data)
+        await self.control.async_load()
 
     async def async_save(self) -> None:
         await self._store.async_save(self.learner.to_dict())
@@ -688,6 +729,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
     async def _async_update_data(self) -> DegreeDealerData:
         now = dt_util.now()
+        options = self.options
         self.note_unit()
         await self._async_read_statistic(now)
         await self._async_read_forecast(now)
@@ -697,7 +739,16 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         # a day closed by this update's sample: shown now, chosen on at the next update
         if self._energy_check_wanted is not None and await self._async_energy_check(self._energy_check_wanted):
             data.energy_check = self._energy_check
+        if self._snapshot is not None:
+            try:
+                await self.control.async_update(now, data, self._snapshot.rooms)
+            except Exception:  # noqa: BLE001 - a failing control must not stop the measuring and the advice
+                _LOGGER.exception("Controlling the thermostats failed")
         self._store.async_delay_save(self.learner.to_dict, SAVE_DELAY)
+        self._update_issues(data)
+        if self.options != options:
+            # a setting changed while the thermostats were written
+            data = self.calculate(dt_util.now(), learn=False)
         return data
 
     def _heat_loss_input(self, learner: HouseLearner) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
@@ -768,6 +819,15 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     or ((known := self.learner.rooms.get(room[ROOM_AREA])) is not None and known.kept_unheated(now))
                 }
                 learner.keep_levels(self.learner, now, levelled)
+                # heat-ups older than the recorder's history
+                for area_id, known in self.learner.rooms.items():
+                    # which thermostats sit at a radiator; what they usually read above the room is learnt again
+                    learner.room(area_id).valve = {"near": list(known.valve.get("near") or [])}
+                    replayed = learner.room(area_id).heat_ups
+                    first = replayed[0][0] if replayed else None
+                    learner.room(area_id).heat_ups = [
+                        entry for entry in known.heat_ups if first is None or parse(entry[0]) < parse(first)  # type: ignore[operator]
+                    ] + replayed
                 # nights the live learner finished meanwhile keep their verdict
                 learner.nights = merge_nights(self.learner.nights, learner.nights)
                 # the night being recorded keeps the plan it had (the plan is gone after the night)
@@ -803,6 +863,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         await self.async_save()
         self.async_update_listeners()
 
+    async def async_apply_settings(self) -> None:
+        """Work everything out again with a setting changed on the dashboard, without a learning sample.
+        A night already fixed keeps its plan; new times of the night move its heat-up (_plan_night)."""
+        if self.data is None:
+            return
+        now = dt_util.now()
+        self.data = self.calculate(now, learn=False)
+        self.async_update_listeners()  # the new value at once: the thermostats can take a while
+        if self._snapshot is not None:
+            await self.control.async_update(now, self.data, self._snapshot.rooms)
+        self.async_update_listeners()
+
     # -- reading ----------------------------------------------------------------------
 
     def _climate_unit(self, state: State) -> str:
@@ -816,8 +888,36 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         changes with since, the time of that event)."""
         self.learner.note_unit(dt_util.now(), self.hass.config.units.temperature_unit, since)
 
-    def _room(self, get: StateGetter, room: dict[str, Any], now: datetime) -> RoomReading:
-        """Everything in one area: mean temperature, mean setpoint, highest valve demand, windows, motion."""
+    def room_climates(self) -> dict[str, str]:
+        """Area -> Degree Dealer's own climate entity of each controlled room (its history has the targets)."""
+        registry = er.async_get(self.hass)
+        found = {
+            room[ROOM_AREA]: registry.async_get_entity_id("climate", DOMAIN, room_unique_id(self.entry.entry_id, room[ROOM_AREA], "room"))
+            for room in controlled_rooms(self.options)
+        }
+        return {area: entity_id for area, entity_id in found.items() if entity_id}
+
+    def _recorded_target(self, get: StateGetter, entity_id: str | None) -> tuple[bool, float | None]:
+        """Whether a room was under control at a moment of the history, and its target then."""
+        state = get(entity_id) if entity_id else None
+        if state is None:
+            return False, None
+        if state.state == STATE_UNAVAILABLE:
+            # a restart: neither the target nor the thermostat's setpoint with its offset is known
+            return self.control.enabled, None
+        if not state.attributes.get("controlling"):
+            return False, None
+        return True, _celsius(get, entity_id, "temperature", self._climate_unit(state))
+
+    def _room(
+        self, get: StateGetter, room: dict[str, Any], now: datetime, controlled: bool = False, target: float | None = None
+    ) -> RoomReading:
+        """Everything in one area: mean temperature, mean setpoint, highest valve demand, windows, motion.
+
+        controlled: Degree Dealer controls the room, target is what it should be: the setpoint of the
+        learning. The thermostats' own holds the regulation's offset too. One below DROP_SETPOINT_MIN
+        (a window, frost) stays: the learning knows it as that.
+        """
         area = ar.async_get(self.hass).async_get_area(room[ROOM_AREA])
         reading = RoomReading(name=area.name if area else room[ROOM_AREA])
         climates = [
@@ -840,18 +940,30 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         setpoints = [
             value for state in heating if (value := _celsius(get, state.entity_id, "temperature", self._climate_unit(state))) is not None
         ]
+        reading.controlled = controlled
+        reading.thermostats = {
+            state.entity_id: value
+            for state in heating
+            if (value := _celsius(get, state.entity_id, "current_temperature", self._climate_unit(state))) is not None
+        }
         reading.setpoint = _mean(setpoints)
         reading.setpoint_max = max(setpoints) if setpoints else None
+        if controlled and reading.setpoint is not None and reading.setpoint >= DROP_SETPOINT_MIN:
+            reading.setpoint = target
+            reading.setpoint_max = target if target is not None else reading.setpoint_max
 
         valves = [value for entity_id in room.get(ROOM_VALVES, []) if (value := _number(get, entity_id)) is not None]
         if valves:
             reading.demand = min(max(max(valves), 0.0), 100.0)
+            if len(valves) == len(room.get(ROOM_VALVES, [])) and len(valves) >= len(climates):
+                reading.valve_min, reading.valve_max = min(max(min(valves), 0.0), 100.0), reading.demand
         elif climates and not heating:
             reading.demand = 0.0
         else:
             actions = [HVAC_ACTION_DEMAND.get(str(state.attributes.get("hvac_action"))) for state in heating]
             known = [value for value in actions if value is not None]
             reading.demand = max(known) if known else None
+            reading.valve_max = reading.demand if len(known) == len(heating) else None
 
         reading.window_open = any(_opening_open(get(entity_id), now) for entity_id in room.get(ROOM_OPENINGS, []))
         reading.opening_on = any(
@@ -867,8 +979,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         )
         return reading
 
-    def snapshot(self, get: StateGetter, now: datetime) -> Snapshot:
+    def snapshot(self, get: StateGetter, now: datetime, live: bool = False) -> Snapshot:
+        """Everything read at a moment. live: the rooms' targets are the controller's own, else they
+        are read from the recorded states of the rooms' climate entities."""
         options = self.options
+        targets = self.control.targets() if live else {}
+        climates = {} if live else self.room_climates()
+
+        def controlled(area_id: str) -> tuple[bool, float | None]:
+            if live:
+                return area_id in targets, targets.get(area_id)
+            return self._recorded_target(get, climates.get(area_id))
+
         outdoor = _celsius(get, options.get(CONF_OUTDOOR))
         if outdoor is None and (weather_id := options.get(CONF_WEATHER)):
             weather = get(weather_id)
@@ -886,7 +1008,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             return_temperature=_celsius(get, options.get(CONF_RETURN)),
             # a sensor with dated amounts per day is not a meter reading: its state must not be diffed
             meter_kwh=None if per_day else _energy_kwh(get, meter),
-            rooms=[(room, self._room(get, room, now)) for room in options[CONF_ROOMS]],
+            rooms=[(room, self._room(get, room, now, *controlled(room[ROOM_AREA]))) for room in options[CONF_ROOMS]],
             meter_days=meter_days,
             **self._sun(get, now),
         )
@@ -988,6 +1110,25 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             opened[room[ROOM_AREA]] = reading.window_open or dropped[room[ROOM_AREA]]
         for room, reading in snapshot.rooms:
             window_open = opened[room[ROOM_AREA]]
+            own_sensor = bool(reading.temperature_sources) and not any(item in reading.thermostats for item in reading.temperature_sources)
+            extra = learner.room(room[ROOM_AREA]).track_extra_heat(
+                now, reading.temperature, reading.humidity, reading.demand, window_open, reading.temperature_sources
+            )
+            if learner is self.learner:
+                # live only: a fault is about now, and in the history Home Assistant's own downtime looks
+                # like hours in which nothing moved
+                learner.room(room[ROOM_AREA]).track_valve(
+                    now,
+                    reading.valve_min,
+                    reading.valve_max,
+                    reading.thermostats,
+                    reading.temperature if own_sensor and self._reporting(reading.temperature_sources, now) else None,
+                    None not in (reading.temperature, reading.setpoint) and reading.temperature < reading.setpoint - margin,
+                    snapshot.supply,
+                    window_open,
+                    snapshot.daylight or extra,
+                    reading.temperature_sources,
+                )
             learner.room(room[ROOM_AREA]).update(
                 now,
                 reading.temperature,
@@ -997,13 +1138,15 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 night,
                 paused=window_open,
                 margin=margin,
+                extra=extra,
+                how=(options[CONF_RECOVERY_MODE] if learner is self.learner else "controlled") if reading.controlled else "own",
             )
             learner.room(room[ROOM_AREA]).update_humidity(
                 now, reading.temperature, reading.humidity, snapshot.outdoor, paused=window_open
             )
-            learner.room(room[ROOM_AREA]).track_offset(now, reading.temperature, reading.setpoint, night, paused=window_open)
+            learner.room(room[ROOM_AREA]).track_offset(now, reading.temperature, reading.setpoint, night, paused=window_open or extra)
             if unheated[room[ROOM_AREA]] and house_heated:
-                learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open)
+                learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open or extra)
             learner.room(room[ROOM_AREA]).track_day_setpoint(now, reading.setpoint, night, reading.heating_off)
             day_values.append(learner.room(room[ROOM_AREA]).day_value(now, reading.setpoint, window_open))
             if reading.setpoint is not None:
@@ -1053,6 +1196,107 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
     # -- calculation ------------------------------------------------------------------
 
+    def _reporting(self, entity_ids: list[str], now: datetime) -> bool:
+        """Whether the sensors all still report: one that hangs says nothing about the room."""
+        states = [self.hass.states.get(entity_id) for entity_id in entity_ids]
+        return all(state is not None and now - state.last_reported <= SENSOR_SILENT for state in states)
+
+    def _outdoor_water(self, now: datetime) -> float | None:
+        """The water in the outdoor air (g/m³) from the weather entity's own temperature and humidity."""
+        weather_id = self.options.get(CONF_WEATHER)
+        weather = self.hass.states.get(weather_id) if weather_id else None
+        if weather is None or now - weather.last_updated >= WEATHER_STALE:
+            return None
+        temperature = weather_celsius(weather.attributes.get("temperature"), weather.attributes.get("temperature_unit"))
+        humidity = _number(self.hass.states.get, weather_id, "humidity")
+        return water(temperature, humidity) if temperature is not None and plausible_humidity(humidity) else None  # type: ignore[arg-type]
+
+    def _problems(self, data: DegreeDealerData, snapshot: Snapshot, now: datetime) -> None:
+        """What is wrong with the heating, room by room, and what the user keeps changing by hand."""
+        registry = er.async_get(self.hass)
+        for (room, reading), status in zip(snapshot.rooms, data.rooms, strict=True):
+            learner = self.learner.room(room[ROOM_AREA])
+
+            def add(kind: str, entity_id: str | None = None, percent: int | None = None) -> None:
+                data.problems.append({"kind": kind, "area_id": status.area_id, "room": status.name, "entity_id": entity_id, "percent": percent})
+
+            climates = room.get(ROOM_CLIMATES, [])
+            near = learner.valve.get("near") or []
+            if climates and (
+                snapshot.supply is None
+                or not room.get(ROOM_TEMPERATURES)
+                or len(room.get(ROOM_VALVES, [])) < len(climates)
+                or any(entity_id not in near or not leak_known(learner.valve, entity_id) for entity_id in reading.thermostats)
+            ):
+                data.unchecked.append(status.name)
+            cold = [entity_id for entity_id in valve_faults(learner.valve, "cold") if entity_id in climates]
+            for entity_id in cold:
+                add("cold_radiator", entity_id)
+            for entity_id in valve_faults(learner.valve, "leak"):
+                if entity_id in climates:
+                    add("leaking_valve", entity_id)
+            short = None if None in (status.temperature, status.setpoint) else status.setpoint - status.temperature  # type: ignore[operator]
+            if not cold and short is not None and short >= PROGRESS_SHORT and learner.no_progress(now):
+                add("no_progress")
+            if (percent := slower(learner.heat_ups, now)) is not None:
+                add("slower", percent=percent)
+            for entity_id in climates:
+                state = self.hass.states.get(entity_id)
+                if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+                    if now - self._offline_since.setdefault(entity_id, now) >= THERMOSTAT_OFFLINE:
+                        add("offline", entity_id)
+                else:
+                    self._offline_since.pop(entity_id, None)
+                    if now - self._last_reported(registry, state) >= THERMOSTAT_SILENT:
+                        add("silent", entity_id)
+                if self._battery_low(registry, entity_id):
+                    add("battery", entity_id)
+            controlled = self.control.rooms.get(room[ROOM_AREA])
+            if controlled is not None and (hint := suggest(controlled.manual, now)) is not None:
+                data.suggestions.append({"area_id": status.area_id, "room": status.name, **hint})
+
+    def _last_reported(self, registry: er.EntityRegistry, state: State) -> datetime:
+        """When the thermostat's device last reported anything: some climate entities only write a change."""
+        entry = registry.async_get(state.entity_id)
+        items = er.async_entries_for_device(registry, entry.device_id) if entry is not None and entry.device_id else []
+        others = [other for item in items if (other := self.hass.states.get(item.entity_id)) is not None and other.state not in (STATE_UNKNOWN, STATE_UNAVAILABLE)]
+        return max(item.last_reported for item in (state, *others))
+
+    def _battery_low(self, registry: er.EntityRegistry, entity_id: str) -> bool:
+        """A battery entity of the thermostat's own device says it is low."""
+        entry = registry.async_get(entity_id)
+        if entry is None or entry.device_id is None:
+            return False
+        for item in er.async_entries_for_device(registry, entry.device_id):
+            state = self.hass.states.get(item.entity_id)
+            if state is None or state.attributes.get("device_class") != "battery":
+                continue
+            if item.domain == "binary_sensor" and state.state == STATE_ON:
+                return True
+            level = _number(self.hass.states.get, item.entity_id) if item.domain == "sensor" else None
+            if level is not None and level < BATTERY_LOW:
+                return True
+        return False
+
+    def _update_issues(self, data: DegreeDealerData) -> None:
+        """A repair for each kind of fault that somebody must do something about."""
+        for kind in PROBLEM_ISSUES:
+            issue_id = f"{kind}_{self.entry.entry_id}"
+            found = [item for item in data.problems if item["kind"] == kind]
+            if not found:
+                async_delete_issue(self.hass, DOMAIN, issue_id)
+                continue
+            names = {f"{item['room']} ({item['entity_id']})" if item["entity_id"] else item["room"] for item in found}
+            async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=IssueSeverity.WARNING,
+                translation_key=kind,
+                translation_placeholders={"rooms": ", ".join(sorted(names))},
+            )
+
     def _return_excess(self, data: DegreeDealerData, now: datetime) -> None:
         """Return above target and the tariff the setback economics are charged with.
 
@@ -1096,11 +1340,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             ]
         )
 
-    def calculate(self, now: datetime) -> DegreeDealerData:
+    def calculate(self, now: datetime, learn: bool = True) -> DegreeDealerData:
         options = self.options
         learner = self.learner
-        snapshot = self.snapshot(self.hass.states.get, now)
-        if not self.history_running:
+        snapshot = self._snapshot = self.snapshot(self.hass.states.get, now, live=True)
+        if learn and not self.history_running:
             self.learn(learner, now, snapshot)
 
         data = DegreeDealerData(
@@ -1115,6 +1359,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         setpoints: list[float] = []
         day_values: list[float | None] = []
         factor = float(options[CONF_SURFACE_FACTOR])
+        night = in_window(now, _parse_time(options[CONF_NIGHT_START]), _parse_time(options[CONF_NIGHT_END]))
+        outdoor_water = self._outdoor_water(now)
         # the rooms the mould limit of the night is worked out with
         humid: list[HumidRoom] = []
         for room, reading in snapshot.rooms:
@@ -1167,6 +1413,22 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     surface_humidity=mould.surface_now,
                     surface_humidity_mean=mould.surface_mean,
                     mould_risk=mould.level,
+                    learning=learning_state(
+                        reading.temperature,
+                        reading.setpoint,
+                        reading.demand,
+                        snapshot.outdoor,
+                        night,
+                        float(options[CONF_SETPOINT_MARGIN]),
+                        window_open,
+                        room_learner.extra_heated,
+                        room_learner.cooling,
+                        room_learner.heating,
+                    ),
+                    extra_heat=room_learner.extra_heated,
+                    airing=None
+                    if window_open
+                    else airing(reading.temperature, reading.humidity, mould.level in ("elevated", "high"), outdoor_water),
                 )
             )
             # a room without a thermostat, or with every one off, is not set back
@@ -1189,6 +1451,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
         # advice for what the controller can control, from the valves
         data.control_mode = options[CONF_CONTROL_MODE]
+        self._problems(data, snapshot, now)
+        faulty = {item["area_id"] for item in data.problems if item["kind"] == "cold_radiator"}
+        if len(faulty) * 2 > sum(bool(room.get(ROOM_CLIMATES)) for room, _ in snapshot.rooms):
+            faulty = set()  # most of the house: not the radiators, the water does not reach them
+        # hotter water or a higher return limit does not help a radiator that stays cold with its valve open
+        for status in data.rooms:
+            status.exclude = status.exclude or status.area_id in faulty
         demands = [RoomDemand(room.name, room.demand, room.cold_minutes, room.exclude) for room in data.rooms]
         if data.control_mode == CONTROL_SUPPLY:
             reference = _celsius(self.hass.states.get, options.get(CONF_SUPPLY_REFERENCE))
@@ -1222,6 +1491,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         data.sun_in_use = (
             data.heat_loss_sun is not None and self._energy_check_days == wanted and _sun_proven(data.energy_check)
         )
+        data.degree_months = heat_by_month(learner.heat_loss_days(int(options[CONF_METER_LAG])), max(data.heat_loss.base_kwh_per_day, 0.0) if data.heat_loss else 0.0)
         manual_ua = float(options[CONF_MANUAL_UA])
         if manual_ua > 0:
             data.ua, data.ua_source = manual_ua, "manual"
@@ -1507,8 +1777,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 # test, for a test night and the model's pick alike
                 data.depth_cap = min(data.depth_cap, TEST_DEPTHS[0])
         plan = learner.night_plan
-        if plan is not None and plan.get("start") != window_start.isoformat():
-            plan = learner.night_plan = None  # an earlier night
+        if plan is not None and (plan.get("start"), plan.get("end", window_end.isoformat())) != (window_start.isoformat(), window_end.isoformat()):
+            # an earlier night, or the night's times were changed: a running one keeps its depth
+            plan = learner.night_plan = moved_night(plan, window_start, window_end, now)
         data.night_running = now >= window_start
         # what the plan would be now: shown before the night, fixed once in time for the automation
         choice = None
@@ -1571,6 +1842,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     # the day setpoint the night sets back from, kept through the night
                     "comfort": data.comfort,
                     "predicted": predicted,
+                    "lowest_room_temperature": float(options[CONF_MIN_ROOM_TEMP]),
                     # the room temperature the depth is predicted to follow (sensor plan_curve)
                     "curve": _night_curve(data.setback_inputs, data.window, depth),
                     # the mould limit the night was fixed with, kept through the night

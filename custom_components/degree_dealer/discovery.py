@@ -5,7 +5,7 @@ from homeassistant.const import ATTR_DEVICE_CLASS, ATTR_UNIT_OF_MEASUREMENT, Ent
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from .const import ROOM_CLIMATES, ROOM_HUMIDITY, ROOM_MOTION, ROOM_OPENINGS, ROOM_TEMPERATURES, ROOM_VALVES
+from .const import DOMAIN, ROOM_CLIMATES, ROOM_HUMIDITY, ROOM_MOTION, ROOM_OPENINGS, ROOM_TEMPERATURES, ROOM_VALVES
 
 # words in the entity id or name of a valve opening / heating demand sensor (in %)
 VALVE_WORDS = ("valve", "heating_power", "heating power", "heating_demand", "heating demand", "heat_demand", "pi_heating", "ventil")
@@ -29,7 +29,8 @@ def discover_room(hass: HomeAssistant, area_id: str) -> dict[str, list[str]]:
     in_area = [
         entry
         for entry in entities.entities.values()
-        if not entry.disabled_by and entry.entity_category != EntityCategory.CONFIG and _area_of(entry, devices) == area_id
+        # never Degree Dealer's own room climates: a room must not follow itself
+        if entry.platform != DOMAIN and not entry.disabled_by and entry.entity_category != EntityCategory.CONFIG and _area_of(entry, devices) == area_id
     ]
     climate_devices = {entry.device_id for entry in in_area if entry.domain == "climate" and entry.device_id}
     for entry in sorted(in_area, key=lambda item: item.entity_id):

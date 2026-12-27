@@ -9,7 +9,16 @@ from homeassistant.const import Platform
 DOMAIN = "degree_dealer"
 MANUFACTURER = "Degree Dealer"
 DEFAULT_NAME = "Degree Dealer"
-PLATFORMS: list[Platform] = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS: list[Platform] = [
+    Platform.BUTTON,
+    Platform.CLIMATE,
+    Platform.DATETIME,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.TIME,
+]
 
 UPDATE_INTERVAL = timedelta(minutes=5)
 STORAGE_VERSION = 1
@@ -53,6 +62,10 @@ ROOM_OPENINGS = "opening_entity_ids"
 ROOM_MOTION = "motion_entity_ids"
 ROOM_HUMIDITY = "humidity_entity_ids"
 ROOM_EXCLUDE = "exclude_from_supply"
+# thermostat control: whether Degree Dealer controls the room's thermostats once the switch is on
+# (missing in rooms saved before it existed: yes), and the room's weekly schedule helper
+ROOM_CONTROL = "control_thermostats"
+ROOM_SCHEDULE = "schedule_entity_id"
 ROOM_ENTITY_KEYS = (ROOM_CLIMATES, ROOM_TEMPERATURES, ROOM_VALVES, ROOM_OPENINGS, ROOM_MOTION, ROOM_HUMIDITY)
 # a room counts as occupied this long after the last motion
 OCCUPIED_MINUTES = 30
@@ -123,6 +136,36 @@ ECONOMY_KEYS = (
     CONF_FIXED_CHARGES_PER_YEAR,
 )
 
+# Thermostat control (controller.py)
+CONF_RECOVERY_MODE = "recovery_mode"
+CONF_REGULATION = "room_regulation"
+CONF_PRESENCE = "presence_entity_id"
+CONF_AWAY_TEMPERATURE = "away_temperature"
+CONF_HOLIDAY_TEMPERATURE = "holiday_temperature"
+# settings that are also entities on the dashboard: a change applies at once, without a reload
+LIVE_KEYS = (
+    *ECONOMY_KEYS,
+    CONF_RECOVERY_MODE,
+    CONF_REGULATION,
+    CONF_PRESENCE,
+    CONF_AWAY_TEMPERATURE,
+    CONF_HOLIDAY_TEMPERATURE,
+    CONF_TARGET_RETURN,
+    CONF_SUPPLY_MIN,
+    CONF_SUPPLY_MAX,
+    CONF_RETURN_LIMIT_MIN,
+    CONF_RETURN_LIMIT_MAX,
+)
+CONTROL_KEYS = (CONF_RECOVERY_MODE, CONF_REGULATION, CONF_PRESENCE, CONF_AWAY_TEMPERATURE, CONF_HOLIDAY_TEMPERATURE)
+
+# the limits of a control mode are shown only in that mode, as under Configure
+LIMIT_MODES = {
+    CONF_RETURN_LIMIT_MIN: CONTROL_RETURN,
+    CONF_RETURN_LIMIT_MAX: CONTROL_RETURN,
+    CONF_SUPPLY_MIN: CONTROL_SUPPLY,
+    CONF_SUPPLY_MAX: CONTROL_SUPPLY,
+}
+
 # Sidebar dashboard
 CONF_DASHBOARD = "dashboard"
 
@@ -154,5 +197,9 @@ def default_options() -> dict[str, Any]:
         CONF_SETPOINT_MARGIN: 0.3,
         CONF_ACONTO_PER_MONTH: 0.0,
         CONF_FIXED_CHARGES_PER_YEAR: 0.0,
+        CONF_RECOVERY_MODE: "steps",
+        CONF_REGULATION: True,
+        CONF_AWAY_TEMPERATURE: 18.0,
+        CONF_HOLIDAY_TEMPERATURE: 16.0,
         CONF_DASHBOARD: True,
     }

@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Limite di ritorno più alto",
           "supply_reference_entity_id": "Riferimento della temperatura di mandata (facoltativo)",
           "supply_min_temperature": "Temperatura di mandata più bassa",
-          "supply_max_temperature": "Temperatura di mandata più alta"
+          "supply_max_temperature": "Temperatura di mandata più alta",
+          "boiler_entity_id": "Interruttore della caldaia (facoltativo)"
         },
         "data_description": {
           "heat_source": "Che cosa riscalda la casa. Determina quali dati vengono chiesti e se esiste una tariffa sul ritorno.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "Il consiglio non sale mai sopra questo valore.",
           "supply_reference_entity_id": "La temperatura di mandata a cui punta il controllore. Il consiglio è relativo ad essa; senza, viene usata la mandata misurata. Solo per il controllo della mandata.",
           "supply_min_temperature": "Il consiglio non scende mai sotto questo valore (controllo della mandata).",
-          "supply_max_temperature": "Il consiglio non sale mai sopra questo valore (controllo della mandata)."
+          "supply_max_temperature": "Il consiglio non sale mai sopra questo valore (controllo della mandata).",
+          "boiler_entity_id": "Un interruttore o relè che permette alla caldaia di scaldare i radiatori, per Controlla la caldaia nella dashboard. La caldaia deve avere il proprio termostato e le proprie sicurezze, e l'interruttore non deve spegnere l'acqua calda o la protezione antigelo."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "Uno dei termostati è già scelto per un’altra stanza.",
       "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza.",
       "plant_sensors_required": "Il teleriscaldamento richiede sia il sensore di mandata sia quello di ritorno.",
-      "valve_twice": "La valvola è già usata in un’altra stanza."
+      "valve_twice": "La valvola è già usata in un’altra stanza.",
+      "own_entity": "È stata scelta un'entità di Degree Dealer stesso. Scegli quella del regolatore di riscaldamento o della caldaia."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Limite di ritorno più alto",
           "supply_reference_entity_id": "Riferimento della temperatura di mandata (facoltativo)",
           "supply_min_temperature": "Temperatura di mandata più bassa",
-          "supply_max_temperature": "Temperatura di mandata più alta"
+          "supply_max_temperature": "Temperatura di mandata più alta",
+          "boiler_entity_id": "Interruttore della caldaia (facoltativo)"
         },
         "data_description": {
           "heat_source": "Che cosa riscalda la casa. Determina quali dati vengono chiesti e se esiste una tariffa sul ritorno.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "Il consiglio non sale mai sopra questo valore.",
           "supply_reference_entity_id": "La temperatura di mandata a cui punta il controllore. Il consiglio è relativo ad essa; senza, viene usata la mandata misurata. Solo per il controllo della mandata.",
           "supply_min_temperature": "Il consiglio non scende mai sotto questo valore (controllo della mandata).",
-          "supply_max_temperature": "Il consiglio non sale mai sopra questo valore (controllo della mandata)."
+          "supply_max_temperature": "Il consiglio non sale mai sopra questo valore (controllo della mandata).",
+          "boiler_entity_id": "Un interruttore o relè che permette alla caldaia di scaldare i radiatori, per Controlla la caldaia nella dashboard. La caldaia deve avere il proprio termostato e le proprie sicurezze, e l'interruttore non deve spegnere l'acqua calda o la protezione antigelo."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "Uno dei termostati è già scelto per un’altra stanza.",
       "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza.",
       "plant_sensors_required": "Il teleriscaldamento richiede sia il sensore di mandata sia quello di ritorno.",
-      "valve_twice": "La valvola è già usata in un’altra stanza."
+      "valve_twice": "La valvola è già usata in un’altra stanza.",
+      "own_entity": "È stata scelta un'entità di Degree Dealer stesso. Scegli quella del regolatore di riscaldamento o della caldaia."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Ondata di freddo"
+      },
+      "plant_control": {
+        "name": "Regola l'impianto di riscaldamento"
+      },
+      "boiler_control": {
+        "name": "Controlla la caldaia"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Abbassamento durante l'ondata di freddo"
+      },
+      "boiler_run_minutes": {
+        "name": "Caldaia: funzionamento più breve"
+      },
+      "boiler_pause_minutes": {
+        "name": "Caldaia: pausa più breve"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Messaggi a",
         "state": {
           "none": "Nessuno"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Caldaia quando Degree Dealer si ferma",
+        "state": {
+          "on": "Accesa (decide il suo termostato)",
+          "off": "Spenta"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "Una fonte di calore extra non si spegne",
       "description": "Degree Dealer ha provato più volte a spegnerla, ma risulta ancora accesa: {heaters}. Controllala ora e spegnila a mano. Degree Dealer continua a provare, e questo avviso scompare quando è spenta."
+    },
+    "plant_not_keeping": {
+      "title": "Il regolatore del riscaldamento non mantiene il valore",
+      "description": "Degree Dealer scrive il suo consiglio in {entity}, ma il valore non resta. Viene lasciato stare per un giorno e poi si riprova. Se continua, disattiva Regola l'impianto di riscaldamento."
+    },
+    "boiler_not_answering": {
+      "title": "L'interruttore della caldaia non risponde",
+      "description": "{entity} non fa ciò che chiede Degree Dealer. Controlla l'interruttore o disattiva Controlla la caldaia."
     }
   },
   "exceptions": {

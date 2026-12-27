@@ -102,6 +102,17 @@ SOURCE_CONTROL = {SOURCE_GAS: CONTROL_SUPPLY, SOURCE_HEAT_PUMP: CONTROL_SUPPLY, 
 # kWh of heat from a unit on the meter (m³ gas, litre oil, kWh power), and the price of that unit
 CONF_HEAT_PER_UNIT = "heat_per_unit"
 CONF_FUEL_PRICE = "fuel_price"
+# control of the heating plant (plant_control.py), each off by default: the controller's own limit after the advice, and a
+# boiler's relay with its shortest run and pause (min) and what it is left at when Degree Dealer stops
+CONF_PLANT_CONTROL = "plant_control"
+CONF_BOILER = "boiler_entity_id"
+CONF_BOILER_CONTROL = "boiler_control"
+CONF_BOILER_RUN = "boiler_run_minutes"
+CONF_BOILER_PAUSE = "boiler_pause_minutes"
+CONF_BOILER_FALLBACK = "boiler_fallback"
+FALLBACK_ON = "on"
+FALLBACKS = (FALLBACK_ON, "off")
+BOILER_KEYS = (CONF_BOILER_CONTROL, CONF_BOILER_RUN, CONF_BOILER_PAUSE, CONF_BOILER_FALLBACK)
 HEAT_PER_UNIT = {SOURCE_GAS: 10.5, SOURCE_HEAT_PUMP: 3.0, SOURCE_BOILER: 8.5}
 # the share of the heat put back after a setback that is lost: hotter water lowers a heat pump's efficiency and a
 # condensing boiler's gain
@@ -162,6 +173,7 @@ CONF_POWER_PRICE = "power_price_entity_id"
 
 PLANT_KEYS = (
     CONF_HEAT_SOURCE,
+    CONF_BOILER,
     CONF_SUPPLY,
     CONF_RETURN,
     CONF_OUTDOOR,
@@ -256,6 +268,8 @@ MESSAGE_KEYS = (CONF_NOTIFY, CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT)
 # settings that are also entities on the dashboard: a change applies at once, without a reload
 LIVE_KEYS = (
     *ECONOMY_KEYS,
+    CONF_PLANT_CONTROL,
+    *BOILER_KEYS,
     CONF_COLD_SNAP,
     CONF_COLD_SNAP_TEMPERATURE,
     CONF_COLD_SNAP_SETBACK,
@@ -316,7 +330,7 @@ def source_options(options: dict[str, Any]) -> dict[str, Any]:
     still stored."""
     source = options.get(CONF_HEAT_SOURCE, SOURCE_DISTRICT)
     if source == SOURCE_DISTRICT:
-        return options
+        return {key: value for key, value in options.items() if key != CONF_BOILER}
     hidden = (CONF_RETURN_TARIFF, CONF_EXPECTED_RETURN)
     used = {**{key: value for key, value in options.items() if key not in hidden}, CONF_RETURN_PENALTY: 0.0}
     if used.get(CONF_CONTROL_MODE) == CONTROL_RETURN:
@@ -344,6 +358,11 @@ def default_options() -> dict[str, Any]:
     return {
         CONF_HEAT_SOURCE: SOURCE_DISTRICT,
         CONF_CONTROL_MODE: CONTROL_RETURN,
+        CONF_PLANT_CONTROL: False,
+        CONF_BOILER_CONTROL: False,
+        CONF_BOILER_RUN: 10,
+        CONF_BOILER_PAUSE: 10,
+        CONF_BOILER_FALLBACK: FALLBACK_ON,
         CONF_SUPPLY_MIN: 20.0,
         CONF_SUPPLY_MAX: 80.0,
         CONF_RETURN_LIMIT_MIN: 20.0,

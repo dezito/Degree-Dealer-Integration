@@ -597,7 +597,7 @@ Shown only, never used by the advice or the plan:
 - One owner of setpoints: with the control on, Degree Dealer writes them through Home Assistant's
   climate entities; the thermostat app schedule and the owner's automations are disabled. Cloud is read only.
 - The controller stays in comfort mode; Degree Dealer switches to saving.
-- Rate limit controller writes (>= 0.5 K change, a few per hour).
+- Rate limit controller writes (raise once an hour, lower every 3 hours: `plant_control.py`).
 - Shadow mode first: recommendations without writes.
 
 ## Control modes
@@ -843,6 +843,26 @@ the valve is not fully open or closed.
   0.1-0.3 K, against 0.03-0.13 K with setpoints: its thermostats regulate ideally. The valve control is for thermostats
   that do not. Not tried on real ones.
 
+### The heating plant (`plant_control.py`)
+
+Two parts, each behind a switch of its own, independent of *Control thermostats*. Both run in `ThermostatController.async_update`, under its lock.
+
+- `PlantControl._update_plant` writes `data.advice` to the entity the advice is relative to (`plant_entity`). `next_value` is
+  pure and says why nothing is sent. The advice alone would ratchet: valves closed in the night, an absence or the summer read as "too hot
+  water", and rooms heating up as starved. So it is lowered only in a settled day, and raised only for rooms that are read now and
+  not heating up (`PlantState.warming`: a setpoint that went up, a night's recovery, an absence; until warm, 3 or 6 h at most). After a raise that value is the floor for 7 days, or the limit would swing between cold rooms and its target.
+- A supply temperature follows a fall of 3 K outdoors 1:1 (about a normal curve's slope); `for_cold` is what comes off again. With the controller's highest supply temperature as the
+  entity, its own weather curve stays in charge below.
+- `before` is the owner's value. Unloading, stopping and 2 hours without advice give it back only when it is higher (`resume`
+  is where it goes on); turning off and removing the entry always. The setting is listened to
+  (`PlantControl.note`): a value shown and then different is the owner's new one, before any way out can write over it, except back to
+  the old value within 4 minutes, which is a controller that did not keep it. `leaving` ends as soon as the value has stayed or somebody
+  has set another. A call that may still be on its way (`force`) is always followed by the give-back, whatever is shown. A sensor or thermostat silent for 6 h is not read.
+- A reload cannot be told from an unload: it gives the limit back and leaves the boiler as chosen, then takes over again.
+- `_update_boiler`: any room that wants heat (`wants_heat`, with hysteresis) turns the relay on. Every way out leaves
+  `boiler_fallback`. Not a safety device: the boiler must have its own.
+- Not tried on a real plant or boiler. Whether the ECL keeps the return reference written over Modbus is not known; the check of the value finds out.
+
 ### The weekly plan (`weekly.py`)
 
 One plan for the house in the options (`const.WEEK_KEYS`), no schedule helper: per weekday a day, night and away
@@ -913,6 +933,12 @@ saved money = saved kWh * heat price - return tariff of the heat put back
   today's UA, prices and tariff, so past days change a little as UA is learnt. The history shows every day of the
   meter; the others count with their cost and as nothing saved.
 - A replay of the history keeps the days measured live (`HouseLearner.keep_lowering`).
+- Days without a measured lowering, or before UA is learnt, get a rough estimate (`assumed`, shown with ≈; `rough_day`), a user
+  decision: the owner wants to see what a day would have cost although nothing was recorded of it. The heat loss is the day's own heat
+  less hot water per K to the outside, never above a known UA. A day without a record of the lowering takes the thermostats' usual
+  setback (`earlier.assumed_day`), without the heating up after it and with a slow house (`SLOW_TIME_CONSTANT`) until its time
+  constant is learnt. Not from the first measured day on, not at 12 °C or more outdoors, and not without any setpoints seen: then it stays unknown.
+- `setpoint_mean` and `setpoint_drop` in the daily record are the thermostats' mean setpoint and how far it was below the day temperature.
 - The days before the recorded states (`earlier.py`): the replay notes each room's setpoints while Degree Dealer did not
   control it, and `usual_setbacks` makes the usual start, end, day and night temperature per weekday of them (at least 3 nights,
   and half of those seen; stored as `HouseLearner.own_setbacks`, as a later replay may only see Degree Dealer's own). The hourly
@@ -953,9 +979,8 @@ replay Home Assistant's own downtime looks like hours in which nothing moved.
 
 1. Measurement and advice (implemented): rooms from areas, learn UA, cooling
    and heat-up rates, supply advice, return target, night setback economics.
-   Nothing is written to the heating controller.
    Thermostat control (implemented, off by default): see above.
-2. Valve-led supply temperature and return guard.
+2. Valve-led supply temperature and return guard (implemented, off by default): see *The heating plant*.
 3. Optimum start and economic setback (implemented; for the weekly plan's away periods as an option).
 4. Per-room diagnostics: which radiators raise the return when they open
    (hydraulic balancing hints).

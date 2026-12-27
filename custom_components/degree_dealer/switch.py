@@ -6,10 +6,14 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import DegreeDealerConfigEntry
 from .const import (
+    CONF_BOILER,
+    CONF_BOILER_CONTROL,
+    CONF_PLANT_CONTROL,
     CONF_COLD_SNAP,
     CONF_DROP_LOWERS,
     CONF_EARLY_STOP,
@@ -31,6 +35,7 @@ from .const import (
 )
 from .controller import controlled_rooms, has_thermostats
 from .heater_control import heater_rooms
+from .plant_control import plant_entity
 from .valves import room_valves
 from .entity import DegreeDealerAdminEntity, DegreeDealerRoomEntity, DegreeDealerRoomSettingEntity, DegreeDealerSettingEntity
 
@@ -60,6 +65,10 @@ async def async_setup_entry(
     async_add_entities(
         BoostSwitch(coordinator, room[ROOM_AREA]) for room in controlled_rooms(coordinator.options)
     )
+    if plant_entity(coordinator.options):
+        async_add_entities([PlantControlSwitch(coordinator, CONF_PLANT_CONTROL)])
+    if coordinator.options.get(CONF_BOILER):
+        async_add_entities([BoilerControlSwitch(coordinator, CONF_BOILER_CONTROL)])
     async_add_entities(ValveControlSwitch(coordinator, room[ROOM_AREA]) for room in controlled_rooms(coordinator.options) if room_valves(room))
 
 
@@ -175,3 +184,28 @@ class BoostSwitch(DegreeDealerRoomEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self.controller.async_set_boost(self.area_id, False)
+
+
+class PlantControlSwitch(SettingSwitch):
+    """Whether the advice is written to the heating controller (plant_control.py). Off until an administrator turns it on."""
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        state = self.coordinator.control.plant.plant
+        return {
+            "active": bool(self.is_on and state.sent is not None),
+            "sent": state.sent if self.is_on else None,
+            "original": state.before if self.is_on else None,
+            "reason": state.reason if self.is_on else "off",
+            "paused_until": state.pause_until if self.is_on else None,
+        }
+
+
+class BoilerControlSwitch(SettingSwitch):
+    """Whether the boiler's relay follows the rooms' need. Off until an administrator turns it on."""
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        state, names = self.coordinator.control.plant.boiler, ar.async_get(self.hass)
+        rooms = [area.name if (area := names.async_get_area(area_id)) else area_id for area_id in state.rooms]
+        return {"heating": state.on if self.is_on else None, "reason": state.reason if self.is_on else "off", "rooms": rooms if self.is_on else []}

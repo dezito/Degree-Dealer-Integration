@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Hoogste retourlimiet",
           "supply_reference_entity_id": "Referentie aanvoertemperatuur (optioneel)",
           "supply_min_temperature": "Laagste aanvoertemperatuur",
-          "supply_max_temperature": "Hoogste aanvoertemperatuur"
+          "supply_max_temperature": "Hoogste aanvoertemperatuur",
+          "boiler_entity_id": "Schakelaar van de ketel (optioneel)"
         },
         "data_description": {
           "heat_source": "Waarmee het huis wordt verwarmd. Dit bepaalt welke gegevens worden gevraagd en of er een retourtarief is.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "Het advies gaat nooit boven dit niveau.",
           "supply_reference_entity_id": "De aanvoertemperatuur waarop de regelaar streeft. Het advies is ten opzichte daarvan; zonder die wordt de gemeten aanvoer gebruikt. Alleen voor aanvoerregeling.",
           "supply_min_temperature": "Het advies gaat nooit onder dit niveau (aanvoerregeling).",
-          "supply_max_temperature": "Het advies gaat nooit boven dit niveau (aanvoerregeling)."
+          "supply_max_temperature": "Het advies gaat nooit boven dit niveau (aanvoerregeling).",
+          "boiler_entity_id": "Een schakelaar of relais waarmee de ketel de radiatoren mag verwarmen, voor Ketel regelen op het dashboard. De ketel moet een eigen thermostaat en beveiliging hebben, en de schakelaar mag warm water of vorstbeveiliging niet uitschakelen."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer.",
       "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer.",
       "plant_sensors_required": "Stadsverwarming heeft zowel de aanvoer- als de retoursensor nodig.",
-      "valve_twice": "De klep wordt al in een andere kamer gebruikt."
+      "valve_twice": "De klep wordt al in een andere kamer gebruikt.",
+      "own_entity": "Er is een eigen entiteit van Degree Dealer gekozen. Kies die van de verwarmingsregelaar of de ketel."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Hoogste retourlimiet",
           "supply_reference_entity_id": "Referentie aanvoertemperatuur (optioneel)",
           "supply_min_temperature": "Laagste aanvoertemperatuur",
-          "supply_max_temperature": "Hoogste aanvoertemperatuur"
+          "supply_max_temperature": "Hoogste aanvoertemperatuur",
+          "boiler_entity_id": "Schakelaar van de ketel (optioneel)"
         },
         "data_description": {
           "heat_source": "Waarmee het huis wordt verwarmd. Dit bepaalt welke gegevens worden gevraagd en of er een retourtarief is.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "Het advies gaat nooit boven dit niveau.",
           "supply_reference_entity_id": "De aanvoertemperatuur waarop de regelaar streeft. Het advies is ten opzichte daarvan; zonder die wordt de gemeten aanvoer gebruikt. Alleen voor aanvoerregeling.",
           "supply_min_temperature": "Het advies gaat nooit onder dit niveau (aanvoerregeling).",
-          "supply_max_temperature": "Het advies gaat nooit boven dit niveau (aanvoerregeling)."
+          "supply_max_temperature": "Het advies gaat nooit boven dit niveau (aanvoerregeling).",
+          "boiler_entity_id": "Een schakelaar of relais waarmee de ketel de radiatoren mag verwarmen, voor Ketel regelen op het dashboard. De ketel moet een eigen thermostaat en beveiliging hebben, en de schakelaar mag warm water of vorstbeveiliging niet uitschakelen."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer.",
       "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer.",
       "plant_sensors_required": "Stadsverwarming heeft zowel de aanvoer- als de retoursensor nodig.",
-      "valve_twice": "De klep wordt al in een andere kamer gebruikt."
+      "valve_twice": "De klep wordt al in een andere kamer gebruikt.",
+      "own_entity": "Er is een eigen entiteit van Degree Dealer gekozen. Kies die van de verwarmingsregelaar of de ketel."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Koudegolf"
+      },
+      "plant_control": {
+        "name": "Verwarmingsinstallatie aanpassen"
+      },
+      "boiler_control": {
+        "name": "Ketel regelen"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Verlaging bij koudegolf"
+      },
+      "boiler_run_minutes": {
+        "name": "Ketel: kortste draaitijd"
+      },
+      "boiler_pause_minutes": {
+        "name": "Ketel: kortste pauze"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Berichten naar",
         "state": {
           "none": "Geen"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Ketel als Degree Dealer stopt",
+        "state": {
+          "on": "Aan (de eigen thermostaat beslist)",
+          "off": "Uit"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "Een extra warmtebron schakelt niet uit",
       "description": "Degree Dealer heeft meerdere keren geprobeerd {heaters} uit te schakelen, maar het meldt nog steeds dat het aan staat. Controleer het nu en schakel het met de hand uit. Degree Dealer blijft proberen, en deze melding verdwijnt zodra het uit is."
+    },
+    "plant_not_keeping": {
+      "title": "De verwarmingsregelaar houdt de waarde niet vast",
+      "description": "Degree Dealer schrijft zijn advies naar {entity}, maar de waarde blijft niet staan. Hij wordt een dag met rust gelaten en dan opnieuw geprobeerd. Blijft het gebeuren, zet Verwarmingsinstallatie aanpassen dan uit."
+    },
+    "boiler_not_answering": {
+      "title": "De schakelaar van de ketel antwoordt niet",
+      "description": "{entity} doet niet wat Degree Dealer vraagt. Controleer de schakelaar of zet Ketel regelen uit."
     }
   },
   "exceptions": {

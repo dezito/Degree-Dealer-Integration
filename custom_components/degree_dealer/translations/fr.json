@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Limite de retour maximale",
           "supply_reference_entity_id": "Référence de température de départ (facultative)",
           "supply_min_temperature": "Température de départ minimale",
-          "supply_max_temperature": "Température de départ maximale"
+          "supply_max_temperature": "Température de départ maximale",
+          "boiler_entity_id": "Interrupteur de la chaudière (facultatif)"
         },
         "data_description": {
           "heat_source": "Ce qui chauffe la maison. Cela détermine les données demandées et s’il existe un tarif de retour.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "La recommandation ne dépasse jamais cette valeur.",
           "supply_reference_entity_id": "La température de départ que vise le régulateur. Le conseil est relatif à elle; sans elle, le départ mesuré est utilisé. Seulement pour la commande du départ.",
           "supply_min_temperature": "La recommandation ne descend jamais en dessous de cette valeur (régulation du départ).",
-          "supply_max_temperature": "La recommandation ne dépasse jamais cette valeur (régulation du départ)."
+          "supply_max_temperature": "La recommandation ne dépasse jamais cette valeur (régulation du départ).",
+          "boiler_entity_id": "Un interrupteur ou relais qui autorise la chaudière à chauffer les radiateurs, pour Commander la chaudière sur le tableau de bord. La chaudière doit avoir son propre thermostat et ses sécurités, et l'interrupteur ne doit couper ni l'eau chaude ni la protection contre le gel."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce.",
       "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce.",
       "plant_sensors_required": "Le chauffage urbain nécessite les capteurs de départ et de retour.",
-      "valve_twice": "La vanne est déjà utilisée dans une autre pièce."
+      "valve_twice": "La vanne est déjà utilisée dans une autre pièce.",
+      "own_entity": "Une entité de Degree Dealer lui-même est choisie. Choisissez celle du régulateur de chauffage ou de la chaudière."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Limite de retour maximale",
           "supply_reference_entity_id": "Référence de température de départ (facultative)",
           "supply_min_temperature": "Température de départ minimale",
-          "supply_max_temperature": "Température de départ maximale"
+          "supply_max_temperature": "Température de départ maximale",
+          "boiler_entity_id": "Interrupteur de la chaudière (facultatif)"
         },
         "data_description": {
           "heat_source": "Ce qui chauffe la maison. Cela détermine les données demandées et s’il existe un tarif de retour.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "La recommandation ne dépasse jamais cette valeur.",
           "supply_reference_entity_id": "La température de départ que vise le régulateur. Le conseil est relatif à elle; sans elle, le départ mesuré est utilisé. Seulement pour la commande du départ.",
           "supply_min_temperature": "La recommandation ne descend jamais en dessous de cette valeur (régulation du départ).",
-          "supply_max_temperature": "La recommandation ne dépasse jamais cette valeur (régulation du départ)."
+          "supply_max_temperature": "La recommandation ne dépasse jamais cette valeur (régulation du départ).",
+          "boiler_entity_id": "Un interrupteur ou relais qui autorise la chaudière à chauffer les radiateurs, pour Commander la chaudière sur le tableau de bord. La chaudière doit avoir son propre thermostat et ses sécurités, et l'interrupteur ne doit couper ni l'eau chaude ni la protection contre le gel."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce.",
       "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce.",
       "plant_sensors_required": "Le chauffage urbain nécessite les capteurs de départ et de retour.",
-      "valve_twice": "La vanne est déjà utilisée dans une autre pièce."
+      "valve_twice": "La vanne est déjà utilisée dans une autre pièce.",
+      "own_entity": "Une entité de Degree Dealer lui-même est choisie. Choisissez celle du régulateur de chauffage ou de la chaudière."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Vague de froid"
+      },
+      "plant_control": {
+        "name": "Ajuster l'installation de chauffage"
+      },
+      "boiler_control": {
+        "name": "Commander la chaudière"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Abaissement pendant la vague de froid"
+      },
+      "boiler_run_minutes": {
+        "name": "Chaudière : marche la plus courte"
+      },
+      "boiler_pause_minutes": {
+        "name": "Chaudière : pause la plus courte"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Messages à",
         "state": {
           "none": "Aucun"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Chaudière quand Degree Dealer s'arrête",
+        "state": {
+          "on": "Allumée (son propre thermostat décide)",
+          "off": "Éteinte"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "Une source de chaleur supplémentaire ne s’éteint pas",
       "description": "Degree Dealer a essayé plusieurs fois de l’éteindre, mais elle indique toujours qu’elle est allumée : {heaters}. Vérifiez-la maintenant et éteignez-la à la main. Degree Dealer continue d’essayer, et ce problème disparaît dès qu’elle est éteinte."
+    },
+    "plant_not_keeping": {
+      "title": "La régulation ne garde pas la valeur",
+      "description": "Degree Dealer écrit son conseil dans {entity}, mais la valeur ne reste pas. Elle est laissée tranquille un jour, puis réessayée. Si cela continue, désactivez Ajuster l'installation de chauffage."
+    },
+    "boiler_not_answering": {
+      "title": "L'interrupteur de la chaudière ne répond pas",
+      "description": "{entity} ne fait pas ce que demande Degree Dealer. Vérifiez l'interrupteur ou désactivez Commander la chaudière."
     }
   },
   "exceptions": {

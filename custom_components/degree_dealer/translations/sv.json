@@ -24,7 +24,8 @@
           "return_limit_max_temperature": "Högsta returgräns",
           "supply_reference_entity_id": "Framledningsreferens (valfri)",
           "supply_min_temperature": "Lägsta framledningstemperatur",
-          "supply_max_temperature": "Högsta framledningstemperatur"
+          "supply_max_temperature": "Högsta framledningstemperatur",
+          "boiler_entity_id": "Pannans brytare (valfritt)"
         },
         "data_description": {
           "heat_source": "Vad som värmer huset. Det avgör vilka uppgifter som efterfrågas och om det finns en returtariff.",
@@ -39,7 +40,8 @@
           "return_limit_max_temperature": "Rådet går aldrig över denna.",
           "supply_reference_entity_id": "Framledningstemperaturen som styrningen siktar på. Rådet anges i förhållande till den; utan den används den uppmätta framledningen. Bara för styrning av framledningen.",
           "supply_min_temperature": "Rådet går aldrig under denna (styrning av framledning).",
-          "supply_max_temperature": "Rådet går aldrig över denna (styrning av framledning)."
+          "supply_max_temperature": "Rådet går aldrig över denna (styrning av framledning).",
+          "boiler_entity_id": "En brytare eller ett relä som låter pannan värma radiatorerna, för Styr pannan på instrumentpanelen. Pannan måste ha egen termostat och säkerhetsutrustning, och brytaren får inte stänga av varmvatten eller frostskydd."
         }
       },
       "rooms": {
@@ -172,7 +174,8 @@
       "thermostat_twice": "En av termostaterna är redan vald för ett annat rum.",
       "heater_taken": "Den extra värmekällan används redan som termostat eller i ett annat rum.",
       "plant_sensors_required": "Fjärrvärme kräver både framlednings- och retursensorn.",
-      "valve_twice": "Ventilen används redan i ett annat rum."
+      "valve_twice": "Ventilen används redan i ett annat rum.",
+      "own_entity": "En av Degree Dealers egna entiteter är vald. Välj värmeregulatorns eller pannans."
     }
   },
   "options": {
@@ -193,7 +196,8 @@
           "return_limit_max_temperature": "Högsta returgräns",
           "supply_reference_entity_id": "Framledningsreferens (valfri)",
           "supply_min_temperature": "Lägsta framledningstemperatur",
-          "supply_max_temperature": "Högsta framledningstemperatur"
+          "supply_max_temperature": "Högsta framledningstemperatur",
+          "boiler_entity_id": "Pannans brytare (valfritt)"
         },
         "data_description": {
           "heat_source": "Vad som värmer huset. Det avgör vilka uppgifter som efterfrågas och om det finns en returtariff.",
@@ -208,7 +212,8 @@
           "return_limit_max_temperature": "Rådet går aldrig över denna.",
           "supply_reference_entity_id": "Framledningstemperaturen som styrningen siktar på. Rådet anges i förhållande till den; utan den används den uppmätta framledningen. Bara för styrning av framledningen.",
           "supply_min_temperature": "Rådet går aldrig under denna (styrning av framledning).",
-          "supply_max_temperature": "Rådet går aldrig över denna (styrning av framledning)."
+          "supply_max_temperature": "Rådet går aldrig över denna (styrning av framledning).",
+          "boiler_entity_id": "En brytare eller ett relä som låter pannan värma radiatorerna, för Styr pannan på instrumentpanelen. Pannan måste ha egen termostat och säkerhetsutrustning, och brytaren får inte stänga av varmvatten eller frostskydd."
         }
       },
       "rooms": {
@@ -341,7 +346,8 @@
       "thermostat_twice": "En av termostaterna är redan vald för ett annat rum.",
       "heater_taken": "Den extra värmekällan används redan som termostat eller i ett annat rum.",
       "plant_sensors_required": "Fjärrvärme kräver både framlednings- och retursensorn.",
-      "valve_twice": "Ventilen används redan i ett annat rum."
+      "valve_twice": "Ventilen används redan i ett annat rum.",
+      "own_entity": "En av Degree Dealers egna entiteter är vald. Välj värmeregulatorns eller pannans."
     }
   },
   "selector": {
@@ -502,6 +508,12 @@
       },
       "cold_snap": {
         "name": "Kallperiod"
+      },
+      "plant_control": {
+        "name": "Justera värmeanläggningen"
+      },
+      "boiler_control": {
+        "name": "Styr pannan"
       }
     },
     "climate": {
@@ -681,6 +693,12 @@
       },
       "cold_snap_setback": {
         "name": "Sänkning vid kallperiod"
+      },
+      "boiler_run_minutes": {
+        "name": "Panna: kortaste körtid"
+      },
+      "boiler_pause_minutes": {
+        "name": "Panna: kortaste paus"
       }
     },
     "select": {
@@ -755,6 +773,13 @@
         "name": "Meddelanden till",
         "state": {
           "none": "Ingen"
+        }
+      },
+      "boiler_fallback": {
+        "name": "Pannan när Degree Dealer stoppar",
+        "state": {
+          "on": "På (dess egen termostat bestämmer)",
+          "off": "Av"
         }
       }
     },
@@ -843,6 +868,14 @@
     "heater_stuck_on": {
       "title": "En extra värmekälla stängs inte av",
       "description": "Degree Dealer har flera gånger försökt stänga av {heaters}, men den visar fortfarande att den är på. Kontrollera den nu och stäng av den för hand. Degree Dealer fortsätter försöka, och den här reparationen försvinner när den är av."
+    },
+    "plant_not_keeping": {
+      "title": "Värmestyrningen behåller inte värdet",
+      "description": "Degree Dealer skriver sitt råd till {entity}, men värdet ligger inte kvar. Det lämnas i fred ett dygn och provas sedan igen. Fortsätter det, stäng av Justera värmeanläggningen."
+    },
+    "boiler_not_answering": {
+      "title": "Pannans brytare svarar inte",
+      "description": "{entity} gör inte det Degree Dealer ber om. Kontrollera brytaren eller stäng av Styr pannan."
     }
   },
   "exceptions": {

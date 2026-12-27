@@ -112,6 +112,7 @@ from .control import (
 from .learning import DROP_SETPOINT_MIN
 from .model import recovery_lead
 from .heater_control import STOP_TIMEOUT, HeaterControl, heater_rooms
+from .plant_control import STOP_TIMEOUT as PLANT_STOP_TIMEOUT, PlantControl
 from .valves import VALVE_MARGIN, VALVE_SILENT, ValveControl
 from .weekly import EARLY_STOP, PREHEAT, Change, HousePlan, Level, act_ahead, house_plan, level_at, next_change, night_base, plan_date
 
@@ -129,6 +130,8 @@ OFFSET_MAX = 10.0  # K from the weekly plan
 SENSOR_SILENT = timedelta(hours=6)
 ISSUE = "thermostat_not_accepting"
 ISSUE_VALVE = "valve_not_keeping"
+ISSUE_PLANT = "plant_not_keeping"
+ISSUE_BOILER = "boiler_not_answering"
 
 
 def controlled_rooms(options: dict[str, Any]) -> list[dict[str, Any]]:
@@ -171,6 +174,7 @@ class ThermostatController:
         self.handing: dict[str, HandBack] = {}
         self.heaters = HeaterControl(self)
         self.valves = ValveControl(self)
+        self.plant = PlantControl(self)
         self.summer = SummerStop()
         self.approach = Approach()
         self.days_off: set[date] = set()
@@ -194,6 +198,7 @@ class ThermostatController:
         self.home_until = dt_util.parse_datetime(data.get("home_until") or "")
         self.summer = SummerStop.from_dict(data.get("summer"))
         self.heaters.load(data.get("heaters"))
+        self.plant.load(data.get("plant"))
         self.days_off = {day for item in data.get("days_off") or [] if (day := dt_util.parse_date(item)) is not None}
         self.rooms = {area: RoomControl.from_dict(room) for area, room in (data.get("rooms") or {}).items()}
         self.handing = {
@@ -209,6 +214,7 @@ class ThermostatController:
             "home_until": self.home_until.isoformat() if self.home_until else None,
             "summer": self.summer.to_dict(),
             "heaters": self.heaters.to_dict(),
+            "plant": self.plant.to_dict(),
             "days_off": sorted(day.isoformat() for day in self.days_off),
             "rooms": {area: room.to_dict() for area, room in self.rooms.items()},
             "handing": {entity_id: asdict(item) for entity_id, item in self.handing.items()},
@@ -223,15 +229,16 @@ class ThermostatController:
             self.ready, self.closed = False, True
             await self.heaters.async_stop_all()
             await self._async_give_back()
+            await self._async_leave_plant()
             await self.async_save()
 
     async def async_stop_heaters(self) -> None:
         """Home Assistant stops: nothing watches a heater that is on until it is back."""
         async with self._lock:
             self.ready = False
-            self.heaters.timeout = STOP_TIMEOUT
+            self.heaters.timeout, self.plant.timeout = STOP_TIMEOUT, PLANT_STOP_TIMEOUT
             # at the same time: one that does not answer must not cost the rooms their heat
-            await asyncio.gather(self.heaters.async_stop_all(), self._async_give_back())
+            await asyncio.gather(self.heaters.async_stop_all(), self._async_give_back(), self._async_leave_plant())
             await self.async_save()
 
     async def async_fail_safe(self) -> None:
@@ -239,6 +246,20 @@ class ThermostatController:
         async with self._lock:
             await self.heaters.async_stop_all()
             await self._async_give_back()
+            await self._async_leave_plant(stopping=False)
+
+    async def _async_leave_plant(self, stopping: bool = True) -> None:
+        """Nobody watches the heating plant from now."""
+        if calls := self.plant.suspend(dt_util.now(), stopping):
+            await asyncio.gather(*calls)
+        if stopping:
+            self.plant.settle()
+
+    async def async_release_plant(self) -> None:
+        """The entry is removed: the heating plant as it was."""
+        async with self._lock:
+            if calls := self.plant.release(dt_util.now()):
+                await asyncio.gather(*calls)
 
     async def _async_give_back(self) -> None:
         if calls := self._give_back(set(self.rooms)):
@@ -315,7 +336,17 @@ class ThermostatController:
                 if (thermostat := room.thermostats.get(state.entity_id)) is not None:
                     note_reported(thermostat, dt_util.now(), reported, self._limits(state)[1])
 
-        ends = [async_track_state_change_event(self.hass, entity_ids, changed), async_track_state_change_event(self.hass, sources, switched)]
+        @callback
+        def plant_changed(event: Event[EventStateChangedData]) -> None:
+            if self.ready:
+                self.plant.note(dt_util.now(), event.data["new_state"])
+                self._store.async_delay_save(self.to_dict, SAVE_DELAY)
+
+        ends = [
+            async_track_state_change_event(self.hass, entity_ids, changed),
+            async_track_state_change_event(self.hass, sources, switched),
+            async_track_state_change_event(self.hass, self.plant.entities(), plant_changed),
+        ]
 
         @callback
         def end() -> None:
@@ -588,11 +619,18 @@ class ThermostatController:
                         _LOGGER.exception("Giving back the thermostats of %s failed", area_id)
             if self.ready:
                 calls += self.heaters.finish()
+                try:
+                    unsettled = level.away or self._away() is not None or (bool(self.coordinator.options[CONF_SUMMER_STOP]) and self.summer.active)
+                    calls += self.plant.update(now, data, self._readings, night is not None, unsettled)
+                except Exception:  # noqa: BLE001 - as a room: the thermostats go on
+                    _LOGGER.exception("Controlling the heating plant failed")
+                    calls += self.plant.suspend(now, stopping=False)
             if calls:
                 # stored first: after a crash the setpoints sent must not look like changes by hand
                 await self.async_save()
                 await asyncio.gather(*calls)
             self._update_issue()
+            self._update_plant_issues()
             if not self.closed:
                 self._store.async_delay_save(self.to_dict, SAVE_DELAY)
 
@@ -972,6 +1010,22 @@ class ThermostatController:
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def _update_plant_issues(self) -> None:
+        for key, entity_id in ((ISSUE_PLANT, self.plant.not_kept), (ISSUE_BOILER, self.plant.not_answering)):
+            issue_id = f"{key}_{self.entry_id}"
+            if entity_id:
+                ir.async_create_issue(
+                    self.hass,
+                    DOMAIN,
+                    issue_id,
+                    is_fixable=False,
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_key=key,
+                    translation_placeholders={"entity": entity_id},
+                )
+            else:
+                ir.async_delete_issue(self.hass, DOMAIN, issue_id)
 
     def _update_valve_issue(self) -> None:
         issue_id = f"{ISSUE_VALVE}_{self.entry_id}"

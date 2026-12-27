@@ -15,6 +15,9 @@ from .const import (
     CONF_COLD_SNAP_TEMPERATURE,
     CONF_CONTROL_MODE,
     CONF_FIXED_CHARGES_PER_YEAR,
+    CONF_BOILER,
+    CONF_BOILER_PAUSE,
+    CONF_BOILER_RUN,
     CONF_FUEL_PRICE,
     CONF_HEAT_PER_UNIT,
     CONF_HEAT_PRICE,
@@ -71,6 +74,8 @@ SETTINGS = (
     (CONF_HEATER_RUN, (0, 720, 15), UnitOfTime.MINUTES, None),
     (CONF_HEATER_PAUSE, (0, 720, 15), UnitOfTime.MINUTES, None),
     (CONF_HEATER_MAX_TEMPERATURE, (15, 28, 0.5), *_TEMPERATURE),
+    (CONF_BOILER_RUN, (0, 120, 5), UnitOfTime.MINUTES, None),
+    (CONF_BOILER_PAUSE, (0, 120, 5), UnitOfTime.MINUTES, None),
     (CONF_MIN_SAVING, (0, 1000, 0.1), "$", None),
     (CONF_MAX_SETBACK, (0.5, 10, 0.5), *_DIFFERENCE),
     (CONF_COLD_SNAP_TEMPERATURE, (-30, 5, 0.5), *_TEMPERATURE),
@@ -113,6 +118,7 @@ async def async_setup_entry(
         SettingNumber(coordinator, key, *limits, unit.replace("$", hass.config.currency) if unit else None, device_class)
         for key, limits, unit, device_class in SETTINGS
         if (key not in CONTROL_SETTINGS or has_thermostats(coordinator.options))
+        and (key not in (CONF_BOILER_RUN, CONF_BOILER_PAUSE) or coordinator.options.get(CONF_BOILER))
         and (key not in HEATER_SETTINGS or heater_rooms(coordinator.options))
         and (key not in SOURCE_SETTINGS or coordinator.options[CONF_HEAT_SOURCE] in SOURCE_SETTINGS[key])
         and (key not in LIMIT_MODES or LIMIT_MODES[key] == mode)

@@ -49,6 +49,7 @@ from .const import (
     CONF_WEATHER,
     CONTROL_KEYS,
     CONF_FUEL_PRICE,
+    CONF_BOILER,
     CONF_HEAT_PER_UNIT,
     HEAT_PER_UNIT,
     CONF_HEAT_SOURCE,
@@ -150,6 +151,11 @@ class _HeatingSteps:
     async def _async_finish(self) -> ConfigFlowResult:
         raise NotImplementedError
 
+    def _is_own(self, entity_id: str | None) -> bool:
+        """One of Degree Dealer's own entities: it would control itself."""
+        known = er.async_get(self.hass).async_get(entity_id) if entity_id else None  # type: ignore[attr-defined]
+        return known is not None and known.platform == DOMAIN
+
     async def async_step_plant(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -164,6 +170,8 @@ class _HeatingSteps:
                 errors["base"] = "same_entity"
             elif not user_input.get(CONF_OUTDOOR) and not user_input.get(CONF_WEATHER):
                 errors["base"] = "outdoor_required"
+            elif any(self._is_own(user_input.get(key)) for key in (CONF_RETURN_LIMIT, CONF_SUPPLY_REFERENCE, CONF_BOILER)):
+                errors["base"] = "own_entity"
             elif _limits_reversed(user_input):
                 errors["base"] = "limits_reversed"
             else:
@@ -181,6 +189,11 @@ class _HeatingSteps:
                         options=list(HEAT_SOURCES), translation_key=CONF_HEAT_SOURCE, mode=selector.SelectSelectorMode.LIST
                     )
                 ),
+                data_entry_flow.Optional(
+                    CONF_BOILER,
+                    description=_suggested(options, CONF_BOILER),
+                    visible={"field": CONF_HEAT_SOURCE, "operator": "not_eq", "value": SOURCE_DISTRICT},
+                ): _entity(["switch", "input_boolean"]),
                 # required for district heating only (checked above)
                 vol.Optional(CONF_SUPPLY, description=_suggested(options, CONF_SUPPLY)): _entity("sensor"),
                 vol.Optional(CONF_RETURN, description=_suggested(options, CONF_RETURN)): _entity("sensor"),
@@ -247,9 +260,10 @@ class _HeatingSteps:
                 errors["base"] = "valve_twice"
             elif (heater := user_input.get(ROOM_HEATER)) and (
                 # a radiator thermostat cannot be the extra heat source too, and one source belongs to one room
-                heater in {item for room in self._rooms for item in (*room.get(ROOM_CLIMATES, []), room.get(ROOM_HEATER))}
+                heater == self._options.get(CONF_BOILER)
+                or heater in {item for room in self._rooms for item in (*room.get(ROOM_CLIMATES, []), room.get(ROOM_HEATER))}
                 or heater in (user_input.get(ROOM_CLIMATES) or [])
-                or ((known := er.async_get(self.hass).async_get(heater)) is not None and known.platform == DOMAIN)  # type: ignore[attr-defined]
+                or self._is_own(heater)
             ):
                 errors["base"] = "heater_taken"
             elif set(user_input.get(ROOM_CLIMATES) or []) & {room.get(ROOM_HEATER) for room in self._rooms}:

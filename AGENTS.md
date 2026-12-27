@@ -40,7 +40,8 @@ alongside implementing the request. Point out assumptions that look wrong.
 - A new option goes in one of the groups on the Settings page (`dashboard.SETTINGS_GROUPS`) and is
   explained there; its details go in the Analysis page's texts.
 - The estimate of what the lower temperatures save (`savings.py`) must rather count too little than
-  too much: in doubt (open window, missing data, unknown tariff) nothing is counted.
+  too much: in doubt (open window, missing data, unknown tariff) nothing is counted. Exception (user
+  decision): the history may show a cautious estimate for a day that was not measured, always marked ≈.
 - When the dashboard changes, check that each section's "Read more" text
   (`help_*` in `texts/`) still covers the entities and functions shown in it.
 - HACS review requirements (raised for the sister projects): never write the
@@ -136,6 +137,9 @@ alongside implementing the request. Point out assumptions that look wrong.
 - Valves set directly (`valves.py`): off by default per room. Every way out gives the valve the opening it had, also a failed
   update and a fault in the room, and takes the margin off the thermostat's setpoint. That opening is forgotten only once the
   valve shows it, is gone, or is set by something else.
+- The heating plant (`plant_control.py`: the return limit or supply reference, and a boiler's relay): each behind its own
+  switch, off by default. Every way out gives the owner's value back, also when the entity is slow or unavailable, and what
+  was set by hand is never overwritten.
 - Heat sources: `const.source_options` is the only place that hides what a source does not have; the stored options stay.
   Only district heating has a return tariff and a return limit. The heat per unit on the meter is never guessed: unset it is
   1, and a fuel meter is not read. Choosing another source clears it and the fuel price.
@@ -200,6 +204,7 @@ custom_components/degree_dealer/
 ├── heat_source.py   Pure logic of an extra heat source: prices, when it runs, what it has saved
 ├── heater_control.py  Runs the extra heat sources: prices, calls, BattMind's battery hold, repair
 ├── valves.py        Sets the rooms' valves directly: the opening, whether the valve keeps it, giving it back
+├── plant_control.py  Writes the return limit or supply reference and runs a boiler's relay, giving both back
 ├── cold.py          Pure logic: whether a cold spell is on
 ├── openings.py      A window contact's last state while it does not answer
 ├── comfort.py       Pure logic, measurement only: time each room held its target, check of 1/3/6 h predictions

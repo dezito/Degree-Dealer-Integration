@@ -18,6 +18,8 @@ from .const import (
     CONF_OVERRIDE_MODE,
     CONF_RECOVERY_MODE,
     CONF_WORKDAY,
+    CONF_BOILER,
+    CONF_BOILER_FALLBACK,
     CONF_FUEL_PRICE,
     CONF_HEAT_PER_UNIT,
     CONF_RETURN,
@@ -26,6 +28,7 @@ from .const import (
     CONTROL_RETURN,
     DOMAIN,
     SOURCE_DISTRICT,
+    FALLBACKS,
     HEAT_SOURCES,
     DAY_OFF_PLANS,
     NIGHT_MODES,
@@ -45,6 +48,8 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     async_add_entities([HeatSourceSelect(coordinator, CONF_HEAT_SOURCE, HEAT_SOURCES), ControlModeSelect(coordinator, CONF_CONTROL_MODE, CONTROL_MODES), NotifySelect(coordinator, CONF_NOTIFY)])
+    if coordinator.options.get(CONF_BOILER):
+        async_add_entities([SettingSelect(coordinator, CONF_BOILER_FALLBACK, FALLBACKS)])
     if has_thermostats(coordinator.options):
         async_add_entities(
             [

@@ -27,6 +27,7 @@ const st = (id, state, attributes) => ({ entity_id: id, state: String(state), at
 const states = {
   [`${DEMO}night_setback`]: st(`${DEMO}night_setback`, '2', { unit_of_measurement: 'K', nights, mode: 'advice', window_start: nights[1].start, recovery_start: nights[1].end, missing: [] }),
   [`${DEMO}heat_loss_coefficient`]: st(`${DEMO}heat_loss_coefficient`, '0.31', { unit_of_measurement: 'W/K', energy_days }),
+  [`${DEMO}lowering_saved`]: st(`${DEMO}lowering_saved`, '412', { unit_of_measurement: 'DKK', history: energy_days.map((d) => ({ date: d.date, cost: d.measured * 0.8, cost_without: d.measured * 0.9 })) }),
   // the return by month (the year's return and the penalty temperature), 24 months back from this month
   [`${DEMO}return_excess`]: st(`${DEMO}return_excess`, '1.2', { unit_of_measurement: '°C', penalty_temperature: 40, months: Array.from({ length: 24 }, (_, i) => {
     const d = new Date(d0.getFullYear(), d0.getMonth() - (23 - i), 1), ret = 41 + 1.5 * Math.sin(i * 0.5);

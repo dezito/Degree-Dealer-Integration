@@ -348,6 +348,12 @@
           "night": "Natt",
           "away": "Borta"
         }
+      },
+      "lowering_saved": {
+        "name": "Sparat genom att sänka"
+      },
+      "cost_without_lowering": {
+        "name": "Kostnad utan sänkning"
       }
     },
     "switch": {

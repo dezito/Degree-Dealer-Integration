@@ -510,6 +510,13 @@ or outage in the night leaves a gap.
   too (predicted 0 h, the worst case). Nights learnt from the history have no plan and so no
   prediction.
 
+## Dashboard pages
+
+Three pages (`build_dashboard`): *Overview* (`_overview`) and *Settings* (`_settings`, from `SETTINGS_GROUPS`) are for
+everybody: short, with plain "Read more" texts (`easy_*`). *Analysis* (`_analysis`) has the tables, the detailed graphs,
+the rooms and the full explanations (`help_*`). A new option belongs in one section of `SETTINGS_GROUPS`, with a
+sentence in that section's `easy_*` text and its details in `help_settings` or `help_automation`.
+
 ## Dashboard data
 
 Shown only, never used by the advice or the plan:
@@ -767,6 +774,33 @@ the general ones (`night_start`, `day_temperature`...), which older entries have
 - **Valve exercise**: one room at a time. `ThermostatState.exercise` keeps the opened setpoint from being read as
   a change by hand, whatever the thermostat shows. Taken late, it is recognised for an hour (`opened`). If Home Assistant stops during it, the setpoint stays until it is back.
 - **Drop**: the fall of the temperature of `learning.py` counts as a window in a room without a contact.
+
+### Cost without the lower temperatures (`savings.py`)
+
+The meter cannot show what a house kept warm would have used, so it is estimated per day:
+
+```
+saved kWh   = UA * mean(K the house was below its day temperature) * 24 h
+saved money = saved kWh * heat price - return tariff of the heat put back
+```
+
+- Every sample gives each room's distance below its day temperature, from the setpoint going below it until the
+  room is within 0.3 K again or has stopped getting warmer for 2 h (at most 12 h). Under control the day temperature is the weekly plan's with the room's
+  offset (recorded as `day_temperature` on the room's climate entity for the replay);
+  otherwise only the night counts, from the setpoint before it.
+- The house is the mean over the rooms with a temperature, as the indoor temperature UA is learnt with.
+- In doubt it counts nothing: an open window, a setpoint below 10 °C (window mode, frost, summer stop), and the
+  distance a room already had below its day temperature as the lowering began or an open window gave it. A fall faster
+  than the room cools by itself (its learnt time constant, else the house's, else `TYPICAL_TIME_CONSTANT`) is not
+  counted: it is a window nothing reports, or the radiator's own warmth leaving. A lower
+  temperature chosen by hand is the room's own, not a lowering (`RoomControl.usual`), and hours without samples
+  count as not lowered.
+- The return tariff is charged on the stored heat (UA * time constant * K regained) and the heat loss while heating
+  back up. Without the tariff or the time constant the money is unknown, never higher.
+- The saving is known only for days the heat loss fit could use (whole days below 12 °C with the meter's heat), at
+  today's UA, prices and tariff, so past days change a little as UA is learnt. The history shows every day of the
+  meter; the others count with their cost and as nothing saved.
+- A replay of the history keeps the days measured live (`HouseLearner.keep_lowering`).
 
 ### Messages (`notifier.py`)
 

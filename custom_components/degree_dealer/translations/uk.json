@@ -348,6 +348,12 @@
           "night": "Ніч",
           "away": "Поза домом"
         }
+      },
+      "lowering_saved": {
+        "name": "Заощаджено завдяки зниженню"
+      },
+      "cost_without_lowering": {
+        "name": "Вартість без зниження"
       }
     },
     "switch": {

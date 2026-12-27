@@ -34,6 +34,12 @@ alongside implementing the request. Point out assumptions that look wrong.
 - Translations (`strings.json` + `translations/{en,da,de,pl,uk,nl,sv,nb,fr,fi,es,it}.json`) and
   dashboard texts (`texts/{en,da,de,pl,uk,nl,sv,nb,fr,fi,es,it}.json`): update every language
   together and keep the keys identical.
+- The dashboard's Overview and Settings pages are for ordinary people: short, in plain words (texts
+  `easy_*`). Tables, detailed graphs and full explanations (`help_*`) belong on the Analysis page.
+- A new option goes in one of the groups on the Settings page (`dashboard.SETTINGS_GROUPS`) and is
+  explained there; its details go in the Analysis page's texts.
+- The estimate of what the lower temperatures save (`savings.py`) must rather count too little than
+  too much: in doubt (open window, missing data, unknown tariff) nothing is counted.
 - When the dashboard changes, check that each section's "Read more" text
   (`help_*` in `texts/`) still covers the entities and functions shown in it.
 - HACS review requirements (raised for the sister projects): never write the
@@ -186,6 +192,7 @@ custom_components/degree_dealer/
 ├── model.py         Pure maths: heat loss fit, supply advice, setback economics
 ├── health.py        Pure logic: faults (radiators, valves, slower heating), extra heat, airing, schedule hints, why learning waits
 ├── mould.py         Pure maths: humidity at the coldest surface, mould risk, lowest temperature without mould
+├── savings.py       Pure logic: what the lower temperatures save, and the cost without them
 ├── solar.py         Pure maths: the sun's elevation, the sunshine from the cloud cover or a solar power or irradiance sensor
 ├── nights.py        Night records and the night plan: test depths, cap, recovery start,
 │                    house heat-up rate

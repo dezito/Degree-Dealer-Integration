@@ -7,6 +7,7 @@ import re
 
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import Template
 
 from custom_components.degree_dealer import dashboard as dd
@@ -33,6 +34,10 @@ SOURCE = Path(dd.__file__).read_text(encoding="utf-8")
 
 def _cards(config: dict) -> list[dict]:
     return [card for view in config["views"] for section in view.get("sections", []) for card in section["cards"]]
+
+
+def _headings(view: dict) -> list[str]:
+    return [section["cards"][0]["heading"] for section in view["sections"] if section["cards"][0]["type"].endswith("heading-card")]
 
 
 def _rows(config: dict) -> list[str]:
@@ -79,12 +84,22 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     ]
     sensors["learn_from_history"] = "button.dd_learn_from_history"
     sensors["explore_setback"] = "switch.dd_explore_setback"
+    sensors["control_thermostats"] = "switch.dd_control_thermostats"
     config = build_dashboard(texts, sensors, {**plant, "return_limit": "number.limit"}, rooms, "DKK", "supply")
-    overview, rooms_view, settings_view = config["views"]
-    assert settings_view["path"] == "settings"
-    assert overview["title"] == "Overblik"
-    assert len(overview["sections"]) == 4
-    assert len(rooms_view["sections"]) == 3
+    overview, settings_view, analysis = config["views"]
+    assert [view["path"] for view in config["views"]] == ["overview", "settings", "analysis"]
+    assert [view["title"] for view in config["views"]] == ["Oversigt", "Indstillinger", "Analyse"]
+    # the overview is short and in plain words: the graph, the status, the control and the history
+    assert _headings(overview) == [texts[key] for key in ("section_house", "section_status", "section_control", "section_history")]
+    plain = [card["content"] for card in _cards({"views": [overview]}) if card["type"].endswith("markdown-card") and "<details><summary>Læs mere" in card["content"]]
+    assert [texts[key] in content for key, content in zip(("easy_chart", "easy_status", "easy_house", "easy_history"), plain, strict=True)] == [True] * 4
+    assert [series["entity"] for series in _chart({"views": [overview]}, "4d")["series"]] == ["sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.dd_heat_demand"]
+    assert {"Stue", "Bad"} <= set(_headings(analysis))
+    # every detailed text is on the analysis
+    shown = json.dumps(analysis, ensure_ascii=False)
+    for key in texts:
+        if key.startswith("help_") and key not in ("help_week", "help_messages"):
+            assert json.dumps(texts[key], ensure_ascii=False)[1:-1] in shown, key
     # only Degree Dealer's own cards
     assert {card["type"] for card in _cards(config)} == {f"custom:degree-dealer-{kind}-card" for kind in ("heading", "markdown", "status", "chart", "weekly-plan")}
     entities = _rows(config)
@@ -93,16 +108,16 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     assert {"button.dd_learn_from_history", "switch.dd_explore_setback"} <= set(entities)
     # Degree Dealer's own rows are named without the device, the plant's and the rooms' keep their names
     own = next(card for card in _cards(config) if card["type"].endswith("status-card"))
-    assert own["entities"][0] == {"entity": "sensor.dd_indoor_temperature", "name": {"type": "entity"}}
+    assert own["insights"] is True and own["entities"][0] == {"entity": "sensor.dd_indoor_temperature", "name": {"type": "entity"}}
     assert {"entity": "sensor.supply"} in next(card for card in _cards(config) if {"entity": "sensor.supply"} in card.get("entities", []))["entities"]
     # the house's last 4 days: the nights, outdoor (not configured, so left out), indoor, supply, return, advice, demand
-    house = _chart(config, "4d")
+    house = _chart({"views": config["views"][-1:]}, "4d")
     assert [series["entity"] for series in house["series"]] == [
         "sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.supply", "sensor.return", "sensor.dd_supply_advice", "sensor.dd_heat_demand"
     ]
     assert "nights" in house["series"][0]["data_generator"] and house["series"][0]["yaxis_id"] == "percent"
     # the heat per day of the model check: measured columns and the predicted line
-    energy = _chart(config, "365d")
+    energy = next(chart for chart in _charts(config) if chart["series"][0]["entity"] == "sensor.dd_heat_loss_coefficient")
     assert energy["span"] == {"end": "day", "trim_to": True}
     assert [(series["type"], series["entity"]) for series in energy["series"]] == [("column", "sensor.dd_heat_loss_coefficient"), ("line", "sensor.dd_heat_loss_coefficient")]
     assert "d.measured" in energy["series"][0]["data_generator"] and "d.predicted" in energy["series"][1]["data_generator"]
@@ -123,6 +138,9 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     # no debug tab without the switch
     assert len(config["views"]) == 3
     text = json.dumps(config, ensure_ascii=False)
+    # no text is left that nothing shows
+    unused = {key for key in texts if key.startswith(("help_", "easy_", "section_", "group_", "view_")) and f'"{key}"' not in SOURCE and not key.startswith("view_")}
+    assert unused == set()
     # every text and value filled in (the graphs' JavaScript has its own [[ ]])
     assert not re.search(r"\[\[\w+\]\]", text) and "<<" not in text
     assert "'stue'" in text and "Læs mere" in text and "DKK" in text and "Sænk fremløbet" in text
@@ -133,7 +151,7 @@ def test_dashboard_for_return_limit_and_without_control() -> None:
     sensors = {key: f"sensor.dd_{key}" for key in dd.SENSOR_KEYS}
     plant = {"supply": "sensor.supply", "return": "sensor.return", "outdoor": None, "reference": None, "return_limit": "number.limit"}
     config = build_dashboard(texts, sensors, plant, [], "DKK", "return")
-    house = _chart(config, "4d")
+    house = _chart({"views": config["views"][-1:]}, "4d")
     assert [series["entity"] for series in house["series"]][2:5] == ["sensor.supply", "sensor.return", "sensor.dd_return_limit_advice"]
     assert house["series"][5]["entity"] == "number.limit" and house["series"][5]["curve"] == "stepline"
     assert "Lower the return limit" in json.dumps(config)
@@ -152,8 +170,20 @@ async def test_dashboard_is_added_to_the_sidebar_and_editable(hass: HomeAssistan
     dashboard = hass.data[LOVELACE_DATA].dashboards["degree-dealer"]
     assert isinstance(dashboard, DegreeDealerDashboard)
     config = await dashboard.async_load(False)
-    rooms_view = config["views"][1]
-    assert [section["cards"][0]["heading"] for section in rooms_view["sections"][1:]] == ["Living room", "Bathroom"]
+    overview, settings_view, analysis = config["views"]
+    assert {"Living room", "Bathroom"} <= set(_headings(analysis))
+    # every option is on the settings page exactly once, in groups with a plain explanation
+    english = load_texts("en")
+    rows = _rows({"views": [settings_view]})
+    assert len(rows) == len(set(rows))
+    for group in ("group_times", "group_control", "section_rooms", "group_money", "group_advanced"):
+        assert english[group] in _headings(settings_view)
+    registry = er.async_get(hass)
+    options = {registry.async_get_entity_id(platform, "degree_dealer", f"{entry.entry_id}_{key}") for platform, key in dd.SETTINGS_ENTITIES}
+    assert options - {None} <= set(rows) and len(options) > 25
+    for section in settings_view["sections"]:
+        if section["cards"][0]["heading"] not in ("Living room", "Bathroom") and len(section["cards"]) > 1:
+            assert section["cards"][1]["content"].startswith("<details>")
 
     # the markdown templates render in Home Assistant
     for template in (ADVICE, SETBACK, MODEL, ROOM):
@@ -239,6 +269,14 @@ async def test_dashboard_is_added_to_the_sidebar_and_editable(hass: HomeAssistan
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert "degree-dealer" not in hass.data[LOVELACE_DATA].dashboards
+
+
+def test_a_house_with_few_entities_gets_the_texts_of_what_it_has() -> None:
+    texts = load_texts("en")
+    config = build_dashboard(texts, {"indoor_temperature": "sensor.indoor"}, {}, [{"area_id": "loft", "name": "Loft", "settings": ["switch.loft_exclude"]}], "DKK", "none")
+    text = json.dumps(config, ensure_ascii=False)
+    assert texts["easy_room_advice"] in text and texts["easy_room"] not in text
+    assert texts["section_history"] not in _headings(config["views"][0]) and texts["group_economy"] not in _headings(config["views"][-1])
 
 
 async def test_no_dashboard_when_turned_off(hass: HomeAssistant, entry) -> None:
@@ -364,8 +402,11 @@ def test_insights_only_on_the_status_card_and_the_new_charts() -> None:
     sensors = {key: f"sensor.dd_{key}" for key in dd.SENSOR_KEYS}
     config = build_dashboard(texts, sensors, {"supply": "sensor.supply", "weather": "weather.home"}, [], "DKK", "supply", temperature_unit="°F")
     statuses = [card for card in _cards(config) if card["type"].endswith("status-card")]
-    # the tiles for tonight and the advice only on the status section's card, which has both sensors as rows
-    assert [card["insights"] for card in statuses] == [True, False, False, False, False, False]
+    # the tiles for tonight and the advice only on the two status sections' cards, which have both sensors as rows
+    tiles = [card for card in statuses if card["insights"]]
+    assert len(tiles) == 2
+    for card in tiles:
+        assert {"sensor.dd_night_setback", "sensor.dd_supply_advice"} <= {row["entity"] for row in card["entities"]}
     assert {"entity": "sensor.dd_night_setback", "name": {"type": "entity"}} in statuses[0]["entities"]
     # without an outdoor sensor the weather entity's temperature, from its attribute history (cached)
     outdoor = _chart(config, "4d")["series"][1]

@@ -84,6 +84,8 @@ class RoomClimate(DegreeDealerRoomEntity, ClimateEntity):
             # false: only what Degree Dealer would do. The history replay reads it (coordinator._room)
             "controlling": self.area_id in self.controller.targets(),
             "reason": plan.reason if plan else None,
+            # °C: what the plan gives it outside the night and an absence (savings.py, also from the history)
+            "day_temperature": self.room.usual,
             "offset": round(self.room.integral, 2),
             "sent": {entity_id: item.sent for entity_id, item in self.room.thermostats.items()},
         }

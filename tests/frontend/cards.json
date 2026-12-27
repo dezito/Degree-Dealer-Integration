@@ -1,5 +1,162 @@
 [
   {
+    "src": "dashboard 4d",
+    "card": {
+      "type": "custom:degree-dealer-chart-card",
+      "header": {
+        "show": false,
+        "title": "",
+        "show_states": false
+      },
+      "graph_span": "4d",
+      "now": {
+        "show": false
+      },
+      "yaxis": [
+        {
+          "id": "temperature",
+          "decimals": 0
+        },
+        {
+          "id": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "opposite": true
+        }
+      ],
+      "all_series_config": {
+        "stroke_width": 2,
+        "show": {
+          "legend_value": false,
+          "in_header": false
+        }
+      },
+      "apex_config": {
+        "chart": {
+          "height": "320px"
+        },
+        "dataLabels": {
+          "enabled": false
+        }
+      },
+      "series": [
+        {
+          "entity": "sensor.degree_dealer_demo_night_setback",
+          "name": "Nat",
+          "unit": "",
+          "yaxis_id": "percent",
+          "color": "#6366f1",
+          "float_precision": 0,
+          "type": "area",
+          "curve": "stepline",
+          "opacity": 0.12,
+          "stroke_width": 0,
+          "data_generator": "const a = entity.attributes || {}, out = [];\nconst add = (s, e) => { const x = new Date(s).getTime(), y = new Date(e).getTime(); if (isFinite(x) && isFinite(y) && y > x) out.push([x, 100], [y, 0]); };\n(a.nights || []).forEach((n) => add(n.start, n.end));\nadd(a.window_start, a.window_end);\nreturn out.sort((p, q) => p[0] - q[0]);"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_outdoor_temperature",
+          "name": "Ude",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#38bdf8",
+          "float_precision": 1,
+          "history": true
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_indoor_temperature",
+          "name": "Inde",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#f5a524",
+          "float_precision": 1,
+          "history": true
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_heat_demand",
+          "name": "Varmebehov",
+          "unit": " %",
+          "yaxis_id": "percent",
+          "color": "#22c55e",
+          "float_precision": 0,
+          "history": true,
+          "type": "area",
+          "opacity": 0.15,
+          "stroke_width": 1
+        }
+      ],
+      "grid_options": {
+        "columns": "full"
+      }
+    }
+  },
+  {
+    "src": "dashboard 365d",
+    "card": {
+      "type": "custom:degree-dealer-chart-card",
+      "header": {
+        "show": true,
+        "title": "Varmeudgift pr. dag, med og uden sænkning",
+        "show_states": false
+      },
+      "graph_span": "365d",
+      "now": {
+        "show": false
+      },
+      "yaxis": [
+        {
+          "id": "money",
+          "min": 0,
+          "decimals": 0
+        }
+      ],
+      "all_series_config": {
+        "stroke_width": 2,
+        "show": {
+          "legend_value": false,
+          "in_header": false
+        }
+      },
+      "apex_config": {
+        "chart": {
+          "height": "240px"
+        },
+        "dataLabels": {
+          "enabled": false
+        }
+      },
+      "series": [
+        {
+          "entity": "sensor.degree_dealer_demo_lowering_saved",
+          "name": "Udgift, som det var",
+          "unit": " DKK",
+          "yaxis_id": "money",
+          "color": "#14b8a6",
+          "float_precision": 1,
+          "type": "column",
+          "data_generator": "return ((entity.attributes || {}).history || []).slice(0, 30).reverse().filter((d) => d.cost !== null && d.cost !== undefined).map((d) => [new Date(d.date + 'T12:00:00').getTime(), d.cost]);"
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_lowering_saved",
+          "name": "Udgift uden sænkning",
+          "unit": " DKK",
+          "yaxis_id": "money",
+          "color": "#f5a524",
+          "float_precision": 1,
+          "type": "line",
+          "data_generator": "return ((entity.attributes || {}).history || []).slice(0, 30).reverse().filter((d) => d.cost_without !== null && d.cost_without !== undefined).map((d) => [new Date(d.date + 'T12:00:00').getTime(), d.cost_without]);"
+        }
+      ],
+      "grid_options": {
+        "columns": "full"
+      },
+      "span": {
+        "end": "day",
+        "trim_to": true
+      }
+    }
+  },
+  {
     "src": "dashboard 730d",
     "card": {
       "type": "custom:degree-dealer-chart-card",

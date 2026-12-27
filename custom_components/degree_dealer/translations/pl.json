@@ -348,6 +348,12 @@
           "night": "Noc",
           "away": "Poza domem"
         }
+      },
+      "lowering_saved": {
+        "name": "Zaoszczędzone dzięki obniżaniu"
+      },
+      "cost_without_lowering": {
+        "name": "Koszt bez obniżania"
       }
     },
     "switch": {

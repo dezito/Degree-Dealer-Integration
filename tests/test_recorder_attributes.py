@@ -19,7 +19,7 @@ from custom_components.degree_dealer.sensor import DegreeDealerSensor, _night_ro
 
 from .conftest import set_plant
 
-UNRECORDED = {"unchecked", "problems", "airing", "suggestions", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "months", "plan_curve", "last_night_curve"}
+UNRECORDED = {"unchecked", "problems", "airing", "suggestions", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "history", "total", "months", "plan_curve", "last_night_curve"}
 # Home Assistant stores attributes only below MAX_STATE_ATTRS_BYTES (16 KiB); stay well below it
 LIMIT = 12 * 1024
 

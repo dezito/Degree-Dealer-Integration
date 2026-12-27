@@ -201,6 +201,12 @@
       "night_setback": {
         "default": "mdi:weather-night"
       },
+      "lowering_saved": {
+        "default": "mdi:piggy-bank-outline"
+      },
+      "cost_without_lowering": {
+        "default": "mdi:cash-clock"
+      },
       "learning_days": {
         "default": "mdi:school-outline"
       },

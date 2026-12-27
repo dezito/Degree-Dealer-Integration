@@ -1,4 +1,7 @@
-"""Generated sidebar dashboard: an overview plus one section per configured room.
+"""Generated sidebar dashboard: a short overview, the settings in groups, and the analysis behind them.
+
+The overview and the settings are in plain words (the texts easy_*); the tables, the detailed graphs, the rooms and
+the full explanations (help_*) are on the analysis page.
 
 It uses Degree Dealer's own cards (frontend/degree-dealer-cards.js, served by cards.py):
 headings, markdown, status rows and charts in the style of the sister projects.
@@ -28,6 +31,7 @@ from homeassistant.util import slugify
 
 from .const import (
     CONF_CONTROL_MODE,
+    CONF_HEAT_ENERGY,
     CONF_OUTDOOR,
     CONF_RETURN,
     CONF_RETURN_LIMIT,
@@ -69,6 +73,8 @@ SENSOR_KEYS = (
     "time_constant",
     "heat_up_rate",
     "night_setback",
+    "lowering_saved",
+    "cost_without_lowering",
     "mould_risk",
     "problems",
     "learning_days",
@@ -112,6 +118,7 @@ def _fill(template: str, texts: dict[str, str], **values: str) -> str:
 
 
 CARD = "custom:degree-dealer-"
+COLUMNS = 4
 DEBUG_BUTTON_SWITCH = "input_boolean.dezito_show_debug_button"
 DEBUG_VIEW = {"title": "Effekter", "path": "effekter", "icon": "mdi:creation", "strategy": {"type": f"{CARD}effects"}}
 COLORS = {
@@ -160,6 +167,9 @@ return ms.map((m) => [at(m), c(m.KEY)]).filter((x) => x[1] !== null && isFinite(
 ENERGY_JS = """\
 return ((entity.attributes || {}).energy_days || []).filter((d) => d.KEY !== null && d.KEY !== undefined).map((d) => [new Date(d.date + 'T12:00:00').getTime(), d.KEY]);"""
 
+COST_JS = """\
+return ((entity.attributes || {}).history || []).slice(0, 30).reverse().filter((d) => d.KEY !== null && d.KEY !== undefined).map((d) => [new Date(d.date + 'T12:00:00').getTime(), d.KEY]);"""
+
 
 def _heading(text: str, icon: str, style: str = "title") -> dict[str, Any]:
     return {"type": f"{CARD}heading-card", "heading": text, "icon": icon, "heading_style": style}
@@ -171,7 +181,7 @@ def _read_more(texts: dict[str, str], key: str) -> dict[str, Any]:
 
 def _status(entity_ids: list[str | None], own: bool = False, insights: bool = False) -> list[dict[str, Any]]:
     """A status card with a row per entity (none without entities); own: Degree Dealer's, named without the device;
-    insights: the card's tiles for tonight's setback and the advice (only the status section's card)."""
+    insights: the card's tiles for tonight's setback and the advice (the status sections' cards)."""
     rows = [{"entity": entity_id, **({"name": {"type": "entity"}} if own else {})} for entity_id in entity_ids if entity_id]
     return [{"type": f"{CARD}status-card", "entities": rows, "insights": insights}] if rows else []
 
@@ -282,6 +292,15 @@ def _energy_chart(texts: dict[str, str], heat_loss: str) -> dict[str, Any]:
     ]
     # the 30 heating days end today in winter and further back outside the heating season: the year, from the first day
     return _chart("365d", series, [{"id": "energy", "min": 0, "decimals": 0}], height=240, title=texts["chart_energy"], span={"end": "day", "trim_to": True})
+
+
+def _cost_chart(texts: dict[str, str], saved: str, currency: str) -> dict[str, Any]:
+    """The heat's cost of the last 30 metered days: with the lower temperatures (columns), and without (line)."""
+    series = [
+        _series(saved, "money", COLORS["measured"], texts["savings_cost"], currency, type="column", data_generator=COST_JS.replace("KEY", "cost")),
+        _series(saved, "money", COLORS["predicted"], texts["savings_without"], currency, type="line", data_generator=COST_JS.replace("KEY", "cost_without")),
+    ]
+    return _chart("365d", series, [{"id": "money", "min": 0, "decimals": 0}], height=240, title=texts["chart_savings"], span={"end": "day", "trim_to": True})
 
 
 def _room_chart(texts: dict[str, str], room: dict[str, Any], unit: str) -> dict[str, Any] | None:
@@ -493,6 +512,29 @@ RETURN = (
 )
 
 
+HISTORY = """\
+{% set e = '<<saved>>' %}{% set F = is_state_attr('<<indoor>>', 'unit_of_measurement', '°F') %}{% macro n(v, d=2) %}{% if v is not defined or v is none %}-{% else %}{{ ('%.' ~ d ~ 'f') | format(v | float) }}{% endif %}{% endmacro %}{% macro cells(x) %}{{ n(x.kwh, 1) }} | {{ n(x.cost) }}{% if x.cost_without is not none %}<br>({{ n(x.cost_without) }}){% endif %} | {{ n(x.saved_cost) }}{% if x.saved_kwh is not none %}<br>({{ n(x.saved_kwh, 1) }} kWh){% endif %} |{% endmacro %}{% macro rows(list) %}| [[history_day]] | [[chart_outdoor]] | kWh | [[savings_cost]], <<currency>><br>([[savings_without]]) | [[saving]], <<currency>> |
+|:---|---:|---:|---:|---:|
+{% for d in list %}| **{{ d.date[8:10] }}/{{ d.date[5:7] }}** | {% if d.outdoor is none %}-{% elif F %}{{ (d.outdoor * 1.8 + 32) | round(1) }}°{% else %}{{ d.outdoor }}°{% endif %} | {{ cells(d) }}
+{% endfor %}{% endmacro %}{% set h = state_attr(e, 'history') or [] %}{% set y = state_attr(e, 'year') %}{% set t = state_attr(e, 'total') %}
+{% if not h %}[[history_none]]{% else %}{% if y and y.counted %}**{% if y.saved_cost is none %}[[savings_no_tariff]]{% elif y.saved_cost >= 0 %}[[savings_saved]]: {{ n(y.saved_cost) }} <<currency>>{% else %}[[savings_lost]]: {{ n(-y.saved_cost) }} <<currency>>{% endif %}**{% if y.percent is not none %} ({{ n(y.saved_kwh, 1) }} kWh, {{ y.percent }} %){% endif %}{% else %}[[savings_none]]{% endif %}
+
+{{ rows(h[:10]) }}
+{% if h | length > 10 %}<details><summary><b>[[history_more]]</b></summary>
+
+{{ rows(h[10:]) }}
+</details>
+
+{% endif %}<details><summary><b>[[history_total]] {{ n(t.kwh, 1) }} kWh {{ n(t.cost) }} <<currency>>{% if t.saved_cost is not none %} ([[saving]] {{ n(t.saved_cost) }}){% endif %}</b></summary>
+
+| [[degree_month]] | [[days_used]] | kWh | [[savings_cost]], <<currency>><br>([[savings_without]]) | [[saving]], <<currency>> |
+|:---|---:|---:|---:|---:|
+{% for m in state_attr(e, 'months') or [] %}| **{{ m.month }}** | {{ m.counted }}/{{ m.days }} | {{ cells(m) }}
+{% endfor %}| **[[history_total]]** | {{ t.counted }}/{{ t.days }} | {{ cells(t) }}
+
+</details>{% endif %}"""
+
+
 MOULD = """\
 {% set e = '<<mould>>' %}{% set level = state_attr(e, 'level') %}
 {% if level == 'high' %}**[[mould_status_high]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_high]]{% elif level == 'elevated' %}**[[mould_status_elevated]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_elevated]]{% elif level == 'ok' %}[[mould_status_ok]]{% else %}[[mould_status_unknown]]{% endif %}
@@ -501,80 +543,254 @@ MOULD = """\
 {% endfor %}"""
 
 
-# the entities of the control and the settings, by the section that shows them
-CONTROL_ENTITIES = (
-    ("switch", "control_thermostats"),
-    ("select", "house_mode"),
-    ("datetime", "holiday_end"),
-    ("select", "night_mode"),
-    ("number", "holiday_temperature"),
-    ("select", "recovery_mode"),
-    ("switch", "room_regulation"),
-)
+# the night's settings that are shown with its analysis too
 SETBACK_ENTITIES = (("number", "min_saving"), ("number", "max_setback"), ("number", "min_room_temperature"))
-# the Settings view: the heading's text, its icon and the entities
-SETTINGS_SECTIONS = (
-    ("section_control", "mdi:thermostat-auto", CONTROL_ENTITIES),
+# the Settings view: groups (title, icon) of sections (heading, icon, "Read more", entities)
+SETTINGS_GROUPS = (
     (
-        "section_automation",
-        "mdi:calendar-sync",
+        "group_times",
+        "mdi:calendar-clock",
         (
-            ("switch", "preheat"),
-            ("switch", "early_stop"),
-            ("select", "override_mode"),
-            ("number", "override_hours"),
-            ("number", "boost_raise"),
-            ("number", "boost_minutes"),
-            ("switch", "summer_stop"),
-            ("number", "summer_temperature"),
-            ("switch", "window_drop_lowers"),
-            ("switch", "valve_exercise"),
-            ("select", "distance_entity_id"),
-            ("number", "home_distance"),
-            ("select", "workday_entity_id"),
-            ("select", "day_off_plan"),
+            (
+                "section_home",
+                "mdi:home-account",
+                "easy_home",
+                (("select", "house_mode"), ("datetime", "holiday_end"), ("number", "holiday_temperature"), ("select", "distance_entity_id"), ("number", "home_distance")),
+            ),
+            ("section_days_off", "mdi:calendar-star", "easy_days_off", (("select", "workday_entity_id"), ("select", "day_off_plan"))),
         ),
     ),
-    ("section_messages", "mdi:bell-outline", tuple(zip(("select", "switch", "switch"), MESSAGE_KEYS))),
     (
-        "section_economy",
+        "group_control",
+        "mdi:thermostat-auto",
+        (
+            ("section_control", "mdi:thermostat-auto", "easy_control", (("switch", "control_thermostats"), ("switch", "room_regulation"))),
+            ("section_night", "mdi:weather-night", "easy_night", (("select", "night_mode"), ("number", "min_room_temperature"), ("select", "recovery_mode"))),
+            ("section_in_time", "mdi:clock-check-outline", "easy_in_time", (("switch", "preheat"), ("switch", "early_stop"))),
+            (
+                "section_by_hand",
+                "mdi:hand-back-right-outline",
+                "easy_by_hand",
+                (("select", "override_mode"), ("number", "override_hours"), ("number", "boost_raise"), ("number", "boost_minutes")),
+            ),
+            (
+                "section_summer",
+                "mdi:white-balance-sunny",
+                "easy_summer",
+                (("switch", "summer_stop"), ("number", "summer_temperature"), ("switch", "window_drop_lowers"), ("switch", "valve_exercise")),
+            ),
+        ),
+    ),
+    (
+        "group_money",
         "mdi:cash",
         (
-            ("switch", "explore_setback"),
-            *SETBACK_ENTITIES,
-            ("number", "setpoint_margin"),
-            ("number", "surface_temperature_factor"),
-            ("number", "recovery_return_rise"),
-            ("number", "heat_price"),
-            ("number", "return_penalty"),
-            ("number", "aconto_per_month"),
-            ("number", "fixed_charges_per_year"),
+            ("section_prices", "mdi:cash", "easy_prices", (("number", "heat_price"), ("number", "aconto_per_month"), ("number", "fixed_charges_per_year"))),
+            ("section_messages", "mdi:bell-outline", "help_messages", tuple(zip(("select", "switch", "switch"), MESSAGE_KEYS))),
         ),
     ),
     (
-        "section_plant",
-        "mdi:radiator",
+        "group_advanced",
+        "mdi:tune",
         (
-            ("select", "control_mode"),
-            ("number", "return_limit_min_temperature"),
-            ("number", "return_limit_max_temperature"),
-            ("number", "supply_min_temperature"),
-            ("number", "supply_max_temperature"),
-            ("number", "target_return_temperature"),
-            ("number", "meter_lag_days"),
-            ("number", "manual_heat_loss_coefficient"),
+            (
+                "section_plant",
+                "mdi:radiator",
+                "easy_plant",
+                (
+                    ("select", "control_mode"),
+                    ("number", "return_limit_min_temperature"),
+                    ("number", "return_limit_max_temperature"),
+                    ("number", "supply_min_temperature"),
+                    ("number", "supply_max_temperature"),
+                    ("number", "target_return_temperature"),
+                    ("number", "return_penalty"),
+                    ("number", "recovery_return_rise"),
+                    ("number", "meter_lag_days"),
+                ),
+            ),
+            (
+                "section_learning",
+                "mdi:home-analytics",
+                "easy_learning",
+                (
+                    ("switch", "explore_setback"),
+                    ("number", "min_saving"),
+                    ("number", "max_setback"),
+                    ("number", "setpoint_margin"),
+                    ("number", "surface_temperature_factor"),
+                    ("number", "manual_heat_loss_coefficient"),
+                    ("button", "learn_from_history"),
+                ),
+            ),
         ),
     ),
 )
-SETTINGS_ENTITIES = tuple(dict.fromkeys(item for _, _, items in SETTINGS_SECTIONS for item in items))
-# "Read more" of a section of the settings, besides the general one in the first
-SETTINGS_HELP = {"section_automation": "help_automation", "section_messages": "help_messages"}
+SETTINGS_ENTITIES = tuple(dict.fromkeys(item for _, _, sections in SETTINGS_GROUPS for *_, items in sections for item in items))
 ROOM_ENTITIES = (
     ("climate", "room"),
     ("switch", "boost"),
     ("number", "offset"),
 )
 ROOM_SETTINGS = (("switch", ROOM_CONTROL), ("switch", ROOM_EXCLUDE))
+
+
+def _section(cards: list[dict[str, Any]], span: int = 1) -> dict[str, Any]:
+    return {"type": "grid", **({"column_span": span} if span > 1 else {}), "cards": cards}
+
+
+def _view(texts: dict[str, str], path: str, sections: list[dict[str, Any]]) -> dict[str, Any]:
+    return {"type": "sections", "title": texts[f"view_{path}"], "path": path, "max_columns": COLUMNS, "sections": sections}
+
+
+def _overview(
+    texts: dict[str, str], sensors: dict[str, str | None], plant: dict[str, str | None], rooms: list[dict[str, Any]], advice: str | None, values: dict[str, str], unit: str
+) -> list[dict[str, Any]]:
+    """The short page: the house now, tonight, what to do, the rooms and what the heat costs, in plain words."""
+    sections = []
+    if chart := _house_chart(texts, sensors, {key: plant.get(key) for key in ("outdoor", "weather")}, None, None, "", unit):
+        sections.append(_section([_heading(texts["section_house"], "mdi:chart-line"), _read_more(texts, "easy_chart"), chart], 2))
+    status = [
+        _heading(texts["section_status"], "mdi:radiator"),
+        _read_more(texts, "easy_status"),
+        # the tiles are made from the rows, so what they are about is among them
+        *_status([sensors.get("indoor_temperature"), sensors.get("night_setback"), advice, sensors.get("lowering_saved")], own=True, insights=True),
+        *_status([plant.get("outdoor")]),
+    ]
+    if sensors.get("problems"):
+        status.append(_markdown(_fill(HEALTH, texts, **values)))
+    sections.append(_section(status))
+    control = [sensors.get(key) for key in ("control_thermostats", "house_mode", "holiday_end")]
+    # every controlled room's target (its climate entity) in one place
+    climates = [room["control"][0] for room in rooms if room.get("control")]
+    if any(control) or climates:
+        rows = [*_status([*control, sensors.get("weekly_plan")], own=True), *_status(climates, own=True)]
+        sections.append(_section([_heading(texts["section_control"], "mdi:thermostat-auto"), _read_more(texts, "easy_house"), *rows]))
+    if sensors.get("lowering_saved"):
+        sections.append(_section([_heading(texts["section_history"], "mdi:history"), _read_more(texts, "easy_history"), _markdown(_fill(HISTORY, texts, **values))], 2))
+    return sections
+
+
+def _settings(texts: dict[str, str], sensors: dict[str, str | None], rooms: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Every option in groups, each section with a short explanation (none without the entities)."""
+    groups = []
+    for title, icon, items in SETTINGS_GROUPS:
+        sections = [
+            _section([_heading(texts[heading], section_icon, "subtitle"), _read_more(texts, text), *cards])
+            for heading, section_icon, text, entities in items
+            if (cards := _status([sensors.get(key) for _, key in entities], own=True))
+        ]
+        groups.append((title, icon, [], sections))
+    # the room's temperatures and boost, then its settings
+    room_sections = [
+        _section([_heading(room["name"], "mdi:door", "subtitle"), *cards])
+        for room in rooms
+        if (cards := _status([*room.get("control", [])[1:], *room.get("settings", [])], own=True))
+    ]
+    room_text = "easy_room" if any(room.get("control") for room in rooms) else "easy_room_advice"
+    groups.insert(2, ("section_rooms", "mdi:floor-plan", [_read_more(texts, room_text)], room_sections))
+    if not any(sections for *_, sections in groups):
+        return []
+    if sensors.get("weekly_plan"):
+        # the plan's times and temperatures are entities too; the card has them all
+        card = {"type": f"{CARD}weekly-plan-card", "entity": sensors["weekly_plan"]}
+        groups[0][3].insert(0, _section([_heading(texts["section_week"], "mdi:calendar-week", "subtitle"), _read_more(texts, "help_week"), card], 2))
+    groups = [group for group in groups if group[3]]
+    groups[0][2].insert(0, _read_more(texts, "easy_settings"))
+    return [section for title, icon, cards, sections in groups for section in (_section([_heading(texts[title], icon), *cards], COLUMNS), *sections)]
+
+
+def _analysis(
+    texts: dict[str, str],
+    sensors: dict[str, str | None],
+    plant: dict[str, str | None],
+    rooms: list[dict[str, Any]],
+    advice: str | None,
+    controlled: str | None,
+    control_mode: str,
+    values: dict[str, str],
+    currency: str,
+    unit: str,
+) -> list[dict[str, Any]]:
+    """Everything behind the short pages: the tables, the graphs and the full explanations."""
+
+    def group(title: str, icon: str, *sections: dict[str, Any], text: str | None = None) -> list[dict[str, Any]]:
+        """text: the "Read more" of all the group's sections (none: each has its own)."""
+        return [_section([_heading(texts[title], icon), *([_read_more(texts, text)] if text else [])], COLUMNS), *sections] if sections else []
+
+    economy = []
+    if saved := sensors.get("lowering_saved"):
+        rows = _status([saved, sensors.get("cost_without_lowering")], own=True)
+        economy.append(_section([_heading(texts["section_history"], "mdi:history", "subtitle"), _read_more(texts, "help_history"), *rows, _cost_chart(texts, saved, currency)], 2))
+    if excess := sensors.get("return_excess"):
+        table = _markdown(_fill(RETURN, texts, **values))
+        economy.append(_section([_heading(texts["section_return"], "mdi:cash", "subtitle"), _read_more(texts, "help_return"), table, _year_return_chart(texts, excess, unit)], 2))
+
+    status = [
+        _heading(texts["section_status"], "mdi:radiator", "subtitle"),
+        _read_more(texts, "help_status"),
+        *_status([sensors.get("indoor_temperature"), advice, sensors.get("heat_demand"), sensors.get("return_excess"), sensors.get("supply_return_difference"), sensors.get("night_setback")], own=True, insights=True),
+        *_status([plant.get("supply"), plant.get("return"), plant.get("outdoor")]),
+    ]
+    if advice:
+        status.append(_markdown(_fill(ADVICE, texts, **values)))
+    if sensors.get("problems"):
+        status += [*_status([sensors["problems"]], own=True), _markdown(_fill(HEALTH, texts, **values))]
+    plant_sections = [_section(status, 2)]
+    if chart := _house_chart(texts, sensors, plant, advice, controlled, control_mode, unit):
+        plant_sections.insert(0, _section([_heading(texts["section_supply_return"], "mdi:chart-line", "subtitle"), _read_more(texts, "help_supply_return"), chart], 2))
+
+    nights = [
+        _section(
+            [
+                _heading(texts["section_night"], "mdi:weather-night", "subtitle"),
+                *_status([sensors.get("night_setback"), sensors.get("explore_setback"), *(sensors.get(key) for _, key in SETBACK_ENTITIES)], own=True),
+                _markdown(_fill(SETBACK, texts, **values)),
+            ],
+            2,
+        )
+    ]
+    if sensors.get("night_setback"):
+        chart = _night_chart(texts, sensors, unit)
+        nights.append(_section([_heading(texts["section_nights"], "mdi:calendar-month", "subtitle"), *([chart] if chart else []), _markdown(_fill(NIGHTS, texts, **values))], 2))
+
+    model = [
+        _heading(texts["section_learning"], "mdi:school-outline", "subtitle"),
+        *_status([sensors.get(key) for key in ("heat_loss_coefficient", "time_constant", "heat_up_rate", "learning_days", "learn_from_history")], own=True),
+        _markdown(_fill(MODEL, texts, **values)),
+    ]
+    model_sections = [_section(model, 2)]
+    if heat_loss := sensors.get("heat_loss_coefficient"):
+        # the graph has its own title
+        model_sections.append(_section([_energy_chart(texts, heat_loss)], 2))
+
+    rooms_cards = [_heading(texts["section_rooms"], "mdi:floor-plan"), _read_more(texts, "help_rooms")]
+    if sensors.get("mould_risk"):
+        rooms_cards += [*_status([sensors["mould_risk"]], own=True), _markdown(_fill(MOULD, texts, **values))]
+    room_sections = []
+    for room in rooms:
+        cards = [_heading(room["name"], "mdi:door", "subtitle"), _markdown(_fill(ROOM, texts, **values, area=room[ROOM_AREA]))]
+        if chart := _room_chart(texts, room, unit):
+            cards.append(chart)
+        cards += _status(room.get("control", []), own=True)
+        cards += _status([*room.get(ROOM_CLIMATES, []), *room.get(ROOM_TEMPERATURES, []), *room.get(ROOM_OPENINGS, []), *room.get(ROOM_MOTION, [])])
+        room_sections.append(_section(cards))
+
+    return [
+        *group("group_economy", "mdi:cash-multiple", *economy),
+        *group("section_plant", "mdi:radiator", *plant_sections),
+        *group("section_setback", "mdi:weather-night", *nights, text="help_setback"),
+        *group("section_model", "mdi:home-analytics", *model_sections, text="help_model"),
+        _section(rooms_cards, COLUMNS),
+        *room_sections,
+        *group(
+            "group_how",
+            "mdi:information-outline",
+            _section([_heading(texts["section_control"], "mdi:thermostat-auto", "subtitle"), _read_more(texts, "help_control")]),
+            _section([_heading(texts["section_automation"], "mdi:calendar-sync", "subtitle"), _read_more(texts, "help_automation")]),
+            _section([_heading(texts["view_settings"], "mdi:cog", "subtitle"), _read_more(texts, "help_settings")]),
+        ),
+    ]
 
 
 def build_dashboard(
@@ -609,97 +825,15 @@ def build_dashboard(
         "mould": sensors.get("mould_risk") or "",
         "return_excess": sensors.get("return_excess") or "",
         "problems": sensors.get("problems") or "",
+        "saved": sensors.get("lowering_saved") or "",
         "currency": currency,
     }
-    control = _status([sensors.get(key) for _, key in CONTROL_ENTITIES], own=True)
-    # every controlled room's target (its climate entity) in one place
-    control += _status([room["control"][0] for room in rooms if room.get("control")], own=True)
-    status = [
-        _heading(texts["section_status"], "mdi:radiator"),
-        _read_more(texts, "help_status"),
-        *_status([sensors.get("indoor_temperature"), advice, sensors.get("heat_demand"), sensors.get("return_excess"), sensors.get("supply_return_difference"), sensors.get("night_setback")], own=True, insights=True),
-        *_status([plant.get("supply"), plant.get("return"), plant.get("outdoor")]),
+    views = [
+        _view(texts, "overview", _overview(texts, sensors, plant, rooms, advice, values, temperature_unit)),
+        _view(texts, "settings", _settings(texts, sensors, rooms)),
+        _view(texts, "analysis", _analysis(texts, sensors, plant, rooms, advice, controlled, control_mode, values, currency, temperature_unit)),
     ]
-    if sensors.get("problems"):
-        status += [*_status([sensors["problems"]], own=True), _markdown(_fill(HEALTH, texts, **values))]
-    if advice:
-        status.append(_markdown(_fill(ADVICE, texts, **values)))
-    if sensors.get("return_excess"):
-        status += [_markdown(_fill(RETURN, texts, **values)), _year_return_chart(texts, sensors["return_excess"], temperature_unit)]
-    if control:
-        status += [_heading(texts["section_control"], "mdi:thermostat-auto"), _read_more(texts, "help_control"), *control]
-    house = [_heading(texts["section_supply_return"], "mdi:chart-line"), _read_more(texts, "help_supply_return")]
-    if chart := _house_chart(texts, sensors, plant, advice, controlled, control_mode, temperature_unit):
-        house.append(chart)
-    setback = [
-        _heading(texts["section_setback"], "mdi:weather-night"),
-        _read_more(texts, "help_setback"),
-        *_status([sensors.get("night_setback"), sensors.get("explore_setback"), *(sensors.get(key) for _, key in SETBACK_ENTITIES)], own=True),
-        _markdown(_fill(SETBACK, texts, **values)),
-    ]
-    if chart := _night_chart(texts, sensors, temperature_unit):
-        setback.append(chart)
-    if sensors.get("night_setback"):
-        setback += [_heading(texts["section_nights"], "mdi:calendar-month", "subtitle"), _markdown(_fill(NIGHTS, texts, **values))]
-    model = [
-        _heading(texts["section_model"], "mdi:home-analytics"),
-        _read_more(texts, "help_model"),
-        *_status([sensors.get(key) for key in ("heat_loss_coefficient", "time_constant", "heat_up_rate", "learning_days", "learn_from_history")], own=True),
-        _markdown(_fill(MODEL, texts, **values)),
-    ]
-    if sensors.get("heat_loss_coefficient"):
-        model.append(_energy_chart(texts, sensors["heat_loss_coefficient"]))
-    overview = {
-        "type": "sections",
-        "title": texts["view_overview"],
-        "path": "overview",
-        "icon": "mdi:view-dashboard",
-        "max_columns": 4,
-        "sections": [{"type": "grid", "cards": cards} for cards in (status, house, setback, model)],
-    }
-
-    rooms_cards = [_heading(texts["section_rooms"], "mdi:floor-plan"), _read_more(texts, "help_rooms")]
-    if sensors.get("mould_risk"):
-        rooms_cards += [*_status([sensors["mould_risk"]], own=True), _markdown(_fill(MOULD, texts, **values))]
-    room_sections = [{"type": "grid", "cards": rooms_cards}]
-    for room in rooms:
-        cards = [_heading(room["name"], "mdi:door"), _markdown(_fill(ROOM, texts, **values, area=room[ROOM_AREA]))]
-        if chart := _room_chart(texts, room, temperature_unit):
-            cards.append(chart)
-        cards += _status(room.get("control", []), own=True)
-        cards += _status([*room.get(ROOM_CLIMATES, []), *room.get(ROOM_TEMPERATURES, []), *room.get(ROOM_OPENINGS, []), *room.get(ROOM_MOTION, [])])
-        room_sections.append({"type": "grid", "cards": cards})
-    rooms_view = {
-        "type": "sections",
-        "title": texts["view_rooms"],
-        "path": "rooms",
-        "icon": "mdi:floor-plan",
-        "max_columns": 4,
-        "sections": room_sections,
-    }
-    views = [overview, rooms_view]
-    settings = [
-        {"type": "grid", "cards": [_heading(texts[title], icon), *([_read_more(texts, SETTINGS_HELP[title])] if title in SETTINGS_HELP else []), *cards]}
-        for title, icon, items in SETTINGS_SECTIONS
-        if (cards := _status([sensors.get(key) for _, key in items], own=True))
-    ]
-    settings += [
-        {"type": "grid", "cards": [_heading(room["name"], "mdi:door"), *cards]}
-        for room in rooms
-        # the room's temperatures and boost, then its settings
-        if (cards := _status([*room.get("control", [])[1:], *room.get("settings", [])], own=True))
-    ]
-    if settings and sensors.get("weekly_plan"):
-        # the plan's times and temperatures are entities too; the card has them all
-        card = {"type": f"{CARD}weekly-plan-card", "entity": sensors["weekly_plan"]}
-        cards = [_heading(texts["section_week"], "mdi:calendar-week"), _read_more(texts, "help_week"), card]
-        settings.insert(1, {"type": "grid", "cards": cards})
-    if settings:
-        # in the first section without its own (a house without thermostats begins with the messages)
-        own = {texts[title] for title in SETTINGS_HELP}
-        first = next((section for section in settings if section["cards"][0].get("heading") not in own), settings[0])
-        first["cards"].insert(1, _read_more(texts, "help_settings"))
-        views.append({"type": "sections", "title": texts["view_settings"], "path": "settings", "icon": "mdi:cog", "max_columns": 4, "sections": settings})
+    views = [view for view in views if view["sections"]]
     if debug:
         views.append(dict(DEBUG_VIEW))
     return {"views": views}
@@ -781,6 +915,9 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
 
     registry = er.async_get(hass)
     sensors = {key: registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}") for key in SENSOR_KEYS}
+    if not options.get(CONF_HEAT_ENERGY):
+        # without a heat meter there is never a cost to show
+        sensors["lowering_saved"] = sensors["cost_without_lowering"] = None
     sensors["learn_from_history"] = registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_learn_from_history")
     sensors["explore_setback"] = registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_explore_setback")
     for platform, key in SETTINGS_ENTITIES:

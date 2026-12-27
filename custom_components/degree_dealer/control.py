@@ -181,6 +181,12 @@ class RoomControl:
     # the changes by hand: [ISO time, °C] (health.suggest)
     manual: list[list[Any]] = field(default_factory=list)
 
+    @property
+    def usual(self) -> float | None:
+        """What the room would have without the plan's lower temperatures (savings.py): its day temperature, or a
+        lower one somebody chose by hand."""
+        return self.comfort if self.comfort is None or self.override is None else min(self.comfort, self.override)
+
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 

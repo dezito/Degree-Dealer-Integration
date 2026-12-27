@@ -126,7 +126,7 @@
           "presence_entity_id": "Tilstedeværelse"
         },
         "data_description": {
-          "presence_entity_id": "Personer, zoner, enhedssporere eller hjælpere; en eller flere. Når ingen har været hjemme i 30 minutter, får rummene ugeplanens temperatur for, når I er ude. Er én hjemme, varmes der."
+          "presence_entity_id": "Personer, zoner, enhedssporere eller hjælpere; en eller flere. Når ingen har været hjemme i 30 minutter, får rummene ugeplanens temperatur for væk hjemmefra. Er én hjemme, varmes der."
         }
       },
       "dashboard": {
@@ -266,7 +266,7 @@
           "presence_entity_id": "Tilstedeværelse"
         },
         "data_description": {
-          "presence_entity_id": "Personer, zoner, enhedssporere eller hjælpere; en eller flere. Når ingen har været hjemme i 30 minutter, får rummene ugeplanens temperatur for, når I er ude. Er én hjemme, varmes der."
+          "presence_entity_id": "Personer, zoner, enhedssporere eller hjælpere; en eller flere. Når ingen har været hjemme i 30 minutter, får rummene ugeplanens temperatur for væk hjemmefra. Er én hjemme, varmes der."
         }
       },
       "dashboard": {
@@ -346,8 +346,14 @@
         "state": {
           "day": "Dag",
           "night": "Nat",
-          "away": "Ude"
+          "away": "Væk hjemmefra"
         }
+      },
+      "lowering_saved": {
+        "name": "Sparet ved at sænke temperaturen"
+      },
+      "cost_without_lowering": {
+        "name": "Udgift uden sænkning"
       }
     },
     "switch": {
@@ -489,7 +495,7 @@
         "name": "Mandag: nattemperatur"
       },
       "away_temperature_monday": {
-        "name": "Mandag: udetemperatur (ingen hjemme)"
+        "name": "Mandag: temperatur væk hjemmefra"
       },
       "day_temperature_tuesday": {
         "name": "Tirsdag: dagtemperatur"
@@ -498,7 +504,7 @@
         "name": "Tirsdag: nattemperatur"
       },
       "away_temperature_tuesday": {
-        "name": "Tirsdag: udetemperatur (ingen hjemme)"
+        "name": "Tirsdag: temperatur væk hjemmefra"
       },
       "day_temperature_wednesday": {
         "name": "Onsdag: dagtemperatur"
@@ -507,7 +513,7 @@
         "name": "Onsdag: nattemperatur"
       },
       "away_temperature_wednesday": {
-        "name": "Onsdag: udetemperatur (ingen hjemme)"
+        "name": "Onsdag: temperatur væk hjemmefra"
       },
       "day_temperature_thursday": {
         "name": "Torsdag: dagtemperatur"
@@ -516,7 +522,7 @@
         "name": "Torsdag: nattemperatur"
       },
       "away_temperature_thursday": {
-        "name": "Torsdag: udetemperatur (ingen hjemme)"
+        "name": "Torsdag: temperatur væk hjemmefra"
       },
       "day_temperature_friday": {
         "name": "Fredag: dagtemperatur"
@@ -525,7 +531,7 @@
         "name": "Fredag: nattemperatur"
       },
       "away_temperature_friday": {
-        "name": "Fredag: udetemperatur (ingen hjemme)"
+        "name": "Fredag: temperatur væk hjemmefra"
       },
       "day_temperature_saturday": {
         "name": "Lørdag: dagtemperatur"
@@ -534,7 +540,7 @@
         "name": "Lørdag: nattemperatur"
       },
       "away_temperature_saturday": {
-        "name": "Lørdag: udetemperatur (ingen hjemme)"
+        "name": "Lørdag: temperatur væk hjemmefra"
       },
       "day_temperature_sunday": {
         "name": "Søndag: dagtemperatur"
@@ -543,7 +549,7 @@
         "name": "Søndag: nattemperatur"
       },
       "away_temperature_sunday": {
-        "name": "Søndag: udetemperatur (ingen hjemme)"
+        "name": "Søndag: temperatur væk hjemmefra"
       }
     },
     "select": {
@@ -552,7 +558,7 @@
         "state": {
           "auto": "Automatisk",
           "home": "Hjemme",
-          "away": "Ude",
+          "away": "Væk hjemmefra",
           "holiday": "Ferie"
         }
       },
@@ -705,7 +711,7 @@
       "message": "Rummet er slukket: tænd det først."
     },
     "week_invalid": {
-      "message": "Ugeplanen kan ikke bruges: tider er TT:MM, temperaturer 5-30 °C (41-86 °F), og en udeperiode skal slutte efter sin start og må ikke overlappe en anden. Der kan være seks om dagen."
+      "message": "Ugeplanen kan ikke bruges: tider er TT:MM, temperaturer 5-30 °C (41-86 °F), og en periode væk hjemmefra skal slutte efter sin start og må ikke overlappe en anden. Der kan være seks om dagen."
     },
     "night_overlap": {
       "message": "En nat skal slutte, før den næste starter."

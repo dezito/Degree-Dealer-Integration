@@ -348,6 +348,12 @@
           "night": "Nuit",
           "away": "Absence"
         }
+      },
+      "lowering_saved": {
+        "name": "Économisé en abaissant"
+      },
+      "cost_without_lowering": {
+        "name": "Coût sans abaissement"
       }
     },
     "switch": {

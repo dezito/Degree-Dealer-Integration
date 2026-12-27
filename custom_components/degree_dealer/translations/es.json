@@ -346,8 +346,14 @@
         "state": {
           "day": "Día",
           "night": "Noche",
-          "away": "Fuera"
+          "away": "Fuera de casa"
         }
+      },
+      "lowering_saved": {
+        "name": "Ahorrado al bajar"
+      },
+      "cost_without_lowering": {
+        "name": "Coste sin reducción"
       }
     },
     "switch": {
@@ -552,7 +558,7 @@
         "state": {
           "auto": "Automático",
           "home": "En casa",
-          "away": "Ausente",
+          "away": "Fuera de casa",
           "holiday": "Vacaciones"
         }
       },

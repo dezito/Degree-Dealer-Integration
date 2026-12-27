@@ -348,6 +348,12 @@
           "night": "Natt",
           "away": "Borte"
         }
+      },
+      "lowering_saved": {
+        "name": "Spart ved å senke"
+      },
+      "cost_without_lowering": {
+        "name": "Kostnad uten senking"
       }
     },
     "switch": {

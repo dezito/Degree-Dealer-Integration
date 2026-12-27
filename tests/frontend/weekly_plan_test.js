@@ -59,6 +59,25 @@ const type = (card, key, value, index) => card.on.change({ target: { dataset: { 
   for (let n = 0; n < 9; n += 1) if (!card.shadowRoot.innerHTML.includes('data-do="add" disabled')) click(card, 'add');
   check(card._week().friday.away_periods.length === 6, 'at most six periods a day');
 
+  const switched = make(true);
+  const on = () => switched.shadowRoot.innerHTML.includes('data-do="away" aria-checked="true"');
+  click(switched, 'day', 'monday');
+  check(on() && switched.shadowRoot.innerHTML.includes('Væk hjemmefra i faste tidsrum denne dag'), 'the day has its own switch for being away');
+  click(switched, 'away');
+  check(!on() && switched._week().monday.away_periods.length === 0 && Object.keys(switched._changed()).join() === 'monday', 'turned off: only this day has no periods');
+  click(switched, 'away');
+  check(on() && !Object.keys(switched._changed()).length, 'turned on again: the periods are back');
+  // copied over: the day's own old periods are gone
+  click(switched, 'away'); click(switched, 'day', 'sunday'); switched._week(); click(switched, 'del', '0'); click(switched, 'copy', 'all'); click(switched, 'day', 'monday'); click(switched, 'away');
+  check(switched._week().monday.away_periods.map((x) => `${x.from}-${x.to}`).join() === '08:00-15:30', 'a copied day does not get its old periods back');
+  // saved without them: they are still there to turn on again
+  const stored = plan(), kept = make(true, stored, async (domain, action, days) => { Object.assign(stored, days); }); click(kept, 'day', 'monday'); click(kept, 'away'); await kept._save(); click(kept, 'away');
+  check(kept._week().monday.away_periods[0].from === '20:00', 'after saving the periods can be turned on again');
+  click(kept, 'away'); click(kept, 'undo'); check(!Object.keys(kept._off).length, 'undo forgets them');
+  const home = plan(); home.monday.away_periods = [];
+  const first = make(true, home); click(first, 'day', 'monday'); click(first, 'away');
+  check(first._week().monday.away_periods.map((x) => `${x.from}-${x.to}`).join() === '08:00-15:30', 'turned on the first time: working hours to change');
+
   const failing = make(true, plan(), async () => { throw new Error('<b>no</b>'); });
   type(failing, 'day_temperature', '20');
   await failing._save();

@@ -348,6 +348,12 @@
           "night": "Night",
           "away": "Away"
         }
+      },
+      "lowering_saved": {
+        "name": "Saved by lower temperatures"
+      },
+      "cost_without_lowering": {
+        "name": "Cost without lowering"
       }
     },
     "switch": {

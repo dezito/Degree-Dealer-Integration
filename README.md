@@ -106,32 +106,37 @@ Degree Dealer's own cards (headings, text, status rows and graphs, in the style 
 Cable Juice Planner), which come with the integration: no other cards or Lovelace resources are
 needed.
 
-- **Overview**: status (indoor temperature, the recommendation (supply or return limit) with the
-  reason, heat demand, return above target, cooling, tonight's setback, boxes that sum up tonight
-  and the advice, this year's return against the tariff's penalty temperature with the year's
-  heat, its cost, the whole year expected and, with an aconto in the settings, the expected
-  settlement, and a graph of the return by month), what looks wrong with the radiators and
-  thermostats with suggested changes to the weekly plan, a graph of the last 4 days (outdoor, indoor,
-  supply, return, the recommendation, the controller's value, heat demand and the night
-  windows), the night setback (the night's plan, the nights tried per depth, last night, and
-  every depth's saving, tariff cost and net result) with the *Try setbacks* switch, a graph of
-  last night and tonight (the indoor temperature against the plan's predicted curve) and a table
-  of the last 14 nights (setback, lowest temperature, when the house was warm again, return rise,
-  used), and the house model (with the heat per degree day, also by month against last year, and a graph of the heat per day of the
-  last 30 days the model check uses, measured against predicted), and the thermostat control (the
-  *Control thermostats* switch, the house mode and the holiday's end).
-- **Rooms**: the mould risk with advice and whether airing dries a humid room now, and one section per area with temperature, setpoint,
-  how much warmer than its setpoint it is kept, its usual temperature (a room without a
-  thermostat or kept unheated, with how far it has come), valve demand, window/door (also open by
-  a temperature drop), in use, humidity, the humidity at the coldest surface and the lowest
-  temperature without mould tonight, time constant, fast drop, slow time constant and heat-up
-  rate, what its learning measures or waits for, whether it counts for the advice, a graph of its last 3 days (temperature, setpoints,
-  valves, humidity) and the room's own entities. A controlled room also has its target, a
-  boost and its offset from the weekly plan.
+The first two pages are short and in plain words; everything behind them is on the third.
 
-- **Settings**: the weekly plan and all options, to change right there (administrators only,
-  except the house mode, the holiday's end and each room's boost and offset). Only the choice of
-  rooms, sensors and presence entities and the dashboard option itself are left under *Configure*.
+- **Overview**: a graph of the last 4 days (outdoor, indoor, heat demand and the nights), tonight's setback and the
+  advice for the heating plant in two boxes, what the lower temperatures have saved this year, what looks wrong with
+  the radiators and thermostats with suggested changes to the weekly plan, the thermostat control (the
+  *Control thermostats* switch, the house mode, the holiday's end and each room), and the history: the last 10 days'
+  heat, its cost, what it would have cost without lowering the temperature and the saving, with older days and all
+  months folded away.
+- **Settings**: every option in groups, to change right there (administrators only, except the house mode, the
+  holiday's end and each room's boost and offset): temperatures and times (the weekly plan, home, away and holiday,
+  days off), the control of the heating (thermostats, the night, warm in time, changes by hand and boost, summer,
+  windows and valves), one section per room, prices and messages, and advanced (the heating plant, learning). Only
+  the choice of rooms, sensors and presence entities and the dashboard option itself are left under *Configure*.
+- **Analysis**: the tables, the detailed graphs and the full explanations:
+  - *Economy*: the saving with a graph of the cost with and without the lower temperatures, and this year's return
+    against the tariff's penalty temperature with the year's heat, its cost, the whole year expected and, with an
+    aconto in the settings, the expected settlement, and a graph of the return by month.
+  - *Heating plant*: a graph of the last 4 days with the supply, the return, the recommendation and the controller's
+    value too, and the status: the recommendation with its reason, heat demand, return above target and cooling.
+  - *Night setback*: the night's plan, the nights tried per depth, last night, every depth's saving, tariff cost and
+    net result with the *Try setbacks* switch, a graph of last night and tonight (the indoor temperature against the
+    plan's predicted curve) and a table of the last 14 nights.
+  - *House model*: what was learnt, the heat per degree day, also by month against last year, and a graph of the heat
+    per day of the last 30 days the model check uses, measured against predicted.
+  - *Rooms*: the mould risk with advice and whether airing dries a humid room now, and one section per area with
+    temperature, setpoint, how much warmer than its setpoint it is kept, its usual temperature (a room without a
+    thermostat or kept unheated, with how far it has come), valve demand, window/door (also open by a temperature
+    drop), in use, humidity, the humidity at the coldest surface and the lowest temperature without mould tonight,
+    time constant, fast drop, slow time constant and heat-up rate, what its learning measures or waits for, whether it
+    counts for the advice, a graph of its last 3 days and the room's own entities.
+  - *How it works*: the control, the automation and every setting in detail.
 
 Every section has a *Read more* explaining what is shown. The dashboard follows the rooms when
 you change them. You can edit it in the UI; your copy is then shown instead, until you delete it
@@ -161,6 +166,8 @@ with your own supply, return and outdoor sensors as options.
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
 | Learn from history (button) | Start over from the recorder history (administrators only, and automations that run by themselves). A room's *Usual temperature* that the history has too few heated hours for (a holiday or summer longer than the recorder keeps) is kept from before |
 | Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick) Only administrators (and automations that run by themselves) can switch it. |
+| Saved by lower temperatures | Estimate of what the lower temperatures (night, away, holiday) have saved this year, less the extra return tariff of heating back up. Attributes `year`, `total` and `months` (the last 24): `kwh`, `cost`, `cost_without`, `saved_cost`, `saved_kwh`, `percent`, `days` (of the meter) and `counted` (days with a known saving); `history`: the last 60 days |
+| Cost without lowering | What this year's heat would have cost with the rooms at their day temperature all the time; days without a known saving count as nothing saved |
 | Weekly plan | What the house's plan gives now (`day`, `night` or `away`). Attribute `week`: the plan, as the action `degree_dealer.set_weekly_plan` takes it |
 | Settings (numbers, times, selects and switches) | The weekly plan's times and temperatures for each weekday, the options of the control, the messages, the setback's limits, prices, the plant's limits and mode, and per room whether its thermostats are controlled and whether it is kept out of the advice, for administrators. What is also under *Configure* has the same value in both places. A change applies at once; a night already fixed keeps its plan; if the night's times change while it runs, its heat-up moves with them |
 
@@ -204,6 +211,9 @@ One plan for the house, on the dashboard's settings page. Each weekday has:
 - up to six **away periods** in which the house is expected to be empty: they have the away
   temperature, also when somebody is home. Whenever nobody is home the rooms have it too.
   A period ends when the night starts.
+
+On the dashboard each day has its own *Away* box: the temperature, a switch for being away at fixed times that day,
+and from when to when. A day can be copied to the weekdays, the weekend or all days.
 
 Every value is also an entity for each day (`Monday: day temperature`, `Monday: night ends`), except the
 away periods. An automation can change any part of the plan:

@@ -101,6 +101,7 @@ from .notifier import Notifier
 from .weekly import house_plan, level_at, night_base
 from .learning import DROP_SETPOINT_MIN, HouseLearner, day_setpoint
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, plausible_humidity, room_mould
+from .savings import TYPICAL_TIME_CONSTANT, Lowering, house_lowering, metered, saved_days, summary
 from .solar import (
     SENSOR_STUCK,
     WEATHER_STALE,
@@ -349,6 +350,8 @@ class RoomReading:
     valve_max: float | None = None
     thermostats: dict[str, float] = field(default_factory=dict)
     controlled: bool = False
+    # the weekly plan's day temperature in this room now, while Degree Dealer controls it (savings.py)
+    day_temperature: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -568,6 +571,8 @@ class DegreeDealerData:
     model_check: dict[str, Any] | None = None
     energy_check: dict[str, Any] | None = None
     night_running: bool = False
+    # what the heat would have cost without the lower temperatures (savings.summary)
+    savings: dict[str, Any] | None = None
     learning_days: int = 0
     history: dict[str, Any] = field(default_factory=dict)
 
@@ -853,6 +858,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 for day in learner.days:
                     if day.get("source") == "statistics" and "sun" not in day and (measured := live_sun.get(day["date"])):
                         day["sun"], day["sun_source"] = measured["sun"], measured["sun_source"]
+                learner.keep_lowering(self.learner)
                 self.learner = learner
         except Exception:  # noqa: BLE001 - a failing history must not break live learning
             _LOGGER.exception("Learning from the history failed")
@@ -999,6 +1005,16 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 return area_id in targets, targets.get(area_id)
             return self._recorded_target(get, climates.get(area_id))
 
+        def read(room: dict[str, Any]) -> tuple[dict[str, Any], RoomReading]:
+            area_id = room[ROOM_AREA]
+            reading = self._room(get, room, now, *controlled(area_id))
+            if reading.controlled:
+                recorded = None if live else get(climates[area_id])
+                reading.day_temperature = (
+                    self.control.room(area_id).usual if live else _plain(recorded.attributes.get("day_temperature")) if recorded else None
+                )
+            return room, reading
+
         outdoor = _celsius(get, options.get(CONF_OUTDOOR))
         if outdoor is None and (weather_id := options.get(CONF_WEATHER)):
             weather = get(weather_id)
@@ -1016,7 +1032,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             return_temperature=_celsius(get, options.get(CONF_RETURN)),
             # a sensor with dated amounts per day is not a meter reading: its state must not be diffed
             meter_kwh=None if per_day else _energy_kwh(get, meter),
-            rooms=[(room, self._room(get, room, now, *controlled(room[ROOM_AREA]))) for room in options[CONF_ROOMS]],
+            rooms=[read(room) for room in options[CONF_ROOMS]],
             meter_days=meter_days,
             **self._sun(get, now),
         )
@@ -1082,6 +1098,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             learner.meter_per_day = options.get(CONF_HEAT_ENERGY)
         setpoints: list[float] = []
         day_values: list[float | None] = []
+        lowered: list[tuple[bool, Lowering]] = []
         # a window open by a contact, or by a fall of the room temperature (also a window without a
         # contact): the room is handled the same way
         opened: dict[str, bool] = {}
@@ -1116,6 +1133,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 now, reading.temperature, reading.temperature_sources, drop_outdoor, reading.setpoint, level
             )
             opened[room[ROOM_AREA]] = reading.window_open or dropped[room[ROOM_AREA]]
+        house_tau = learner.time_constant() or TYPICAL_TIME_CONSTANT
         for room, reading in snapshot.rooms:
             window_open = opened[room[ROOM_AREA]]
             own_sensor = bool(reading.temperature_sources) and not any(item in reading.thermostats for item in reading.temperature_sources)
@@ -1156,6 +1174,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             if unheated[room[ROOM_AREA]] and house_heated:
                 learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open or extra)
             learner.room(room[ROOM_AREA]).track_day_setpoint(now, reading.setpoint, night, reading.heating_off)
+            # how fast the room cools by itself: a faster fall is a window without a contact, and no saving
+            tau = learner.room(room[ROOM_AREA]).time_constant or house_tau
+            cooling = max(reading.temperature - snapshot.outdoor, 0.0) / tau if None not in (reading.temperature, snapshot.outdoor) else 0.0
+            sample = learner.room(room[ROOM_AREA]).track_lowering(
+                now, reading.temperature, reading.setpoint, reading.day_temperature, night, window_open, cooling
+            )
+            if reading.temperature is not None:
+                lowered.append(sample)
             day_values.append(learner.room(room[ROOM_AREA]).day_value(now, reading.setpoint, window_open))
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
@@ -1187,9 +1213,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 for room, reading in snapshot.rooms
             },
         )
+        below = house_lowering(lowered)
         learner.add_sample(
             now,
             {
+                "lowered": below[0] if below else None,
+                "_regained": below[1] if below else None,
+                "recovering": below[2] if below else None,
                 "indoor": indoor,
                 "outdoor": snapshot.outdoor,
                 "supply": snapshot.supply,
@@ -1607,8 +1637,36 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             data.setback, data.setback_options = plan_setback(used, max_setback, min_saving)  # type: ignore[arg-type]
             if shadow is not None:
                 data.setback_shadow = plan_setback(shadow, max_setback, min_saving)[1]
+        self._savings(data, now, tariff, year_kwh)
         self._plan_night(data, now)
         return data
+
+    def _savings(self, data: DegreeDealerData, now: datetime, tariff: ReturnTariff | None, year_kwh: float | None) -> None:
+        """The metered days, and what they would have cost with the house at its day temperature all the time
+        (savings.py), with the heat loss coefficient, the prices and the tariff in use now."""
+        options, learner = self.options, self.learner
+        price, lag = float(options[CONF_HEAT_PRICE]), int(options[CONF_METER_LAG])
+        saved = []
+        if data.ua is not None:
+            inputs = SetbackInputs(
+                comfort=0.0,
+                outdoor=0.0,
+                hours=0.0,
+                ua=data.ua,
+                time_constant=data.time_constant or 0.0,
+                heat_up_rate=0.0,
+                heat_price=price,
+                return_penalty=float(options[CONF_RETURN_PENALTY]),
+                recovery_return_rise=data.return_rise or 0.0,
+                min_room_temperature=0.0,
+                tariff=tariff,
+                year_kwh=year_kwh,
+            )
+            missing = "return_tariff" in data.setback_missing
+            saved = saved_days(learner.lowering_days(lag), data.ua, data.time_constant, price, inputs, missing)
+        outdoor = {date.fromisoformat(day["date"]): value for day in learner.days if (value := _plain(day.get("outdoor"))) is not None}
+        if days := metered(learner.metered_days(lag), saved, outdoor):
+            data.savings = summary(days, price, now.date())
 
     def _year_costs(self, data: DegreeDealerData, now: datetime) -> None:
         """The year's cost so far, its projection to the year's end and the aconto settlement.

@@ -348,6 +348,12 @@
           "night": "Nacht",
           "away": "Afwezig"
         }
+      },
+      "lowering_saved": {
+        "name": "Bespaard door te verlagen"
+      },
+      "cost_without_lowering": {
+        "name": "Kosten zonder verlaging"
       }
     },
     "switch": {

@@ -273,6 +273,11 @@ def _mould(coordinator: DegreeDealerCoordinator) -> dict[str, Any]:
     }
 
 
+def _savings_year(data: DegreeDealerData, key: str) -> float | None:
+    year = (data.savings or {}).get("year")
+    return year[key] if year else None
+
+
 @dataclass(frozen=True, kw_only=True)
 class DegreeDealerSensorDescription(SensorEntityDescription):
     value_fn: Callable[[DegreeDealerData], StateType]
@@ -281,6 +286,8 @@ class DegreeDealerSensorDescription(SensorEntityDescription):
     coordinator_attrs_fn: Callable[[DegreeDealerCoordinator], dict[str, Any]] | None = None
     # only created for these control modes (None = always)
     control_modes: tuple[str, ...] | None = None
+    # in Home Assistant's currency
+    money: bool = False
 
 
 TEMPERATURE = {
@@ -378,6 +385,22 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
         attrs_fn=_setback,
         **KELVIN,
     ),
+    # estimates that are worked out anew with what is learnt, so no state class: the past days can change too
+    DegreeDealerSensorDescription(
+        key="lowering_saved",
+        money=True,
+        device_class=SensorDeviceClass.MONETARY,
+        suggested_display_precision=0,
+        value_fn=lambda data: _savings_year(data, "saved_cost"),
+        attrs_fn=lambda data: dict(data.savings or {"year": None, "total": None, "months": [], "history": []}),
+    ),
+    DegreeDealerSensorDescription(
+        key="cost_without_lowering",
+        money=True,
+        device_class=SensorDeviceClass.MONETARY,
+        suggested_display_precision=0,
+        value_fn=lambda data: _savings_year(data, "cost_without"),
+    ),
     DegreeDealerSensorDescription(
         key="mould_risk",
         device_class=SensorDeviceClass.HUMIDITY,
@@ -469,12 +492,16 @@ class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
     # recorder need not store them for each state change. Named, not MATCH_ALL, so that
     # unit_of_measurement and state_class are still recorded for the statistics.
     _unrecorded_attributes = frozenset(
-        {"problems", "airing", "suggestions", "unchecked", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "months", "plan_curve", "last_night_curve"}
+        {"problems", "airing", "suggestions", "unchecked", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "history", "total", "months", "plan_curve", "last_night_curve"}
     )
 
     def __init__(self, coordinator: DegreeDealerCoordinator, description: DegreeDealerSensorDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        return self.coordinator.hass.config.currency if self.entity_description.money else super().native_unit_of_measurement
 
     @property
     def suggested_unit_of_measurement(self) -> str | None:

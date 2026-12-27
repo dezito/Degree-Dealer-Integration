@@ -29,7 +29,7 @@ TO_REDACT = {
     "name", "title", "last_motion", "occupied", "presence_entity_id", "away", "mode_now", "holiday_end", "home_until", "override_key",
     "away_periods", "days_off",
     # when somebody turned a thermostat
-    "manual", "suggestions", "extra", "boost", "boost_until", "override", "override_at",
+    "manual", "suggestions", "lowering", "lowered", "recovering", "regained", "saved_kwh", "saved_cost", "cost_without", "extra", "boost", "boost_until", "override", "override_at",
     # whose phone, and what tells how far away somebody is
     "notify_target", "distance_entity_id",
 }

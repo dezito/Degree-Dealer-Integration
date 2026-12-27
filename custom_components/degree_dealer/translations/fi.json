@@ -348,6 +348,12 @@
           "night": "Yö",
           "away": "Poissa"
         }
+      },
+      "lowering_saved": {
+        "name": "Säästetty alentamalla"
+      },
+      "cost_without_lowering": {
+        "name": "Kustannus ilman alennusta"
       }
     },
     "switch": {

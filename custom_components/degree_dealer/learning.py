@@ -20,6 +20,7 @@ from .nights import (
     start_rooms,
     trim_nights,
 )
+from .savings import Lowering, track_lowering
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
 LEARN_SMOOTHING = 0.2  # weight of a new time constant / heat-up rate
@@ -212,6 +213,23 @@ class RoomLearner:
     valve: dict[str, Any] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
     heat_ups: list[list[Any]] = field(default_factory=list)
+    # the running lowering of the room's temperature (savings.track_lowering)
+    lowering: dict[str, Any] = field(default_factory=dict)
+
+    def track_lowering(
+        self, now: datetime, temperature: float | None, setpoint: float | None, day: float | None, night: bool, paused: bool, cooling: float | None = None
+    ) -> tuple[bool, Lowering]:
+        """What the room is below its day temperature, and whether that is known.
+
+        day: the weekly plan's, with the room's offset (a room under control). Without it (the user's own
+        automation, a time before Degree Dealer was in control) only the night counts, from the setpoint before it."""
+        if day is None and night:
+            at = parse(self.day_setpoint_at)
+            if at is not None and timedelta(0) <= now - at <= timedelta(days=1):
+                day = self.day_setpoint
+        state = self.lowering if isinstance(self.lowering, dict) else {}
+        self.lowering, sample = track_lowering(state, now, temperature, setpoint, day, paused, cooling)
+        return temperature is not None and (day is not None or self.day_setpoint is not None), sample
 
     def track_valve(self, now: datetime, *args: Any) -> None:
         self.valve = watch_valve(self.valve if isinstance(self.valve, dict) else {}, now, *args)
@@ -754,6 +772,7 @@ class RoomLearner:
             "valve": self.valve,
             "extra": self.extra,
             "heat_ups": self.heat_ups,
+            "lowering": self.lowering,
         }
 
     @classmethod
@@ -853,6 +872,16 @@ class HouseLearner:
             if key.startswith("_") or key == "sun":
                 continue
             record[key] = round(total / self.counts[key], 3)
+        # how much colder than its day temperature the house was: the mean of a whole day, and the K heated back up
+        if self.counts.get("lowered", 0) < MIN_DAY_SAMPLES:
+            record.pop("lowered", None)
+            record.pop("recovering", None)
+        else:
+            record["regained"] = round(self.sums.get("_regained", 0.0), 3)
+            # nothing is known of the hours without samples: they count as nothing lowered
+            share = min(self.counts["lowered"] / SAMPLES_PER_DAY, 1.0)
+            for key in ("lowered", "recovering"):
+                record[key] = round(self.sums.get(key, 0.0) / self.counts["lowered"] * share, 3)
         # the outdoor mean of part of a day (a weather entity that stopped) is not the day's
         record["outdoor_samples"] = self.counts.get("outdoor", 0)
         if (sun := self._day_sun()) is not None and self.sun_source is not None:
@@ -1092,6 +1121,25 @@ class HouseLearner:
         """
         return [(day, record["indoor"] - record["outdoor"], energy) for day, record, energy in self._heat_loss_records(lag_days)]
 
+    def lowering_days(self, lag_days: int = 0) -> list[tuple[date, dict[str, Any], float]]:
+        """(day, record, kWh) of the heat_loss_days on which the lowering is known (savings.saved_days)."""
+        return [item for item in self._heat_loss_records(lag_days) if "lowered" in item[1]]
+
+    def keep_lowering(self, live: HouseLearner) -> None:
+        """After a replay of the history (self): the lowering measured live is kept. The history does not always
+        know the day temperature of a room, and it is gone after the recorder's days."""
+        days = {day["date"]: day for day in self.days}
+        for known in live.days:
+            if "lowered" not in known:
+                continue
+            day = days.get(known["date"], {})
+            if day.get("samples", 0) >= MIN_DAY_SAMPLES and None not in (day.get("indoor"), day.get("outdoor")):
+                day.update({key: known[key] for key in ("lowered", "recovering", "regained") if key in known})
+            else:
+                # the statistics do not have the whole day: the one measured is the better one
+                days[known["date"]] = {**known, **({"meter_kwh": day["meter_kwh"]} if day.get("meter_kwh") is not None else {})}
+        self.days = [day for _, day in sorted(days.items())][-MAX_DAYS:]
+
     def heat_loss_sun_days(self, lag_days: int = 0, source: str = "cloud") -> list[tuple[date, float, float, float]]:
         """(day, indoor - outdoor, sunshine in kWh/m² or kWh of solar power, kWh) of the
         heat_loss_days with the sun of this source all day."""
@@ -1114,17 +1162,26 @@ class HouseLearner:
                 continue
             if record["outdoor"] >= HEATING_LIMIT:
                 continue
-            if (dated := self.meter_days.get(day.isoformat())) is not None:
-                samples.append((day, record, dated))
-                continue
-            end = by_date.get(day + timedelta(days=lag_days))
-            previous = by_date.get(day + timedelta(days=lag_days - 1))
-            if not end or not previous or end.get("meter_kwh") is None or previous.get("meter_kwh") is None:
-                continue
-            energy = end["meter_kwh"] - previous["meter_kwh"]
-            if energy >= 0:
+            if (energy := self._day_energy(by_date, day, lag_days)) is not None:
                 samples.append((day, record, energy))
         return samples
+
+    def _day_energy(self, by_date: dict[date, dict[str, Any]], day: date, lag_days: int) -> float | None:
+        """The meter's kWh of a day: its dated value, else the difference of the readings at the day's end."""
+        if (dated := self.meter_days.get(day.isoformat())) is not None:
+            return dated
+        end = by_date.get(day + timedelta(days=lag_days))
+        previous = by_date.get(day + timedelta(days=lag_days - 1))
+        if not end or not previous or end.get("meter_kwh") is None or previous.get("meter_kwh") is None:
+            return None
+        energy = end["meter_kwh"] - previous["meter_kwh"]
+        return energy if energy >= 0 else None
+
+    def metered_days(self, lag_days: int = 0) -> dict[date, float]:
+        """The kWh of every day the meter has, also the warm days and those the heat loss fit leaves out."""
+        by_date = {date.fromisoformat(day["date"]): day for day in self.days}
+        dated = {date.fromisoformat(day) for day in self.meter_days}
+        return {day: energy for day in {*by_date, *dated} if (energy := self._day_energy(by_date, day, lag_days)) is not None}
 
     def time_constant(self) -> float | None:
         values = [room.time_constant for room in self.rooms.values() if room.time_constant is not None]

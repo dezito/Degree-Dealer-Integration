@@ -7,6 +7,8 @@
 2. Recorded states (the recorder's keep_days) are replayed in 5 minute steps through the
    same snapshot/learn code as the live updates, so the time constant, heat-up rate,
    comfort temperature and the recent days are learnt exactly as they would have been live.
+3. The night setback the thermostats had in those states, with the hourly statistics of the room
+   temperature sensors, gives what the days before them saved (earlier.py).
 """
 from __future__ import annotations
 
@@ -30,14 +32,18 @@ from .const import (
     CONF_SUPPLY,
     CONF_SUN,
     CONF_WEATHER,
+    ROOM_AREA,
+    ROOM_CLIMATES,
     ROOM_ENTITY_KEYS,
     ROOM_HEATER,
     ROOM_TEMPERATURES,
 )
+from .earlier import OwnSetpoints, earlier_lowering, usual_setbacks
 from .learning import MAX_DAYS, HouseLearner
 from .meters import day_energy_kwh
 from .nights import merge_nights
 from .openings import OpeningMemory
+from .savings import TYPICAL_TIME_CONSTANT
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator
@@ -192,6 +198,46 @@ def replay_moments(start: datetime, end: datetime) -> Iterator[datetime]:
         moment += STEP
 
 
+async def _async_earlier_lowering(hass: HomeAssistant, learner: HouseLearner, options: dict[str, Any], end: datetime) -> None:
+    """What the thermostats' own night setback saved on the days of the statistics, into their records."""
+    outdoor_id = options.get(CONF_OUTDOOR)
+    sensors = {
+        room[ROOM_AREA]: room.get(ROOM_TEMPERATURES) or []
+        for room in options.get(CONF_ROOMS, [])
+        if room.get(ROOM_TEMPERATURES) or room.get(ROOM_CLIMATES)
+    }
+    # nobody knows when an extra heat source ran then, and what its room saved may not be the meter's heat
+    heated = {room[ROOM_AREA] for room in options.get(CONF_ROOMS, []) if room.get(ROOM_HEATER)}
+    setbacks = {area: usual for area, usual in learner.own_setbacks.items() if usual and sensors.get(area) and area not in heated}
+    days = [record for record in learner.days if record.get("source") == "statistics" and record.get("samples")]
+    if not outdoor_id or not days or not setbacks:
+        return
+    # from the noon before: the first day has the end of a night too
+    start = dt_util.start_of_local_day(date.fromisoformat(days[0]["date"])) - timedelta(hours=12)
+    ids = {outdoor_id, *(entity_id for items in sensors.values() for entity_id in items)}
+    rows = await get_instance(hass).async_add_executor_job(statistics_during_period, hass, start, end, ids, "hour", UNITS, {"mean"})
+
+    def estimate() -> dict[str, dict[str, float]]:
+        hours = {
+            entity_id: {dt_util.utc_from_timestamp(row["start"]): row["mean"] for row in items if row.get("mean") is not None}
+            for entity_id, items in rows.items()
+        }
+        rooms: dict[str, dict[datetime, float]] = {}
+        for area, items in sensors.items():
+            known = [hours[entity_id] for entity_id in items if hours.get(entity_id)]
+            # a room with several sensors: only the hours all of them have, or one that stopped would move the mean
+            shared = set(known[0]).intersection(*known[1:]) if known else set()
+            rooms[area] = {hour: sum(item[hour] for item in known) / len(known) for hour in shared}
+        house = learner.time_constant() or TYPICAL_TIME_CONSTANT
+        constants = {area: learner.room(area).time_constant or house for area in sensors}
+        return earlier_lowering(rooms, hours.get(outdoor_id, {}), setbacks, constants, dt_util.get_default_time_zone())
+
+    estimated = await hass.async_add_executor_job(estimate)
+    for record in days:
+        if "lowered" not in record and record["date"] in estimated:
+            record.update(estimated[record["date"]], estimated=True)
+
+
 async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDealerCoordinator) -> HouseLearner:
     """A new learner built from everything the recorder has."""
     learner = HouseLearner()
@@ -253,6 +299,7 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
     previous: dict[str, State] = {}
     # the contacts' memory runs through the whole replay, as it did live (openings.py), not the learner's
     openings = OpeningMemory()
+    own = OwnSetpoints()
     while moment < started and entity_ids:
         chunk_end = min(moment + CHUNK, started)
         states = await instance.async_add_executor_job(
@@ -270,12 +317,19 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
             reader = HistoryReader(carry_over(states, previous, moment))  # type: ignore[arg-type]
             for step in replay_moments(moment, chunk_end):
                 reader.advance(step)
-                coordinator.learn(learner, step, coordinator.snapshot(reader.get, step, openings=openings))
+                snapshot = coordinator.snapshot(reader.get, step, openings=openings)
+                coordinator.learn(learner, step, snapshot)
+                for room, reading in snapshot.rooms:
+                    own.add(step, room[ROOM_AREA], reading.setpoint, reading.controlled)
             previous = reader.latest()
             state_days += 1
             first_day = first_day or moment.date()
         moment = chunk_end
         await asyncio.sleep(0)  # let Home Assistant work between the days
+
+    # 3. the days before the recorded states: a room that was not seen without Degree Dealer keeps what was known of it
+    learner.own_setbacks = {**coordinator.learner.own_setbacks, **usual_setbacks(own, started)}
+    await _async_earlier_lowering(hass, learner, options, states_start)
 
     if learner.meter_per_day:
         # found to be per-day only during the replay: its statistics were amounts, not readings

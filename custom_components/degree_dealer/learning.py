@@ -875,6 +875,8 @@ class HouseLearner:
     level_held_at: str | None = None
     # the last known state of each window or door contact (openings.py), kept across restarts
     openings: OpeningMemory = field(default_factory=OpeningMemory)
+    # the night setback the thermostats had without Degree Dealer (earlier.usual_setbacks), from the last replay that saw it
+    own_setbacks: dict[str, dict[str, list[float]]] = field(default_factory=dict)
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
@@ -1183,8 +1185,11 @@ class HouseLearner:
             if "lowered" not in known:
                 continue
             day = days.get(known["date"], {})
+            if known.get("estimated") and "lowered" in day:
+                continue  # estimated again, or replayed: the new one
+            day.pop("estimated", None)
             if day.get("samples", 0) >= MIN_DAY_SAMPLES and None not in (day.get("indoor"), day.get("outdoor")):
-                day.update({key: known[key] for key in ("lowered", "recovering", "regained") if key in known})
+                day.update({key: known[key] for key in ("lowered", "recovering", "regained", "estimated") if key in known})
             else:
                 # the statistics do not have the whole day: the one measured is the better one
                 days[known["date"]] = {**known, **({"meter_kwh": day["meter_kwh"]} if day.get("meter_kwh") is not None else {})}
@@ -1287,6 +1292,7 @@ class HouseLearner:
             "outdoor_last_at": self.outdoor_last_at,
             "unit_changes": self.unit_changes,
             "unit_seen_at": self.unit_seen_at,
+            "own_setbacks": self.own_setbacks,
             "level_held_at": self.level_held_at,
             "openings": self.openings.to_dict(),
         }
@@ -1308,6 +1314,7 @@ class HouseLearner:
             meter_per_day=data.get("meter_per_day"),
             last_tariff=data.get("last_tariff"),
             exploring=bool(data.get("exploring", False)),
+            own_setbacks=data["own_setbacks"] if isinstance(data.get("own_setbacks"), dict) else {},
             night_plan=_night_plan(data.get("night_plan")),
             night=data.get("night") if isinstance(data.get("night"), dict) else None,
             nights=[night for night in data.get("nights") or [] if isinstance(night, dict)],

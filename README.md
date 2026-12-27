@@ -78,6 +78,12 @@ in the background:
 - **Long-term statistics** (kept forever for sensors with a state class): daily means of the
   room temperature sensors and the outdoor sensor and the daily meter reading, for the days
   before the recorded states. They feed the heat loss coefficient.
+- **A night setback you already had**: the recorded states show when each room's thermostats were
+  lowered at night, by weekday and how far. For the days before them the hourly statistics of the
+  room temperature sensors show whether the room really got colder then and warm again, and what
+  that saved is in the history of the savings. In doubt it counts too little: a room without a
+  temperature sensor or with an extra heat source counts as not lowered, and an earlier schedule with
+  other times gives less or nothing.
 - **Recorded states** (as many days as the recorder keeps, `purge_keep_days`): replayed in
   5 minute steps through the same code as the live updates, so the cooling time constant,
   heat-up rate, comfort temperature and recent days are learnt as if Degree Dealer had been
@@ -172,7 +178,7 @@ with your own supply, return and outdoor sensors as options.
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
 | Learn from history (button) | Start over from the recorder history (administrators only, and automations that run by themselves). A room's *Usual temperature* that the history has too few heated hours for (a holiday or summer longer than the recorder keeps) is kept from before |
 | Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick) Only administrators (and automations that run by themselves) can switch it. |
-| Saved by lower temperatures | Estimate of what the lower temperatures (night, away, holiday) have saved this year, less the extra return tariff of heating back up. Attributes `year`, `total` and `months` (the last 24): `kwh`, `cost`, `cost_without`, `saved_cost`, `saved_kwh`, `percent`, `days` (of the meter) and `counted` (days with a known saving); `history`: the last 60 days |
+| Saved by lower temperatures | Estimate of what the lower temperatures (night, away, holiday) have saved this year, less the extra return tariff of heating back up. Attributes `year`, `total` and `months` (the last 24): `kwh`, `cost`, `cost_without`, `saved_cost`, `saved_kwh`, `percent`, `days` (of the meter) and `counted` (days with a known saving), `estimated` (those of them from before the recorded states); `history`: the last 60 days |
 | Cost without lowering | What this year's heat would have cost with the rooms at their day temperature all the time; days without a known saving count as nothing saved |
 | Weekly plan | What the house's plan gives now (`day`, `night` or `away`). Attribute `week`: the plan, as the action `degree_dealer.set_weekly_plan` takes it |
 | Settings (numbers, times, selects and switches) | The weekly plan's times and temperatures for each weekday, the options of the control, the messages, the setback's limits, prices, the plant's limits and mode, and per room whether its thermostats are controlled and whether it is kept out of the advice, for administrators. What is also under *Configure* has the same value in both places. A change applies at once; a night already fixed keeps its plan; if the night's times change while it runs, its heat-up moves with them |

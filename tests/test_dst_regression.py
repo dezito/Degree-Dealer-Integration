@@ -92,7 +92,7 @@ class _Coordinator:
         return {}
 
     def snapshot(self, get, moment: datetime, openings=None):
-        return moment
+        return SimpleNamespace(rooms=[])
 
     def learn(self, learner, moment: datetime, snapshot) -> None:
         self.learned.append(moment)

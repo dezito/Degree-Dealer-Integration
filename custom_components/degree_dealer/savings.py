@@ -146,6 +146,7 @@ class Day:
     saved_kwh: float | None = None  # None: not known how much colder the house was
     saved_cost: float | None = None  # less the return tariff the heating back up costs; None: that is not known
     outdoor: float | None = None
+    estimated: bool = False  # from the hourly room temperatures of a day before the recorded states (earlier.py)
 
 
 def saved_days(
@@ -172,7 +173,7 @@ def saved_days(
             else:
                 loss = max(record["indoor"] - record["outdoor"], 0.0) * 24 * recovering
                 cost = saved * heat_price - return_tariff_cost(inputs, ua * (time_constant * regained + loss) / 1000)
-        days.append(Day(day, kwh, saved, cost, record["outdoor"]))
+        days.append(Day(day, kwh, saved, cost, record["outdoor"], bool(record.get("estimated"))))
     return days
 
 
@@ -197,6 +198,7 @@ def _total(days: list[Day], heat_price: float) -> dict[str, Any]:
     return {
         "days": len(days),
         "counted": len(counted),
+        "estimated": sum(day.estimated for day in counted),
         "kwh": round(kwh, 1),
         "saved_kwh": round(saved, 1) if counted else None,
         "cost": round(cost, 2),

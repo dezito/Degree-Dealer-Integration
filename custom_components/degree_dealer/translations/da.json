@@ -58,8 +58,7 @@
           "motion_entity_ids": "Bevægelse og tilstedeværelse",
           "humidity_entity_ids": "Fugtsensorer",
           "exclude_from_supply": "Hold ude af anbefalingen",
-          "control_thermostats": "Styr termostaterne",
-          "schedule_entity_id": "Ugeplan"
+          "control_thermostats": "Styr termostaterne"
         },
         "data_description": {
           "climate_entity_ids": "Radiatortermostater eller andre climate-entiteter i rummet.",
@@ -69,8 +68,7 @@
           "motion_entity_ids": "Viser om rummet er i brug (bruges senere til sænkning per rum).",
           "humidity_entity_ids": "Vises sammen med rummet (bruges senere til skimmelbeskyttelse).",
           "exclude_from_supply": "Slå til for rum der ikke skal bestemme anbefalingen (fremløb eller returgrænse), f.eks. et badeværelse med gulvvarme eller et rum der altid er koldt.",
-          "control_thermostats": "Degree Dealer styrer rummets termostater, når kontakten Styr termostaterne er slået til. Slå først dine egne automationer og termostaternes egen tidsplan fra for dem.",
-          "schedule_entity_id": "En tidsplan-hjælper (Indstillinger → Enheder og tjenester → Hjælpere). Til: dagtemperatur, eller temperaturen i blokkens ekstra data (temperature: 22). Fra: sænket temperatur. Uden ugeplan holder rummet dagtemperaturen uden for natten."
+          "control_thermostats": "Degree Dealer styrer rummets termostater, når kontakten Styr termostaterne er slået til. Slå først dine egne automationer og termostaternes egen tidsplan fra for dem."
         }
       },
       "meter": {
@@ -102,8 +100,6 @@
           "min_room_temperature": "Laveste rumtemperatur",
           "surface_temperature_factor": "Temperaturfaktor for den koldeste flade",
           "max_setback": "Største sænkning",
-          "night_start": "Nat starter",
-          "night_end": "Nat slutter",
           "manual_heat_loss_coefficient": "Varmetabskoefficient (W/K)",
           "setpoint_margin": "Setpunktmargin",
           "aconto_per_month": "Acontobetaling pr. måned",
@@ -117,7 +113,6 @@
           "min_room_temperature": "Sænkningen lader aldrig rummene komme under dette (skimmel og komfort).",
           "surface_temperature_factor": "Til skimmelrisikoen: hvor det koldeste hjørne ligger mellem udetemperaturen (0) og rumtemperaturen (1). 0,7 er bygningsreglernes minimum og passer til de fleste huse; sæt den lavere ved kolde hjørner og kuldebroer (et ældre hus), et nyt, velisoleret hus kan bruge 0,8.",
           "max_setback": "Største sænkning i K under komforttemperaturen.",
-          "night_end": "Rummene skal være tilbage på komforttemperatur på dette tidspunkt.",
           "manual_heat_loss_coefficient": "0 for at lære den fra målerdata. Angiv den, hvis du ikke har målerdata eller kender værdien.",
           "setpoint_margin": "Et rum, der er højst så mange K under setpunktet, har nået det; længere under tæller det som koldt.",
           "aconto_per_month": "Det du betaler til forsyningen hver måned som acontobetaling for årets varme. 0, hvis du ikke betaler aconto; så vises ingen afregning.",
@@ -128,18 +123,10 @@
         "title": "Styring af termostater",
         "description": "Hvordan Degree Dealer styrer termostaterne. Der skrives intet til dem, før du slår kontakten **Styr termostaterne** til.",
         "data": {
-          "recovery_mode": "Opvarmning efter natten",
-          "room_regulation": "Rumregulering",
-          "presence_entity_id": "Tilstedeværelse",
-          "away_temperature": "Temperatur når ingen er hjemme",
-          "holiday_temperature": "Ferietemperatur"
+          "presence_entity_id": "Tilstedeværelse"
         },
         "data_description": {
-          "recovery_mode": "I trin åbner ventilerne ikke helt på én gang, så returen holdes lavere, men opvarmningen tager længere tid og starter tidligere.",
-          "room_regulation": "Flytter termostaternes setpunkt med op til 3 K, så rummets egen temperatursensor når målet. Kun i rum med en sensor ud over termostaterne.",
-          "presence_entity_id": "Når ingen har været hjemme i 30 minutter, går rummene til ude-temperaturen.",
-          "away_temperature": "Bruges, mens ingen er hjemme. Et rum holdes varmere, hvis der ellers ville gro skimmel.",
-          "holiday_temperature": "Bruges i hustilstanden Ferie. Opvarmningen starter tidligt nok til feriens slutning."
+          "presence_entity_id": "Personer, zoner, enhedssporere eller hjælpere; en eller flere. Når ingen har været hjemme i 30 minutter, får rummene ugeplanens temperatur for, når I er ude. Er én hjemme, varmes der."
         }
       },
       "dashboard": {
@@ -156,7 +143,6 @@
       "no_areas": "Vælg mindst ét område.",
       "room_empty": "Vælg mindst én termostat eller temperaturføler.",
       "limits_reversed": "Den laveste grænse skal være under den højeste.",
-      "night_empty": "Natten skal starte og slutte på forskellige tidspunkter.",
       "thermostat_twice": "En af termostaterne er allerede valgt til et andet rum."
     }
   },
@@ -212,8 +198,7 @@
           "motion_entity_ids": "Bevægelse og tilstedeværelse",
           "humidity_entity_ids": "Fugtsensorer",
           "exclude_from_supply": "Hold ude af anbefalingen",
-          "control_thermostats": "Styr termostaterne",
-          "schedule_entity_id": "Ugeplan"
+          "control_thermostats": "Styr termostaterne"
         },
         "data_description": {
           "climate_entity_ids": "Radiatortermostater eller andre climate-entiteter i rummet.",
@@ -223,8 +208,7 @@
           "motion_entity_ids": "Viser om rummet er i brug (bruges senere til sænkning per rum).",
           "humidity_entity_ids": "Vises sammen med rummet (bruges senere til skimmelbeskyttelse).",
           "exclude_from_supply": "Slå til for rum der ikke skal bestemme anbefalingen (fremløb eller returgrænse), f.eks. et badeværelse med gulvvarme eller et rum der altid er koldt.",
-          "control_thermostats": "Degree Dealer styrer rummets termostater, når kontakten Styr termostaterne er slået til. Slå først dine egne automationer og termostaternes egen tidsplan fra for dem.",
-          "schedule_entity_id": "En tidsplan-hjælper (Indstillinger → Enheder og tjenester → Hjælpere). Til: dagtemperatur, eller temperaturen i blokkens ekstra data (temperature: 22). Fra: sænket temperatur. Uden ugeplan holder rummet dagtemperaturen uden for natten."
+          "control_thermostats": "Degree Dealer styrer rummets termostater, når kontakten Styr termostaterne er slået til. Slå først dine egne automationer og termostaternes egen tidsplan fra for dem."
         }
       },
       "meter": {
@@ -256,8 +240,6 @@
           "min_room_temperature": "Laveste rumtemperatur",
           "surface_temperature_factor": "Temperaturfaktor for den koldeste flade",
           "max_setback": "Største sænkning",
-          "night_start": "Nat starter",
-          "night_end": "Nat slutter",
           "manual_heat_loss_coefficient": "Varmetabskoefficient (W/K)",
           "setpoint_margin": "Setpunktmargin",
           "aconto_per_month": "Acontobetaling pr. måned",
@@ -271,7 +253,6 @@
           "min_room_temperature": "Sænkningen lader aldrig rummene komme under dette (skimmel og komfort).",
           "surface_temperature_factor": "Til skimmelrisikoen: hvor det koldeste hjørne ligger mellem udetemperaturen (0) og rumtemperaturen (1). 0,7 er bygningsreglernes minimum og passer til de fleste huse; sæt den lavere ved kolde hjørner og kuldebroer (et ældre hus), et nyt, velisoleret hus kan bruge 0,8.",
           "max_setback": "Største sænkning i K under komforttemperaturen.",
-          "night_end": "Rummene skal være tilbage på komforttemperatur på dette tidspunkt.",
           "manual_heat_loss_coefficient": "0 for at lære den fra målerdata. Angiv den, hvis du ikke har målerdata eller kender værdien.",
           "setpoint_margin": "Et rum, der er højst så mange K under setpunktet, har nået det; længere under tæller det som koldt.",
           "aconto_per_month": "Det du betaler til forsyningen hver måned som acontobetaling for årets varme. 0, hvis du ikke betaler aconto; så vises ingen afregning.",
@@ -282,18 +263,10 @@
         "title": "Styring af termostater",
         "description": "Hvordan Degree Dealer styrer termostaterne. Der skrives intet til dem, før du slår kontakten **Styr termostaterne** til.",
         "data": {
-          "recovery_mode": "Opvarmning efter natten",
-          "room_regulation": "Rumregulering",
-          "presence_entity_id": "Tilstedeværelse",
-          "away_temperature": "Temperatur når ingen er hjemme",
-          "holiday_temperature": "Ferietemperatur"
+          "presence_entity_id": "Tilstedeværelse"
         },
         "data_description": {
-          "recovery_mode": "I trin åbner ventilerne ikke helt på én gang, så returen holdes lavere, men opvarmningen tager længere tid og starter tidligere.",
-          "room_regulation": "Flytter termostaternes setpunkt med op til 3 K, så rummets egen temperatursensor når målet. Kun i rum med en sensor ud over termostaterne.",
-          "presence_entity_id": "Når ingen har været hjemme i 30 minutter, går rummene til ude-temperaturen.",
-          "away_temperature": "Bruges, mens ingen er hjemme. Et rum holdes varmere, hvis der ellers ville gro skimmel.",
-          "holiday_temperature": "Bruges i hustilstanden Ferie. Opvarmningen starter tidligt nok til feriens slutning."
+          "presence_entity_id": "Personer, zoner, enhedssporere eller hjælpere; en eller flere. Når ingen har været hjemme i 30 minutter, får rummene ugeplanens temperatur for, når I er ude. Er én hjemme, varmes der."
         }
       },
       "dashboard": {
@@ -310,7 +283,6 @@
       "no_areas": "Vælg mindst ét område.",
       "room_empty": "Vælg mindst én termostat eller temperaturføler.",
       "limits_reversed": "Den laveste grænse skal være under den højeste.",
-      "night_empty": "Natten skal starte og slutte på forskellige tidspunkter.",
       "thermostat_twice": "En af termostaterne er allerede valgt til et andet rum."
     }
   },
@@ -320,12 +292,6 @@
         "return": "Returtemperaturgrænse (direkte koblet fjernvarme)",
         "supply": "Fremløbstemperatur (shunt, varmeveksler, kedel, varmepumpe)",
         "none": "Intet: kun overvågning og råd om sænkning"
-      }
-    },
-    "recovery_mode": {
-      "options": {
-        "steps": "I trin på 0,5 °C, efterhånden som rummene følger med",
-        "direct": "Direkte til dagtemperaturen"
       }
     }
   },
@@ -374,6 +340,14 @@
       },
       "problems": {
         "name": "Varmeproblemer"
+      },
+      "weekly_plan": {
+        "name": "Ugeplan",
+        "state": {
+          "day": "Dag",
+          "night": "Nat",
+          "away": "Ude"
+        }
       }
     },
     "switch": {
@@ -391,6 +365,30 @@
       },
       "exclude_from_supply": {
         "name": "{room}: Hold ude af anbefalingen"
+      },
+      "boost": {
+        "name": "{room} boost"
+      },
+      "preheat": {
+        "name": "Forvarmning"
+      },
+      "early_stop": {
+        "name": "Stop før tid"
+      },
+      "summer_stop": {
+        "name": "Sommerstop"
+      },
+      "window_drop_lowers": {
+        "name": "Sænk ved temperaturfald"
+      },
+      "valve_exercise": {
+        "name": "Ventilmotion"
+      },
+      "notify_problems": {
+        "name": "Beskeder om fejl"
+      },
+      "weekly_report": {
+        "name": "Ugerapport"
       }
     },
     "climate": {
@@ -412,15 +410,6 @@
       }
     },
     "number": {
-      "day_temperature": {
-        "name": "{room} dagtemperatur"
-      },
-      "reduced_temperature": {
-        "name": "{room} sænket temperatur"
-      },
-      "away_temperature": {
-        "name": "Temperatur når ingen er hjemme"
-      },
       "holiday_temperature": {
         "name": "Ferietemperatur"
       },
@@ -474,6 +463,87 @@
       },
       "target_return_temperature": {
         "name": "Mål for returtemperatur"
+      },
+      "offset": {
+        "name": "{room} forskydning"
+      },
+      "summer_temperature": {
+        "name": "Udetemperatur for sommerstop"
+      },
+      "override_hours": {
+        "name": "Timer en ændring i hånden gælder"
+      },
+      "boost_raise": {
+        "name": "Boost: ekstra varme"
+      },
+      "boost_minutes": {
+        "name": "Boost: varighed"
+      },
+      "home_distance": {
+        "name": "Varm op inden for"
+      },
+      "day_temperature_monday": {
+        "name": "Mandag: dagtemperatur"
+      },
+      "night_temperature_monday": {
+        "name": "Mandag: nattemperatur"
+      },
+      "away_temperature_monday": {
+        "name": "Mandag: udetemperatur (ingen hjemme)"
+      },
+      "day_temperature_tuesday": {
+        "name": "Tirsdag: dagtemperatur"
+      },
+      "night_temperature_tuesday": {
+        "name": "Tirsdag: nattemperatur"
+      },
+      "away_temperature_tuesday": {
+        "name": "Tirsdag: udetemperatur (ingen hjemme)"
+      },
+      "day_temperature_wednesday": {
+        "name": "Onsdag: dagtemperatur"
+      },
+      "night_temperature_wednesday": {
+        "name": "Onsdag: nattemperatur"
+      },
+      "away_temperature_wednesday": {
+        "name": "Onsdag: udetemperatur (ingen hjemme)"
+      },
+      "day_temperature_thursday": {
+        "name": "Torsdag: dagtemperatur"
+      },
+      "night_temperature_thursday": {
+        "name": "Torsdag: nattemperatur"
+      },
+      "away_temperature_thursday": {
+        "name": "Torsdag: udetemperatur (ingen hjemme)"
+      },
+      "day_temperature_friday": {
+        "name": "Fredag: dagtemperatur"
+      },
+      "night_temperature_friday": {
+        "name": "Fredag: nattemperatur"
+      },
+      "away_temperature_friday": {
+        "name": "Fredag: udetemperatur (ingen hjemme)"
+      },
+      "day_temperature_saturday": {
+        "name": "Lørdag: dagtemperatur"
+      },
+      "night_temperature_saturday": {
+        "name": "Lørdag: nattemperatur"
+      },
+      "away_temperature_saturday": {
+        "name": "Lørdag: udetemperatur (ingen hjemme)"
+      },
+      "day_temperature_sunday": {
+        "name": "Søndag: dagtemperatur"
+      },
+      "night_temperature_sunday": {
+        "name": "Søndag: nattemperatur"
+      },
+      "away_temperature_sunday": {
+        "name": "Søndag: udetemperatur (ingen hjemme)"
       }
     },
     "select": {
@@ -501,25 +571,89 @@
           "none": "Intet: kun overvågning og råd om sænkning"
         }
       },
-      "presence_entity_id": {
-        "name": "Tilstedeværelse",
+      "night_mode": {
+        "name": "Nattemperatur",
+        "state": {
+          "plan": "Altid ugeplanens",
+          "economy": "Kun så lavt, som det betaler sig, aldrig under ugeplanens"
+        }
+      },
+      "override_mode": {
+        "name": "En ændring i hånden gælder",
+        "state": {
+          "next_change": "Til planens næste skift",
+          "hours": "I et antal timer",
+          "until_resumed": "Til planen vælges igen"
+        }
+      },
+      "day_off_plan": {
+        "name": "En fridag regnes som",
+        "state": {
+          "sunday": "Søndag",
+          "saturday": "Lørdag"
+        }
+      },
+      "distance_entity_id": {
+        "name": "Afstand til hjemmet",
         "state": {
           "none": "Ingen"
         }
       },
-      "schedule_entity_id": {
-        "name": "{room}: Ugeplan",
+      "workday_entity_id": {
+        "name": "Arbejdsdagssensor",
+        "state": {
+          "none": "Ingen"
+        }
+      },
+      "notify_target": {
+        "name": "Beskeder til",
         "state": {
           "none": "Ingen"
         }
       }
     },
     "time": {
-      "night_start": {
-        "name": "Nat starter"
+      "night_end_monday": {
+        "name": "Mandag: natten slutter"
       },
-      "night_end": {
-        "name": "Nat slutter"
+      "night_start_monday": {
+        "name": "Mandag: natten starter"
+      },
+      "night_end_tuesday": {
+        "name": "Tirsdag: natten slutter"
+      },
+      "night_start_tuesday": {
+        "name": "Tirsdag: natten starter"
+      },
+      "night_end_wednesday": {
+        "name": "Onsdag: natten slutter"
+      },
+      "night_start_wednesday": {
+        "name": "Onsdag: natten starter"
+      },
+      "night_end_thursday": {
+        "name": "Torsdag: natten slutter"
+      },
+      "night_start_thursday": {
+        "name": "Torsdag: natten starter"
+      },
+      "night_end_friday": {
+        "name": "Fredag: natten slutter"
+      },
+      "night_start_friday": {
+        "name": "Fredag: natten starter"
+      },
+      "night_end_saturday": {
+        "name": "Lørdag: natten slutter"
+      },
+      "night_start_saturday": {
+        "name": "Lørdag: natten starter"
+      },
+      "night_end_sunday": {
+        "name": "Søndag: natten slutter"
+      },
+      "night_start_sunday": {
+        "name": "Søndag: natten starter"
       }
     }
   },
@@ -566,6 +700,54 @@
     },
     "limits_reversed": {
       "message": "Den laveste grænse skal være under den højeste."
+    },
+    "room_off": {
+      "message": "Rummet er slukket: tænd det først."
+    },
+    "week_invalid": {
+      "message": "Ugeplanen kan ikke bruges: tider er TT:MM, temperaturer 5-30 °C (41-86 °F), og en udeperiode skal slutte efter sin start og må ikke overlappe en anden. Der kan være seks om dagen."
+    },
+    "night_overlap": {
+      "message": "En nat skal slutte, før den næste starter."
+    },
+    "not_a_weekly_plan": {
+      "message": "Vælg Degree Dealers ugeplan-sensor."
+    }
+  },
+  "services": {
+    "set_weekly_plan": {
+      "name": "Sæt ugeplan",
+      "description": "Ændrer husets ugeplan. Kun de dage og felter, der er angivet, ændres. Kræver en administrator.",
+      "fields": {
+        "monday": {
+          "name": "Mandag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature og away_periods (en liste med from og to). Tider som TT:MM, temperaturer i Home Assistants enhed, højst seks perioder om dagen."
+        },
+        "tuesday": {
+          "name": "Tirsdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature og away_periods (en liste med from og to). Tider som TT:MM, temperaturer i Home Assistants enhed, højst seks perioder om dagen."
+        },
+        "wednesday": {
+          "name": "Onsdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature og away_periods (en liste med from og to). Tider som TT:MM, temperaturer i Home Assistants enhed, højst seks perioder om dagen."
+        },
+        "thursday": {
+          "name": "Torsdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature og away_periods (en liste med from og to). Tider som TT:MM, temperaturer i Home Assistants enhed, højst seks perioder om dagen."
+        },
+        "friday": {
+          "name": "Fredag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature og away_periods (en liste med from og to). Tider som TT:MM, temperaturer i Home Assistants enhed, højst seks perioder om dagen."
+        },
+        "saturday": {
+          "name": "Lørdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature og away_periods (en liste med from og to). Tider som TT:MM, temperaturer i Home Assistants enhed, højst seks perioder om dagen."
+        },
+        "sunday": {
+          "name": "Søndag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature og away_periods (en liste med from og to). Tider som TT:MM, temperaturer i Home Assistants enhed, højst seks perioder om dagen."
+        }
+      }
     }
   }
 }

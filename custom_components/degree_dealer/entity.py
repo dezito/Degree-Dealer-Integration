@@ -10,8 +10,6 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
-    CONF_NIGHT_END,
-    CONF_NIGHT_START,
     CONF_RETURN_LIMIT_MAX,
     CONF_RETURN_LIMIT_MIN,
     CONF_ROOMS,
@@ -19,11 +17,14 @@ from .const import (
     CONF_SUPPLY_MIN,
     DOMAIN,
     MANUFACTURER,
+    NIGHT_KEYS,
     ROOM_AREA,
+    night_times,
 )
 from .control import RoomControl
 from .controller import ThermostatController, room_unique_id
 from .coordinator import DegreeDealerCoordinator
+from .model import night_times_error
 
 
 class DegreeDealerEntity(CoordinatorEntity[DegreeDealerCoordinator]):
@@ -123,9 +124,9 @@ class DegreeDealerRoomSettingEntity(DegreeDealerRoomEntity, DegreeDealerAdminEnt
 
 
 def settings_error(options: dict[str, Any], key: str) -> str | None:
-    """What the settings page rejects too: a night of no length, a lowest limit above the highest."""
-    if key in (CONF_NIGHT_START, CONF_NIGHT_END) and options[CONF_NIGHT_START] == options[CONF_NIGHT_END]:
-        return "night_empty"
+    """A night of no length or into the next one, a lowest limit above the highest (as the settings page)."""
+    if key in NIGHT_KEYS:
+        return night_times_error(*night_times(options))
     for low, high in ((CONF_SUPPLY_MIN, CONF_SUPPLY_MAX), (CONF_RETURN_LIMIT_MIN, CONF_RETURN_LIMIT_MAX)):
         if key in (low, high) and float(options[low]) >= float(options[high]):
             return "limits_reversed"

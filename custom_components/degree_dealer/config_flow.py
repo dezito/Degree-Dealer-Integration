@@ -15,27 +15,21 @@ from homeassistant.helpers import area_registry as ar, selector
 from .const import (
     CONF_ACONTO_PER_MONTH,
     CONF_AREAS,
-    CONF_AWAY_TEMPERATURE,
     CONF_CONTROL_MODE,
     CONF_DASHBOARD,
     CONF_EXPECTED_RETURN,
     CONF_FIXED_CHARGES_PER_YEAR,
     CONF_HEAT_ENERGY,
     CONF_HEAT_PRICE,
-    CONF_HOLIDAY_TEMPERATURE,
     CONF_MANUAL_UA,
     CONF_MAX_SETBACK,
     CONF_METER_LAG,
     CONF_MIN_ROOM_TEMP,
     CONF_SURFACE_FACTOR,
     CONF_MIN_SAVING,
-    CONF_NIGHT_END,
-    CONF_NIGHT_START,
     CONF_OUTDOOR,
     CONF_PRESENCE,
-    CONF_RECOVERY_MODE,
     CONF_RECOVERY_RETURN_RISE,
-    CONF_REGULATION,
     CONF_RETURN,
     CONF_RETURN_LIMIT,
     CONF_RETURN_LIMIT_MAX,
@@ -66,12 +60,11 @@ from .const import (
     ROOM_HUMIDITY,
     ROOM_MOTION,
     ROOM_OPENINGS,
-    ROOM_SCHEDULE,
     ROOM_TEMPERATURES,
     ROOM_VALVES,
     default_options,
+    presence_entities,
 )
-from .control import RECOVERY_MODES
 from .discovery import discover_room
 
 
@@ -212,8 +205,6 @@ class _HeatingSteps:
                 room = {ROOM_AREA: area_id, ROOM_EXCLUDE: bool(user_input.get(ROOM_EXCLUDE, False))}
                 room.update({key: list(user_input.get(key) or []) for key in ROOM_ENTITY_KEYS})
                 room[ROOM_CONTROL] = bool(user_input.get(ROOM_CONTROL, True))
-                if user_input.get(ROOM_SCHEDULE):
-                    room[ROOM_SCHEDULE] = user_input[ROOM_SCHEDULE]
                 self._rooms.append(room)
                 self._room_queue.pop(0)
                 if self._room_queue:
@@ -236,7 +227,6 @@ class _HeatingSteps:
         }
         fields[vol.Required(ROOM_EXCLUDE, default=bool(values.get(ROOM_EXCLUDE, False)))] = selector.BooleanSelector()
         fields[vol.Required(ROOM_CONTROL, default=bool(values.get(ROOM_CONTROL, True)))] = selector.BooleanSelector()
-        fields[vol.Optional(ROOM_SCHEDULE, description=_suggested(values, ROOM_SCHEDULE))] = _entity("schedule")
         return self.async_show_form(  # type: ignore[attr-defined]
             step_id="room", data_schema=vol.Schema(fields), errors=errors, description_placeholders={"room": name}
         )
@@ -261,14 +251,10 @@ class _HeatingSteps:
         return self.async_show_form(step_id="meter", data_schema=schema)  # type: ignore[attr-defined]
 
     async def async_step_economy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
         if user_input is not None:
-            if user_input[CONF_NIGHT_START] == user_input[CONF_NIGHT_END]:
-                errors["base"] = "night_empty"  # start = end would be a night of 24 hours
-            else:
-                _replace(self._options, ECONOMY_KEYS, user_input)
-                return await self.async_step_control()
-        options = {**self._options, **(user_input or {})}
+            _replace(self._options, ECONOMY_KEYS, user_input)
+            return await self.async_step_control()
+        options = self._options
         schema = vol.Schema(
             {
                 vol.Required(CONF_HEAT_PRICE, default=options[CONF_HEAT_PRICE]): _number(0, 100, 0.01),
@@ -280,8 +266,6 @@ class _HeatingSteps:
                 vol.Required(CONF_MIN_ROOM_TEMP, default=options[CONF_MIN_ROOM_TEMP]): _number(5, 25, 0.5, "°C"),
                 vol.Required(CONF_SURFACE_FACTOR, default=options[CONF_SURFACE_FACTOR]): _number(0.5, 0.95, 0.05),
                 vol.Required(CONF_MAX_SETBACK, default=options[CONF_MAX_SETBACK]): _number(0.5, 10, 0.5, "K"),
-                vol.Required(CONF_NIGHT_START, default=options[CONF_NIGHT_START]): selector.TimeSelector(),
-                vol.Required(CONF_NIGHT_END, default=options[CONF_NIGHT_END]): selector.TimeSelector(),
                 vol.Required(CONF_MANUAL_UA, default=options[CONF_MANUAL_UA]): _number(0, 5000, 1, "W/K"),
                 vol.Required(CONF_SETPOINT_MARGIN, default=options[CONF_SETPOINT_MARGIN]): _number(0.1, 1.0, 0.1, "K"),
                 vol.Required(CONF_ACONTO_PER_MONTH, default=options[CONF_ACONTO_PER_MONTH]): _number(0, 100000, 1),
@@ -290,27 +274,19 @@ class _HeatingSteps:
                 ),
             }
         )
-        return self.async_show_form(step_id="economy", data_schema=schema, errors=errors)  # type: ignore[attr-defined]
+        return self.async_show_form(step_id="economy", data_schema=schema)  # type: ignore[attr-defined]
 
     async def async_step_control(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """How the thermostats are controlled once the Control thermostats switch is on."""
+        """Who lives in the house, for the control of the thermostats. The other settings of it are entities."""
         if user_input is not None:
             _replace(self._options, CONTROL_KEYS, user_input)
             return await self.async_step_dashboard()
         options = self._options
         schema = vol.Schema(
             {
-                vol.Required(CONF_RECOVERY_MODE, default=options[CONF_RECOVERY_MODE]): selector.SelectSelector(
-                    selector.SelectSelectorConfig(
-                        options=list(RECOVERY_MODES), translation_key=CONF_RECOVERY_MODE, mode=selector.SelectSelectorMode.LIST
-                    )
+                vol.Optional(CONF_PRESENCE, description={"suggested_value": presence_entities(options)}): _entity(
+                    ["person", "group", "zone", "device_tracker", "binary_sensor", "input_boolean"], multiple=True
                 ),
-                vol.Required(CONF_REGULATION, default=options[CONF_REGULATION]): selector.BooleanSelector(),
-                vol.Optional(CONF_PRESENCE, description=_suggested(options, CONF_PRESENCE)): _entity(
-                    ["person", "group", "zone", "device_tracker", "binary_sensor", "input_boolean"]
-                ),
-                vol.Required(CONF_AWAY_TEMPERATURE, default=options[CONF_AWAY_TEMPERATURE]): _number(5, 25, 0.5, "°C"),
-                vol.Required(CONF_HOLIDAY_TEMPERATURE, default=options[CONF_HOLIDAY_TEMPERATURE]): _number(5, 25, 0.5, "°C"),
             }
         )
         return self.async_show_form(step_id="control", data_schema=schema)  # type: ignore[attr-defined]

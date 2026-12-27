@@ -5,12 +5,32 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import DegreeDealerConfigEntry
-from .const import CONF_REGULATION, CONF_ROOMS, ROOM_AREA, ROOM_CLIMATES, ROOM_CONTROL, ROOM_EXCLUDE
-from .controller import has_thermostats
-from .entity import DegreeDealerAdminEntity, DegreeDealerRoomSettingEntity, DegreeDealerSettingEntity
+from .const import (
+    CONF_DROP_LOWERS,
+    CONF_EARLY_STOP,
+    CONF_EXERCISE,
+    CONF_NOTIFY_PROBLEMS,
+    CONF_PREHEAT,
+    CONF_REGULATION,
+    CONF_ROOMS,
+    CONF_SUMMER_STOP,
+    CONF_WEEKLY_REPORT,
+    DOMAIN,
+    ROOM_AREA,
+    ROOM_CLIMATES,
+    ROOM_CONTROL,
+    ROOM_EXCLUDE,
+)
+from .controller import controlled_rooms, has_thermostats
+from .entity import DegreeDealerAdminEntity, DegreeDealerRoomEntity, DegreeDealerRoomSettingEntity, DegreeDealerSettingEntity
+
+# the options that are on or off, for the control and for the messages
+CONTROL_SWITCHES = (CONF_REGULATION, CONF_PREHEAT, CONF_EARLY_STOP, CONF_SUMMER_STOP, CONF_DROP_LOWERS, CONF_EXERCISE)
+MESSAGE_SWITCHES = (CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT)
 
 # the entities read the coordinator's data and change only the integration's own settings
 PARALLEL_UPDATES = 0
@@ -20,7 +40,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DegreeDealerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities([ExploreSetbackSwitch(coordinator)])
+    async_add_entities([ExploreSetbackSwitch(coordinator), *(SettingSwitch(coordinator, key) for key in MESSAGE_SWITCHES)])
     async_add_entities(
         RoomSettingSwitch(coordinator, room[ROOM_AREA], key, default)
         for room in coordinator.options[CONF_ROOMS]
@@ -28,7 +48,10 @@ async def async_setup_entry(
         if key == ROOM_EXCLUDE or room.get(ROOM_CLIMATES)
     )
     if has_thermostats(coordinator.options):
-        async_add_entities([ControlThermostatsSwitch(coordinator), RegulationSwitch(coordinator)])
+        async_add_entities([ControlThermostatsSwitch(coordinator), *(SettingSwitch(coordinator, key) for key in CONTROL_SWITCHES)])
+    async_add_entities(
+        BoostSwitch(coordinator, room[ROOM_AREA]) for room in controlled_rooms(coordinator.options)
+    )
 
 
 class ExploreSetbackSwitch(DegreeDealerAdminEntity, SwitchEntity):
@@ -69,11 +92,8 @@ class ControlThermostatsSwitch(DegreeDealerAdminEntity, SwitchEntity):
         await self.coordinator.control.async_set_enabled(False)
 
 
-class RegulationSwitch(DegreeDealerSettingEntity, SwitchEntity):
-    """Move the thermostats' setpoint so the room's own sensor reaches the target."""
-
-    def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
-        super().__init__(coordinator, CONF_REGULATION)
+class SettingSwitch(DegreeDealerSettingEntity, SwitchEntity):
+    """An option that is on or off."""
 
     @property
     def is_on(self) -> bool:
@@ -105,3 +125,28 @@ class RoomSettingSwitch(DegreeDealerRoomSettingEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._async_set_setting(False)
+
+
+class BoostSwitch(DegreeDealerRoomEntity, SwitchEntity):
+    """Extra heat for a while; it turns itself off."""
+
+    def __init__(self, coordinator, area_id: str) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(coordinator, area_id, "boost")
+
+    @property
+    def is_on(self) -> bool:
+        return self.room.boost is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"until": self.room.boost_until}
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        if not self.controller.enabled:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="control_off")
+        if not self.room.enabled:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="room_off")
+        await self.controller.async_set_boost(self.area_id, True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self.controller.async_set_boost(self.area_id, False)

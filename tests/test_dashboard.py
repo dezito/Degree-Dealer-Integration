@@ -86,7 +86,7 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     assert len(overview["sections"]) == 4
     assert len(rooms_view["sections"]) == 3
     # only Degree Dealer's own cards
-    assert {card["type"] for card in _cards(config)} == {f"custom:degree-dealer-{kind}-card" for kind in ("heading", "markdown", "status", "chart")}
+    assert {card["type"] for card in _cards(config)} == {f"custom:degree-dealer-{kind}-card" for kind in ("heading", "markdown", "status", "chart", "weekly-plan")}
     entities = _rows(config)
     assert "sensor.dd_supply_advice" in entities and "binary_sensor.stue_vindue" in entities
     assert "sensor.dd_return_limit_advice" not in entities

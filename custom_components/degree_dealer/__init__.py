@@ -3,16 +3,26 @@ from __future__ import annotations
 
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
-from homeassistant.core import Event, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, Platform
+from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.issue_registry import async_delete_issue
+from homeassistant.helpers.service import async_register_platform_entity_service
+from homeassistant.helpers.typing import ConfigType
 
 from .cards import async_load_cards, async_unload_cards
 from .const import (
+    CONF_AWAY_TEMPERATURE,
     CONF_CONTROL_MODE,
     CONF_DASHBOARD,
+    CONF_NIGHT_END,
+    CONF_NIGHT_START,
+    CONF_PRESENCE,
     CONF_REGULATION,
     CONF_ROOMS,
     DOMAIN,
@@ -23,14 +33,36 @@ from .const import (
     ROOM_CLIMATES,
     ROOM_CONTROL,
     ROOM_EXCLUDE,
-    ROOM_SCHEDULE,
+    WEEKDAYS,
 )
 from .controller import ISSUE, control_store, controlled_rooms, room_unique_id
 from .coordinator import PROBLEM_ISSUES, DegreeDealerCoordinator
 from .dashboard import async_remove_dashboard, async_setup_dashboard
 from .dashboard_repair import async_clear_saved_copy_issue
+from .notifier import notify_store
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type DegreeDealerConfigEntry = ConfigEntry[DegreeDealerCoordinator]
+
+
+async def _async_set_weekly_plan(entity: Entity, call: ServiceCall) -> None:
+    if (change := getattr(entity, "async_set_weekly_plan", None)) is None:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_a_weekly_plan")
+    await change({day: call.data[day] for day in WEEKDAYS if day in call.data})
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """The action is there also while the entry is not loaded, so automations with it are valid."""
+    async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        "set_weekly_plan",
+        entity_domain=Platform.SENSOR,
+        schema={vol.Optional(day): dict for day in WEEKDAYS},
+        func=_async_set_weekly_plan,
+    )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry) -> bool:
@@ -75,7 +107,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry)
 
 def _remove_old_rooms(hass: HomeAssistant, entry: DegreeDealerConfigEntry, options: dict[str, Any]) -> None:
     """The entities that no longer apply leave the registry: of a room taken out, a room no longer
-    controlled or without a schedule, and the limits of another control mode."""
+    controlled, the limits of another control mode, and the settings that are no entities any more."""
     controlled = {room[ROOM_AREA] for room in controlled_rooms(options)}
     wanted = {f"{entry.entry_id}_{CONF_REGULATION}"}  # starts like a room's
     for room in options[CONF_ROOMS]:
@@ -83,11 +115,10 @@ def _remove_old_rooms(hass: HomeAssistant, entry: DegreeDealerConfigEntry, optio
         if room.get(ROOM_CLIMATES):
             keys.append(ROOM_CONTROL)
         if room[ROOM_AREA] in controlled:
-            keys += ["room", "day_temperature", ROOM_SCHEDULE]
-            if room.get(ROOM_SCHEDULE):
-                keys.append("reduced_temperature")
+            keys += ["room", "offset", "boost"]
         wanted |= {room_unique_id(entry.entry_id, room[ROOM_AREA], key) for key in keys}
     unwanted = {f"{entry.entry_id}_{key}" for key, mode in LIMIT_MODES.items() if mode != options[CONF_CONTROL_MODE]}
+    unwanted |= {f"{entry.entry_id}_{key}" for key in (CONF_NIGHT_START, CONF_NIGHT_END, CONF_PRESENCE, CONF_AWAY_TEMPERATURE)}
     registry = er.async_get(hass)
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
         if item.unique_id in unwanted or (item.unique_id.startswith(f"{entry.entry_id}_room_") and item.unique_id not in wanted):
@@ -98,6 +129,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         await entry.runtime_data.async_save()
+        await entry.runtime_data.notifier.async_save()
         await entry.runtime_data.control.async_close()
     return unloaded
 
@@ -110,6 +142,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
         await coordinator.control.async_release()
     await coordinator.async_remove_store()
     await control_store(hass, entry.entry_id).async_remove()
+    await notify_store(hass, entry.entry_id).async_remove()
     for key in (ISSUE, *PROBLEM_ISSUES):
         async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
     await async_remove_dashboard(hass, entry.entry_id)

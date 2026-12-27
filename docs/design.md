@@ -708,12 +708,18 @@ once after a change by the user.
   (`coordinator._room`), or the offset would read as a warmer comfort or a shallower night. Live it
   comes from the controller; in the history replay from the recorded state of the room's climate
   entity (`controlling`, `temperature`). A setpoint below `DROP_SETPOINT_MIN` is passed on as it is.
-- **Priority**: room off, away/holiday, night, weekly schedule. Away never heats more than the plan
-  and stays above the mould limit. In the night the schedule waits and the setback counts from what
-  the day ended with (`night_reduced`, `night_block`), so the plan's economics and `recovery_start`
-  hold.
+- **Priority**: room off, summer stop, away/holiday, acting ahead, night, weekly plan. A boost and then a change by
+  hand go before the plan's temperature, not before an open window. Away never heats more than the plan
+  and stays above the mould limit. In the night the plan's day waits and the setback counts from the evening's day
+  temperature (an away period ends as the night starts), so the plan's economics and `recovery_start` hold.
 - **By hand**: a confirmed setpoint that changes is the user's. It moves the target by the same amount
-  until `Plan.key` changes: the next schedule block, or the end of the night (one key for setback and recovery).
+  until `Plan.key` changes: the next change of the plan, or the end of the night (one key for setback and
+  recovery). With `override_mode` it holds for some hours or until resumed; those wait while the plan is for the
+  whole house (`HOUSE_REASONS`).
+- **Night temperature**: with the control on, `_plan_night` fixes the depth down to the weekly plan's night
+  temperature (`night_mode` `plan`, the plan's mode is then `plan`), limited by the time the night leaves to heat up
+  again, 1 K while the heat-up rate is not learnt, `comfort_cap`, and no setback without an outdoor temperature. A night that has started
+  without a plan gets this one from then on; `economy` picks the best depth within it. Test nights go before both. Without the control the depth is economic only.
 - **Heat-up in steps** from `recovery_start`; the end of the night always gives the full target. The
   learnt heat-up rate follows the slower heat-up, so later starts move earlier.
 - **Regulation**: slow integral plus a small direct part, at most ±3 K, only from the room's own
@@ -728,18 +734,44 @@ once after a change by the user.
   sent, so a change by hand before the next update is seen; a slow thermostat's old value is not.
 - **Only what heats**: modes `heat`, and `auto` on a device that cannot cool. A room whose thermostat has
   not taken its setpoint counts in the learning with the setpoint it shows.
-- **Not matched to the plan** (known): a room already reduced stops at the lowest room temperature, so the
-  house's setback can be shallower than planned; the morning heats up to what the evening had, also when
-  the weekly schedule is reduced in the morning.
+- **Not matched to the plan** (known): a room already kept lower stops at the lowest room temperature, so the
+  house's setback can be shallower than planned.
 - **Never left behind**: the thermostats get the day temperature when the switch is turned off, a
-  room is taken out or the entry is removed. Missing presence, schedule or temperature never counts
+  room is taken out or the entry is removed. Missing presence, distance, workday or temperature never counts
   as away, off or cold.
 
 Settings that are also entities (`const.LIVE_KEYS`) stay in the entry's options, the one place for
 them. A change of only those is applied without a reload or a learning sample
 (`coordinator.async_apply_settings`); anything else (the control mode, the
-meter's delay, a room's settings) reloads the entry. Both the settings page and the entities reject a night of
-no length and reversed limits (`entity.settings_error`).
+meter's delay, a room's settings) reloads the entry. The entities and the action reject a night of
+no length or one that runs into the next (`model.night_times_error`), and reversed limits
+(`entity.settings_error`).
+
+### The weekly plan (`weekly.py`)
+
+One plan for the house in the options (`const.WEEK_KEYS`), no schedule helper: per weekday a day, night and away
+temperature, the night's end and start, and away periods. A room has only an offset. Missing keys of a day fall back to
+the general ones (`night_start`, `day_temperature`...), which older entries have.
+
+- `model.night_of` gives the night that follows a day; the end is the one of the morning's weekday. All windows
+  (`next_window`, `recent_window`, `in_window`) take seven times, so learning, advice and control see the same nights.
+- After midnight, until a night that starts then, the plan is still the day before's (`plan_date`).
+- `act_ahead`: preheating uses the room's heat-up rate (the house's without one) and the dead time; an early stop needs
+  the temperature, outdoor temperature and a learnt cooling, else the room is heated until the change. Once begun it goes on until the change.
+
+### The options (`automation.py`)
+
+- **Summer stop** (`Plan.key` changes with the plan, so a change by hand ends as usual): the outdoor temperature, not from a sensor silent for 6 h, damped over 24 h, measured for as long before a stop; 6 h without one heats
+  again. A room without a temperature is never stopped.
+- **Way home**: the distance must have become clearly smaller, so somebody working within it is not on the way all day.
+- **Valve exercise**: one room at a time. `ThermostatState.exercise` keeps the opened setpoint from being read as
+  a change by hand, whatever the thermostat shows. Taken late, it is recognised for an hour (`opened`). If Home Assistant stops during it, the setpoint stays until it is back.
+- **Drop**: the fall of the temperature of `learning.py` counts as a window in a room without a contact.
+
+### Messages (`notifier.py`)
+
+Run as a background task after the calculation, so a phone service that hangs cannot stop the control. What was sent is
+stored apart from the learning. The log never has the message or the error's text: both can name rooms and people.
 
 ## Faults and hints (`health.py`)
 
@@ -769,8 +801,7 @@ replay Home Assistant's own downtime looks like hours in which nothing moved.
    Nothing is written to the heating controller.
    Thermostat control (implemented, off by default): see above.
 2. Valve-led supply temperature and return guard.
-3. Optimum start and economic setback (implemented for the night; the weekly schedule's blocks have
-   no optimum start yet).
+3. Optimum start and economic setback (implemented; for the weekly plan's away periods as an option).
 4. Per-room diagnostics: which radiators raise the return when they open
    (hydraulic balancing hints).
 

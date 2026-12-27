@@ -27,8 +27,11 @@ from .const import CONF_ROOMS, ROOM_AREA
 # the house mode, the holiday and the reason of a target say when nobody is home, the presence entity who lives there
 TO_REDACT = {
     "name", "title", "last_motion", "occupied", "presence_entity_id", "away", "mode_now", "holiday_end", "home_until", "override_key",
+    "away_periods", "days_off",
     # when somebody turned a thermostat
-    "manual", "suggestions", "extra",
+    "manual", "suggestions", "extra", "boost", "boost_until", "override", "override_at",
+    # whose phone, and what tells how far away somebody is
+    "notify_target", "distance_entity_id",
 }
 
 

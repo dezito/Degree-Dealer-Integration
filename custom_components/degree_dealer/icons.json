@@ -25,11 +25,23 @@
       "control_mode": {
         "default": "mdi:radiator"
       },
-      "presence_entity_id": {
-        "default": "mdi:home-account"
+      "night_mode": {
+        "default": "mdi:weather-night"
       },
-      "schedule_entity_id": {
-        "default": "mdi:calendar-clock"
+      "override_mode": {
+        "default": "mdi:hand-back-right"
+      },
+      "day_off_plan": {
+        "default": "mdi:calendar-weekend"
+      },
+      "distance_entity_id": {
+        "default": "mdi:map-marker-distance"
+      },
+      "workday_entity_id": {
+        "default": "mdi:briefcase-outline"
+      },
+      "notify_target": {
+        "default": "mdi:cellphone-message"
       }
     },
     "number": {
@@ -56,14 +68,68 @@
       },
       "meter_lag_days": {
         "default": "mdi:calendar-arrow-right"
+      },
+      "offset": {
+        "default": "mdi:thermometer-plus"
+      },
+      "override_hours": {
+        "default": "mdi:timer-outline"
+      },
+      "boost_raise": {
+        "default": "mdi:fire"
+      },
+      "boost_minutes": {
+        "default": "mdi:timer-outline"
+      },
+      "home_distance": {
+        "default": "mdi:map-marker-radius"
+      },
+      "summer_temperature": {
+        "default": "mdi:weather-sunny"
       }
     },
     "time": {
-      "night_start": {
+      "night_end_monday": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "night_start_monday": {
         "default": "mdi:weather-night"
       },
-      "night_end": {
+      "night_end_tuesday": {
         "default": "mdi:weather-sunset-up"
+      },
+      "night_start_tuesday": {
+        "default": "mdi:weather-night"
+      },
+      "night_end_wednesday": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "night_start_wednesday": {
+        "default": "mdi:weather-night"
+      },
+      "night_end_thursday": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "night_start_thursday": {
+        "default": "mdi:weather-night"
+      },
+      "night_end_friday": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "night_start_friday": {
+        "default": "mdi:weather-night"
+      },
+      "night_end_saturday": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "night_start_saturday": {
+        "default": "mdi:weather-night"
+      },
+      "night_end_sunday": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "night_start_sunday": {
+        "default": "mdi:weather-night"
       }
     },
     "switch": {
@@ -78,6 +144,30 @@
       },
       "exclude_from_supply": {
         "default": "mdi:eye-off-outline"
+      },
+      "boost": {
+        "default": "mdi:fire"
+      },
+      "preheat": {
+        "default": "mdi:clock-start"
+      },
+      "early_stop": {
+        "default": "mdi:clock-end"
+      },
+      "summer_stop": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "window_drop_lowers": {
+        "default": "mdi:window-open-variant"
+      },
+      "valve_exercise": {
+        "default": "mdi:valve"
+      },
+      "notify_problems": {
+        "default": "mdi:bell-alert-outline"
+      },
+      "weekly_report": {
+        "default": "mdi:file-chart-outline"
       }
     },
     "sensor": {
@@ -116,7 +206,15 @@
       },
       "problems": {
         "default": "mdi:radiator-disabled"
+      },
+      "weekly_plan": {
+        "default": "mdi:calendar-week"
       }
+    }
+  },
+  "services": {
+    "set_weekly_plan": {
+      "service": "mdi:calendar-edit"
     }
   }
 }

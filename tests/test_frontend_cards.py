@@ -32,6 +32,7 @@ ELEMENTS = {
     "degree-dealer-heading-card",
     "degree-dealer-markdown-card",
     "degree-dealer-progress-card",
+    "degree-dealer-weekly-plan-card",
     "ll-strategy-view-degree-dealer-effects",
 }
 LANGUAGES = ("da", "en", "de", "pl", "uk", "nl", "sv", "nb", "fr", "fi", "es", "it")
@@ -46,6 +47,7 @@ TEXT_TABLES = (
     "INSIGHT_TXT",
     "PRESET_TXT",
     "DEBUG_OFF_TXT",
+    "WEEK_TXT",
 )
 SPEC_TEXT_TABLES = ("LTXT", "STATUS_TXT", "INSIGHT_TXT", "PRESET_TXT")
 def _value_end(text: str, start: int) -> int:

@@ -1,0 +1,17 @@
+set_weekly_plan:
+  target:
+    entity:
+      integration: degree_dealer
+      domain: sensor
+  fields:
+    monday: &day
+      required: false
+      example: '{"night_end": "06:00", "night_start": "22:00", "day_temperature": 21, "night_temperature": 18, "away_temperature": 17, "away_periods": [{"from": "08:00", "to": "15:30"}]}'
+      selector:
+        object:
+    tuesday: *day
+    wednesday: *day
+    thursday: *day
+    friday: *day
+    saturday: *day
+    sunday: *day

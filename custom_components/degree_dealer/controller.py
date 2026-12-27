@@ -7,7 +7,7 @@ switch) runs it at once. The targets go back into the learning (coordinator._roo
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from dataclasses import asdict
 import logging
 from typing import TYPE_CHECKING, Any
@@ -22,34 +22,59 @@ from homeassistant.components.climate import (
     SERVICE_SET_TEMPERATURE,
     HVACMode,
 )
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_TEMPERATURE, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfTemperature
+from homeassistant.const import (
+    ATTR_ENTITY_ID,
+    ATTR_TEMPERATURE,
+    ATTR_UNIT_OF_MEASUREMENT,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfLength,
+    UnitOfTemperature,
+)
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_conversion import TemperatureConverter
+from homeassistant.util.unit_conversion import DistanceConverter, TemperatureConverter
 
 from .const import (
-    CONF_AWAY_TEMPERATURE,
+    CONF_BOOST_MINUTES,
+    CONF_BOOST_RAISE,
+    CONF_DAY_OFF_PLAN,
+    CONF_DISTANCE,
+    CONF_DROP_LOWERS,
+    CONF_EARLY_STOP,
+    CONF_EXERCISE,
     CONF_HOLIDAY_TEMPERATURE,
+    CONF_HOME_DISTANCE,
     CONF_MIN_ROOM_TEMP,
-    CONF_PRESENCE,
+    CONF_OUTDOOR,
+    CONF_OVERRIDE_HOURS,
+    CONF_OVERRIDE_MODE,
+    CONF_PREHEAT,
     CONF_RECOVERY_MODE,
     CONF_REGULATION,
     CONF_ROOMS,
+    CONF_SUMMER_STOP,
+    CONF_SUMMER_TEMPERATURE,
+    CONF_WORKDAY,
     DOMAIN,
     ROOM_AREA,
     ROOM_CLIMATES,
     ROOM_CONTROL,
-    ROOM_SCHEDULE,
+    ROOM_OPENINGS,
     SAVE_DELAY,
+    WEEKDAYS,
+    presence_entities,
 )
+from .automation import EXERCISE_RAISE, Approach, SummerStop, exercise
 from .control import (
     ARRIVAL_GRACE,
     AWAY_DELAY,
     PRESENCE_SILENT,
+    TARGET_MAX,
     FROST,
     FROST_LATE,
     MAX_TRIES,
@@ -66,20 +91,26 @@ from .control import (
     ThermostatState,
     changed_by_hand,
     clamp,
+    clear_override,
     decide,
+    hold_boost,
     hold_floor,
+    hold_override,
     is_away,
     mark_sent,
     note_manual,
     note_reported,
     plan_room,
+    plan_temperature,
     regulate,
+    set_override,
     set_target,
     step_up,
     to_step,
 )
 from .learning import DROP_SETPOINT_MIN
 from .model import recovery_lead
+from .weekly import PREHEAT, Change, HousePlan, Level, act_ahead, house_plan, level_at, next_change, night_base, plan_date
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator, DegreeDealerData, RoomReading, RoomStatus
@@ -89,7 +120,7 @@ _LOGGER = logging.getLogger(__name__)
 STORAGE_VERSION = 1
 CALL_TIMEOUT = 20  # seconds
 DEFAULT_COMFORT = 21.0  # °C, only for the lead of a holiday's end
-DEFAULT_REDUCED = 3.0  # K below the day temperature
+OFFSET_MAX = 10.0  # K from the weekly plan
 # a room sensor that has not reported for this long does not regulate: a value that hangs would
 # drive the offset to its limit
 SENSOR_SILENT = timedelta(hours=6)
@@ -134,6 +165,9 @@ class ThermostatController:
         self.plans: dict[str, Plan] = {}
         # thermostats taken out of the control that have not got the day temperature yet
         self.handing: dict[str, HandBack] = {}
+        self.summer = SummerStop()
+        self.approach = Approach()
+        self.days_off: set[date] = set()
         # nothing is written before the entry is set up: the thermostats may not be there yet
         self.ready = False
         self.closed = False
@@ -152,6 +186,8 @@ class ThermostatController:
         self.away = bool(data.get("away"))
         self.holiday_end = dt_util.parse_datetime(data.get("holiday_end") or "")
         self.home_until = dt_util.parse_datetime(data.get("home_until") or "")
+        self.summer = SummerStop.from_dict(data.get("summer"))
+        self.days_off = {day for item in data.get("days_off") or [] if (day := dt_util.parse_date(item)) is not None}
         self.rooms = {area: RoomControl.from_dict(room) for area, room in (data.get("rooms") or {}).items()}
         self.handing = {
             entity_id: known for entity_id, item in (data.get("handing") or {}).items() if (known := HandBack.from_dict(item)) is not None
@@ -164,6 +200,8 @@ class ThermostatController:
             "away": self.away,
             "holiday_end": self.holiday_end.isoformat() if self.holiday_end else None,
             "home_until": self.home_until.isoformat() if self.home_until else None,
+            "summer": self.summer.to_dict(),
+            "days_off": sorted(day.isoformat() for day in self.days_off),
             "rooms": {area: room.to_dict() for area, room in self.rooms.items()},
             "handing": {entity_id: asdict(item) for entity_id, item in self.handing.items()},
         }
@@ -238,35 +276,122 @@ class ThermostatController:
             if (entry := registry.async_get(entity_id)) is None or entry.platform != DOMAIN
         ]
 
-    def _schedule(self, config: dict[str, Any]) -> tuple[bool | None, float | None]:
-        """Whether the room's weekly schedule is on, and the temperature its block gives."""
-        state = self.hass.states.get(config.get(ROOM_SCHEDULE) or "")
-        if state is None or state.state not in ("on", "off"):
-            return None, None
+    def _update_days_off(self, now: datetime) -> None:
+        """Today is a day off when the workday sensor says so: it follows the weekend's plan. Remembered
+        for the night after it, when the sensor speaks of the next day."""
+        today = now.date()
+        state = self.hass.states.get(self.coordinator.options.get(CONF_WORKDAY) or "")
+        if state is not None and state.state == "off" and today.weekday() < 5:
+            self.days_off.add(today)
+        elif state is None or state.state == "on":
+            self.days_off.discard(today)
+        self.days_off = {day for day in self.days_off if today - day <= timedelta(days=1)}
+
+    def special_days(self) -> dict[date, int]:
+        """The days that follow another weekday's plan."""
+        index = WEEKDAYS.index(self.coordinator.options[CONF_DAY_OFF_PLAN])
+        return {day: index for day in self.days_off}
+
+    def _ahead(
+        self,
+        now: datetime,
+        data: DegreeDealerData,
+        room: RoomControl,
+        house: HousePlan,
+        night: Night | None,
+        level: Level,
+        floor: float | None,
+        temperature: float | None,
+        status: RoomStatus | None,
+    ) -> tuple[Level, str] | None:
+        """The weekly plan's next temperature, when it is time to act on it: heat up before the house is home
+        again, or stop before it leaves. Once begun it goes on until the change; a change by hand from
+        before keeps it from beginning."""
+        options, special = self.coordinator.options, self.special_days()
+        change: Change | None = None
+        if options[CONF_PREHEAT] or options[CONF_EARLY_STOP]:
+            if night is None:
+                change = next_change(house, now, special)
+                if change is not None and data.window is not None and now < data.window[0] <= change.at:
+                    change = None  # the plan waits during the night
+            else:
+                # the evening's temperature stays until the night ends: the first change is the morning's
+                change = Change(night.end.astimezone(UTC), level_at(house, night.end, special))
+        kind = None
+        if change is not None:
+            current, following = plan_temperature(room, level, floor), plan_temperature(room, change.level, floor)
+            begun = room.ahead is not None and room.ahead_at == change.at.isoformat() and options[room.ahead]
+            # still the same way: a day off found out about at midnight has another morning
+            if begun and following != current and (following > current) == (room.ahead == PREHEAT):
+                kind = room.ahead
+            elif room.override is None and room.boost is None:
+                rate = status.heat_up_rate if status is not None and status.heat_up_rate else data.heat_up_rate
+                cooling = status.time_constant if status is not None and status.time_constant else data.time_constant
+                fast = None
+                if status is not None and status.fast_drop is not None and status.fast_time_constant is not None:
+                    fast = (status.fast_drop, status.fast_time_constant)
+                kind = act_ahead(
+                    (change.at - now).total_seconds() / 3600,
+                    current,
+                    following,
+                    temperature,
+                    self._outdoor(data, now),
+                    rate,
+                    recovery_lead(data.dead_time),
+                    cooling,
+                    fast,
+                    bool(options[CONF_PREHEAT]),
+                    # the night plan sets back itself
+                    bool(options[CONF_EARLY_STOP]) and night is None,
+                )
+        if kind is None or change is None:
+            room.ahead = room.ahead_at = None
+            return None
+        room.ahead, room.ahead_at = kind, change.at.isoformat()
+        return change.level, kind
+
+    def _outdoor(self, data: DegreeDealerData, now: datetime) -> float | None:
+        """The outdoor temperature the heating may be stopped by: not from a sensor that hangs."""
+        entity_id = self.coordinator.options.get(CONF_OUTDOOR)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN) and now - state.last_reported > SENSOR_SILENT:
+            return None
+        return data.outdoor
+
+    def _distance(self) -> float | None:
+        """How far away the nearest person is, in km."""
+        state = self.hass.states.get(self.coordinator.options.get(CONF_DISTANCE) or "")
         try:
-            block = float(state.attributes[ATTR_TEMPERATURE])
-        except (KeyError, TypeError, ValueError):
-            return state.state == "on", None
-        block = TemperatureConverter.convert(block, self.hass.config.units.temperature_unit, UnitOfTemperature.CELSIUS)
-        return state.state == "on", clamp(block, 5.0, 30.0)
+            value = float(state.state)  # type: ignore[union-attr]
+            unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)  # type: ignore[union-attr]
+            distance = DistanceConverter.convert(value, unit, UnitOfLength.KILOMETERS)
+        except (AttributeError, TypeError, ValueError, HomeAssistantError):
+            return None
+        return distance if 0 <= distance < 50000 else None
 
     def _update_presence(self, now: datetime) -> None:
-        entity_id = self.coordinator.options.get(CONF_PRESENCE)
-        state = self.hass.states.get(entity_id) if entity_id else None
-        gone = is_away(entity_id, state.state) if state is not None else None
-        if not entity_id or gone is False:
+        entity_ids = presence_entities(self.coordinator.options)
+        states = [self.hass.states.get(entity_id) for entity_id in entity_ids]
+        away = [is_away(state.entity_id, state.state) if state is not None else None for state in states]
+        # one at home is enough; nobody is only known when every one of them answers
+        gone = False if False in away else None if None in away else True
+        if not entity_ids or gone is False:
             self.away = False
             if gone is False:
                 self.home_until = None
-        elif gone and now - state.last_changed >= AWAY_DELAY:
+        elif gone and now - max(state.last_changed for state in states if state is not None) >= AWAY_DELAY:
             self.away = True
         # no answer, or not gone for long: as it was (a restart must not call the house home or away),
         # but no answer for hours must not keep a house cold that somebody has come home to
-        self._silent_since = (self._silent_since or now) if entity_id and gone is None else None
+        self._silent_since = (self._silent_since or now) if entity_ids and gone is None else None
         if self._silent_since is not None and now - self._silent_since >= PRESENCE_SILENT:
             self.away = False
         if self.home_until is not None and now >= self.home_until:
             self.home_until = None
+        if self.away and self.mode == MODE_AUTO:
+            self.approach.update(now, self._distance(), float(self.coordinator.options[CONF_HOME_DISTANCE]))
+        else:
+            self.approach.reset()
 
     def _update_holiday(self, now: datetime, data: DegreeDealerData) -> None:
         """End the holiday early enough for the house to be warm when it ends."""
@@ -284,27 +409,31 @@ class ThermostatController:
         if now >= self.holiday_end - timedelta(hours=lead):
             self.mode, self.home_until, self.holiday_end = MODE_AUTO, self.holiday_end + ARRIVAL_GRACE, None
 
-    def _away(self) -> tuple[float | None, str]:
-        options = self.coordinator.options
+    def _away(self) -> str | None:
+        """Why the house is kept lower for nobody being home, or None."""
         if self.mode == MODE_HOLIDAY:
-            return float(options[CONF_HOLIDAY_TEMPERATURE]), "holiday"
-        if self.mode == MODE_AWAY or (self.mode == MODE_AUTO and self.away and self.home_until is None):
-            return float(options[CONF_AWAY_TEMPERATURE]), "away"
-        return None, "away"
+            return "holiday"
+        if self.mode == MODE_AWAY or (
+            self.mode == MODE_AUTO and self.away and self.home_until is None and self.approach.since is None
+        ):
+            return "away"
+        return None
 
-    def _first_temperatures(self, area_id: str, room: RoomControl, night: bool) -> None:
-        """A new room keeps the day temperature its thermostats have now, or had last."""
-        if room.comfort is None:
+    def _first_offset(self, area_id: str, room: RoomControl, day: float, night: bool) -> None:
+        """A new room keeps the temperature its thermostats have now, or had last: its offset from the plan."""
+        if room.offset is None:
+            current = room.comfort
             reading = self._readings.get(area_id)
-            current = None if night or reading is None or reading.heating_off else reading.setpoint
+            if current is None and not night and reading is not None and not reading.heating_off:
+                current = reading.setpoint
             if current is None or current < DROP_SETPOINT_MIN:
                 # the room's own, never the house's mean: a bedroom is not a bathroom
                 current = self.coordinator.learner.room(area_id).day_setpoint
             # not known yet (the thermostats are not there): wait rather than guess
             if current is not None:
-                room.comfort = clamp(round(current * 2) / 2, 5.0, 30.0)
-        if room.reduced is None and room.comfort is not None:
-            room.reduced = max(room.comfort - DEFAULT_REDUCED, 5.0)
+                room.offset = clamp(round((current - day) * 2) / 2, -OFFSET_MAX, OFFSET_MAX)
+        if room.offset is not None:
+            room.comfort = clamp(day + room.offset, 5.0, 30.0)
 
     # -- control ----------------------------------------------------------------------
 
@@ -317,19 +446,27 @@ class ThermostatController:
                 self._readings = {room[ROOM_AREA]: reading for room, reading in readings}
             self._update_presence(now)
             self._update_holiday(now, data)
+            self.summer.update(now, self._outdoor(data, now), float(self.coordinator.options[CONF_SUMMER_TEMPERATURE]))
+            self._update_days_off(now)
+            house, special = house_plan(self.coordinator.options), self.special_days()
             night = None
             # from the time now: the last calculation may be from before the night started or ended
             if data.window is not None and data.window[0] <= now < data.window[1]:
                 plan = data.night_plan or {}
                 recovery = dt_util.parse_datetime(plan.get("recovery_start") or "")
-                night = Night(data.window[0], data.window[1], float(plan.get("depth") or 0.0), recovery)
+                night = Night(data.window[0], data.window[1], float(plan.get("depth") or 0.0), recovery, night_base(house, data.window[0], special))
+            level = level_at(house, now if night is None else night.start - timedelta(minutes=1), special)
+            if night is not None:
+                # the night sets back from the evening's day temperature; an away period ends as it starts
+                level = Level(False, level.day, level.day)
+            morning = level_at(house, night.end, special) if night is not None else None
             status = {room.area_id: room for room in data.rooms}
             if self._writing():
                 self._release_removed()
             calls = self._hand_back(now) if self.ready else []
             for config in controlled_rooms(self.coordinator.options):
                 area_id = config[ROOM_AREA]
-                calls += self._control_room(now, data, config, self.room(area_id), night, status.get(area_id))
+                calls += self._control_room(now, data, config, self.room(area_id), house, level, morning, night, status.get(area_id))
             if calls:
                 # stored first: after a crash the setpoints sent must not look like changes by hand
                 await self.async_save()
@@ -344,6 +481,9 @@ class ThermostatController:
         data: DegreeDealerData,
         config: dict[str, Any],
         room: RoomControl,
+        house: HousePlan,
+        level: Level,
+        morning: Level | None,
         night: Night | None,
         status: RoomStatus | None,
     ) -> list[Any]:
@@ -351,30 +491,56 @@ class ThermostatController:
         options = self.coordinator.options
         area_id = config[ROOM_AREA]
         reading = self._readings.get(area_id)
-        self._first_temperatures(area_id, room, night is not None)
+        self._first_offset(area_id, room, level.day, night is not None)
         if room.comfort is None:
             return []
-        away, away_reason = self._away()
-        schedule_on, block = self._schedule(config)
-        floor = hold_floor(room, status.mould_min_temperature if status is not None else None, now)
+        away_reason = self._away()
+        away = None
+        if away_reason == "away":
+            day = plan_date(house, now)
+            away = house.away[self.special_days().get(day, day.weekday())] + (room.offset or 0.0)
+        elif away_reason == "holiday":
+            away = float(options[CONF_HOLIDAY_TEMPERATURE])
+        temperature = reading.temperature if reading is not None else None
+        floor = hold_floor(room, status.mould_min_temperature if status is not None else None, now, night is not None)
         # a running night keeps the limit it was fixed with
         fixed = (data.night_plan or {}).get("lowest_room_temperature") if night is not None else None
         lowest = float(options[CONF_MIN_ROOM_TEMP] if fixed is None else fixed)
-        plan = plan_room(room, now, schedule_on, block, night, away, away_reason, floor, lowest)
-        if room.override is not None and room.override_key is None:
-            room.override_key = plan.key  # just set: until this plan's next change
-        if room.override is not None and room.override_key != plan.key:
-            room.override = room.override_key = None
+        plan = plan_room(
+            room,
+            now,
+            level,
+            night,
+            away,
+            away_reason or "",
+            floor,
+            lowest,
+            self._ahead(now, data, room, house, night, level, floor, temperature, status),
+            self._summer(area_id, temperature, max(lowest, floor or lowest)),
+            morning,
+        )
+        held = hold_override(room, plan, now, options[CONF_OVERRIDE_MODE], float(options[CONF_OVERRIDE_HOURS]))
+        boost = hold_boost(room, now)
         self.plans[area_id] = plan
-        temperature = reading.temperature if reading is not None else None
         target = step_up(room, plan, now, temperature, options[CONF_RECOVERY_MODE] == RECOVERY_STEPS)
-        set_target(room, room.override if room.override is not None else target, now)
+        set_target(room, next((value for value in (boost, held) if value is not None), target), now)
+        # the heating is stopped, unless somebody wants the room warm
+        resting = plan.reason == "summer" and boost is None and held is None
         if not self.enabled:
             # nothing was sent: what the thermostats show later is not a change by hand
             room.thermostats = {}
             return []
 
         window_open = reading is not None and reading.window_open
+        if (
+            options[CONF_DROP_LOWERS]
+            and not config.get(ROOM_OPENINGS)
+            and status is not None
+            and status.window_drop
+            and temperature is not None
+            and temperature > max(lowest, floor or lowest)
+        ):
+            window_open = True  # by the fall of the temperature: half an hour after the last one
         if not self._writing():
             return []
         states = {}
@@ -382,23 +548,42 @@ class ThermostatController:
             state = self.hass.states.get(entity_id)
             if state is not None and self._heats(state):
                 states[entity_id] = state
-        if not window_open:
-            self._take_manual(room, states, plan, now)
+        exercising = exercise(
+            room,
+            now,
+            bool(options[CONF_EXERCISE]) and bool(states) and room.enabled and not window_open,
+            any(other is not room and other.exercise_since is not None for other in self.rooms.values()),
+            reading.valve_min if reading is not None else None,
+        )
+        if not window_open and not exercising:
+            self._take_manual(room, states, plan, now, resting)
+            resting = resting and room.override is None
         exact = room.target
-        if options[CONF_REGULATION] and room.enabled and room.target is not None:
+        if options[CONF_REGULATION] and room.enabled and not resting and room.target is not None:
             offset = regulate(
-                room, now, self._trusted(reading, now), reading.demand if reading else None, window_open or status is not None and (status.window_open or status.extra_heat)
+                room, now, self._trusted(reading, now), reading.demand if reading else None, window_open or exercising or status is not None and (status.window_open or status.extra_heat)
             )
             exact = room.target + offset
-        if window_open or not room.enabled:
+        at_once = window_open or resting or not room.enabled
+        if at_once:
             exact = FROST
-        at_once = window_open or not room.enabled
+        if exercising and exact is not None:
+            warmest = max(exact, room.target or exact, temperature if temperature is not None else exact)
+            exact, at_once = min(warmest + EXERCISE_RAISE, TARGET_MAX), True
         return [
             self._async_send(entity_id, wanted, unit, state)
             for entity_id, state in states.items()
-            if (sent := self._decide(entity_id, room, state, exact, at_once, now)) is not None
+            if (sent := self._decide(entity_id, room, state, exact, at_once, now, exercising)) is not None
             for wanted, unit in (sent,)
         ]
+
+    def _summer(self, area_id: str, temperature: float | None, lowest: float) -> bool:
+        """Whether the room's heating rests for the summer. A room that gets too cold is heated all the same,
+        and so is one without a temperature: nobody would notice."""
+        if not self.coordinator.options[CONF_SUMMER_STOP] or not self.summer.active or temperature is None:
+            return False
+        resting = (plan := self.plans.get(area_id)) is not None and plan.reason == "summer"
+        return temperature >= lowest + (0.0 if resting else 0.5)
 
     @staticmethod
     def _heats(state: State) -> bool:
@@ -444,34 +629,47 @@ class ThermostatController:
         except (KeyError, TypeError, ValueError):
             return None
 
-    def _take_manual(self, room: RoomControl, states: dict[str, State], plan: Plan, now: datetime) -> None:
+    def _take_manual(self, room: RoomControl, states: dict[str, State], plan: Plan, now: datetime, resting: bool) -> None:
         """A setpoint changed at the thermostat (or in its app) moves the room's target as much, until
         the plan's next change. One below 10 °C is the thermostat's own window mode or frost: it is
-        left alone and is no wish for a 5 °C room."""
+        left alone and is no wish for a 5 °C room. resting: the heating is stopped for the summer, so a
+        thermostat turned up from Degree Dealer's own frost setpoint is a wish for that temperature."""
         if not room.enabled or room.target is None:
             return
         for entity_id, state in states.items():
             thermostat = room.thermostats.get(entity_id)
             reported = self._reported(state)
-            if thermostat is None or thermostat.sent is None or reported is None:
+            if thermostat is None or thermostat.sent is None or thermostat.exercise or reported is None:
                 continue
             unit, step, _, _ = self._limits(state)
             if not changed_by_hand(thermostat, now, reported, step):
                 continue
             shown = TemperatureConverter.convert(reported, unit, UnitOfTemperature.CELSIUS)
             was = TemperatureConverter.convert(thermostat.sent, unit, UnitOfTemperature.CELSIUS)
-            if shown < DROP_SETPOINT_MIN or was < DROP_SETPOINT_MIN:
+            if shown < DROP_SETPOINT_MIN or (was < DROP_SETPOINT_MIN and not resting) or self._opened_late(thermostat, reported, step, now):
                 continue
             # from the target it was sent for: the plan may have changed since
-            target = thermostat.target if thermostat.target is not None else room.target
+            target = was if was < DROP_SETPOINT_MIN else thermostat.target if thermostat.target is not None else room.target
             thermostat.sent, thermostat.sent_at = reported, now.isoformat()
             thermostat.confirmed, thermostat.pending, thermostat.asked = True, [], None
             self._override(room, round(target + shown - was, 2), plan, now)
             thermostat.target = room.target
             return  # the room's other thermostats follow
 
+    @staticmethod
+    def _opened_late(thermostat: ThermostatState, reported: float, step: float, now: datetime) -> bool:
+        """It shows the valve exercise's setpoint after the exercise: Degree Dealer's own, taken late."""
+        at = dt_util.parse_datetime(thermostat.opened_at or "")
+        return (
+            thermostat.opened is not None
+            and at is not None
+            and now - at < FROST_LATE
+            and abs(reported - thermostat.opened) < step / 2 + 0.01
+            and thermostat.frost_tries < MAX_TRIES
+        )
+
     def _decide(
-        self, entity_id: str, room: RoomControl, state: State, exact: float, at_once: bool, now: datetime
+        self, entity_id: str, room: RoomControl, state: State, exact: float, at_once: bool, now: datetime, exercising: bool = False
     ) -> tuple[float, str] | None:
         reported = self._reported(state)
         if reported is None:
@@ -485,8 +683,14 @@ class ThermostatController:
         # was starting as the target changed; below frost: the window is closed or the room on again
         planned = at_once or thermostat.target != room.target or (thermostat.sent is not None and thermostat.sent < frost)
         own_schedule = state.state == HVACMode.AUTO and HVACMode.HEAT in (state.attributes.get(ATTR_HVAC_MODES) or [])
-        if thermostat.sent is None and own_schedule:
-            # taken over from its own schedule, also when it shows the right setpoint just now
+        if (thermostat.sent is None and own_schedule) or thermostat.exercise != exercising:
+            # taken over from its own schedule, also when it shows the right setpoint just now; or the valve
+            # exercise begins or ends, whatever the thermostat shows
+            thermostat.exercise = exercising
+            if exercising:
+                thermostat.opened, thermostat.opened_at, thermostat.frost_tries = wanted, now.isoformat(), 0
+            if exact == FROST:
+                thermostat.frost_at, thermostat.frost_tries = now.isoformat(), 0
             mark_sent(thermostat, now, wanted, step, reported)
             thermostat.target = room.target
             return wanted, unit
@@ -505,7 +709,7 @@ class ThermostatController:
                 and abs(reported - to_step(TemperatureConverter.convert(FROST, UnitOfTemperature.CELSIUS, unit), step, low, high)) < step / 2 + 0.01
                 and thermostat.frost_tries < MAX_TRIES
             )
-            if late:
+            if late or self._opened_late(thermostat, reported, step, now):
                 thermostat.frost_tries += 1  # a few times: one that stays there is in its own frost mode
             elif not (was < DROP_SETPOINT_MIN <= shown and exact > DROP_SETPOINT_MIN):
                 return None
@@ -594,7 +798,8 @@ class ThermostatController:
     # -- changes by the user ----------------------------------------------------------
 
     def _override(self, room: RoomControl, target: float, plan: Plan, now: datetime) -> None:
-        room.override, room.override_key = clamp(target, 5.0, 30.0), plan.key
+        set_override(room, now, target, plan.key)
+        assert room.override is not None
         set_target(room, room.override, now)
         note_manual(room, now, room.override, plan.reason)
 
@@ -634,7 +839,8 @@ class ThermostatController:
             shown = [value for value in (known.sent, *known.pending, reported) if value is not None]
             self.handing[entity_id] = HandBack(room.comfort, dt_util.now().isoformat(), shown, not known.confirmed)
         if not keep:
-            room.override = room.override_key = None
+            clear_override(room)
+            room.exercise_since = None
 
     def _release_removed(self) -> None:
         """Rooms and thermostats taken out of the control in the settings are handed back too."""
@@ -661,19 +867,32 @@ class ThermostatController:
             if room.target is None or abs(target - room.target) > 0.01:
                 note_manual(room, dt_util.now(), target, plan.reason)
             # bound to the plan as the update works it out: this one may be from before a change
-            room.override, room.override_key = clamp(target, 5.0, 30.0), None
+            set_override(room, dt_util.now(), target, None)
         await self._async_changed()
 
     async def async_resume_plan(self, area_id: str) -> None:
-        room = self.room(area_id)
-        room.override = room.override_key = None
+        clear_override(self.room(area_id))
+        await self._async_changed()
+
+    async def async_set_boost(self, area_id: str, on: bool) -> None:
+        """Extra heat for the chosen time, from the room's target now; then back to what it was."""
+        room, options = self.room(area_id), self.coordinator.options
+        if not on:
+            room.boost = room.boost_until = None
+        elif room.boost is None:
+            plan = self.plans.get(area_id)
+            # the heating may rest (frost): then from the day temperature
+            base = room.target if room.target is not None and room.target >= DROP_SETPOINT_MIN and (plan is None or plan.reason != "off") else room.comfort
+            if base is not None:
+                room.boost = clamp(base + float(options[CONF_BOOST_RAISE]), 5.0, TARGET_MAX)
+                room.boost_until = (dt_util.now() + timedelta(minutes=float(options[CONF_BOOST_MINUTES]))).isoformat()
         await self._async_changed()
 
     async def async_set_room_enabled(self, area_id: str, enabled: bool) -> None:
         self.room(area_id).enabled = enabled
         await self._async_changed()
 
-    async def async_set_temperature(self, area_id: str, key: str, value: float) -> None:
-        """The room's day (comfort) or reduced temperature."""
-        setattr(self.room(area_id), key, value)
+    async def async_set_offset(self, area_id: str, offset: float) -> None:
+        """How much warmer than the weekly plan the room is kept."""
+        self.room(area_id).offset = offset
         await self._async_changed()

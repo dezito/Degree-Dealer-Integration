@@ -8,15 +8,29 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorEntityDescription, SensorStateClass
 from homeassistant.const import UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
+from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import DegreeDealerConfigEntry
-from .const import CONF_CONTROL_MODE, CONF_MIN_ROOM_TEMP, CONF_SURFACE_FACTOR, CONTROL_RETURN, CONTROL_SUPPLY
+from .const import (
+    CONF_CONTROL_MODE,
+    CONF_MIN_ROOM_TEMP,
+    CONF_SURFACE_FACTOR,
+    CONTROL_RETURN,
+    CONTROL_SUPPLY,
+    DOMAIN,
+    WEEK_KEYS,
+    night_times,
+)
 from .coordinator import DegreeDealerCoordinator, DegreeDealerData
-from .entity import DegreeDealerEntity
+from .entity import DegreeDealerAdminEntity, DegreeDealerEntity
+from .model import in_window, night_times_error
 from .mould import MOULD_LIMIT, MOULD_WATCH
 from .nights import TEST_NIGHTS
+from .weekly import house_plan, level_at, parse_week, show_week
 
 # the entities read the coordinator's data and change only the integration's own settings
 PARALLEL_UPDATES = 0
@@ -404,6 +418,48 @@ async def async_setup_entry(
         for description in SENSORS
         if description.control_modes is None or mode in description.control_modes
     )
+    async_add_entities([WeeklyPlanSensor(coordinator)])
+
+
+class WeeklyPlanSensor(DegreeDealerAdminEntity, SensorEntity):
+    """The house's weekly plan: what it gives now, and the plan itself, changed with the action set_weekly_plan."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["day", "night", "away"]
+    _unrecorded_attributes = frozenset({"week"})
+
+    def __init__(self, coordinator: DegreeDealerCoordinator) -> None:
+        super().__init__(coordinator, "weekly_plan")
+
+    @property
+    def native_value(self) -> str:
+        now, plan = dt_util.now(), house_plan(self.coordinator.options)
+        if in_window(now, plan.starts, plan.ends):
+            return "night"
+        return "away" if level_at(plan, now, self.coordinator.control.special_days()).away else "day"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        units = self.hass.config.units
+        return {
+            "week": show_week(
+                house_plan(self.coordinator.options), lambda value: round(units.temperature(value, UnitOfTemperature.CELSIUS), 1)
+            )
+        }
+
+    async def async_set_weekly_plan(self, days: dict[str, Any]) -> None:
+        await self._async_require_admin()
+        unit, entry = self.hass.config.units.temperature_unit, self.coordinator.entry
+        try:
+            options = parse_week(
+                self.coordinator.options, days, lambda value: TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+            )
+        except (TypeError, ValueError) as err:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="week_invalid") from err
+        if error := night_times_error(*night_times(options)):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key=error)
+        changed = {key: options[key] for key in WEEK_KEYS if key in options}
+        self.hass.config_entries.async_update_entry(entry, options={**entry.options, **changed})
 
 
 class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):

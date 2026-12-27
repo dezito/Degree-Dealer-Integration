@@ -38,11 +38,11 @@ from .const import (
     CONTROL_RETURN,
     CONTROL_SUPPLY,
     DOMAIN,
+    MESSAGE_KEYS,
     ROOM_AREA,
     ROOM_CLIMATES,
     ROOM_CONTROL,
     ROOM_EXCLUDE,
-    ROOM_SCHEDULE,
     ROOM_HUMIDITY,
     ROOM_MOTION,
     ROOM_OPENINGS,
@@ -72,6 +72,7 @@ SENSOR_KEYS = (
     "mould_risk",
     "problems",
     "learning_days",
+    "weekly_plan",
 )
 _TEXT = re.compile(r"\[\[(\w+)\]\]")
 
@@ -344,6 +345,7 @@ SETBACK = (
 {% if states(e) in ['unknown', 'unavailable'] %}{% if not m and states(e) == 'unknown' and state_attr(e, 'window_start') is not none %}**[[setback_no_plan]]**{% endif %}
 {% elif mode == 'test' or pm == 'test' %}**[[setback_test]]: {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or 'K' }}**
 {% elif states(e) | float(0) > 0 %}**[[setback_worth_it]]: {{ states(e) }} {{ state_attr(e, 'unit_of_measurement') or 'K' }}**
+{% elif mode == 'plan' or pm == 'plan' %}**[[setback_none]]**
 {% else %}**[[setback_not_worth_it]]**
 {% endif %}
 {% if m %}**[[setback_learning]]**
@@ -357,7 +359,7 @@ SETBACK = (
 
 | | |
 |---|---|
-| [[setback_mode]] | {% if mode == 'test' %}[[mode_test]]{% elif mode == 'advice' %}[[mode_advice]]{% elif mode == 'preview' %}[[mode_preview]]{% if pm == 'test' %} ([[mode_test]]){% endif %}{% else %}-{% endif %} |
+| [[setback_mode]] | {% if mode == 'test' %}[[mode_test]]{% elif mode == 'plan' %}[[mode_plan]]{% elif mode == 'advice' %}[[mode_advice]]{% elif mode == 'preview' %}[[mode_preview]]{% if pm == 'test' %} ([[mode_test]]){% endif %}{% else %}-{% endif %} |
 | [[setback_window]] | {% if state_attr(e, 'window_start') and state_attr(e, 'window_end') %}{{ as_timestamp(state_attr(e, 'window_start')) | timestamp_custom('%H:%M') }} - {{ as_timestamp(state_attr(e, 'window_end')) | timestamp_custom('%H:%M') }}{% else %}-{% endif %} |
 | [[comfort]] | {{ dc(state_attr(e, 'comfort_temperature'), f) }} |
 | [[outdoor]] | {{ dc(state_attr(e, 'outdoor_temperature'), f) }}{% if state_attr(e, 'outdoor_source') == 'forecast' %} ([[outdoor_forecast]]){% elif state_attr(e, 'outdoor_source') == 'current' %} ([[outdoor_now]]){% endif %} |
@@ -504,7 +506,7 @@ CONTROL_ENTITIES = (
     ("switch", "control_thermostats"),
     ("select", "house_mode"),
     ("datetime", "holiday_end"),
-    ("number", "away_temperature"),
+    ("select", "night_mode"),
     ("number", "holiday_temperature"),
     ("select", "recovery_mode"),
     ("switch", "room_regulation"),
@@ -512,14 +514,33 @@ CONTROL_ENTITIES = (
 SETBACK_ENTITIES = (("number", "min_saving"), ("number", "max_setback"), ("number", "min_room_temperature"))
 # the Settings view: the heading's text, its icon and the entities
 SETTINGS_SECTIONS = (
-    ("section_control", "mdi:thermostat-auto", (*CONTROL_ENTITIES, ("select", "presence_entity_id"))),
+    ("section_control", "mdi:thermostat-auto", CONTROL_ENTITIES),
+    (
+        "section_automation",
+        "mdi:calendar-sync",
+        (
+            ("switch", "preheat"),
+            ("switch", "early_stop"),
+            ("select", "override_mode"),
+            ("number", "override_hours"),
+            ("number", "boost_raise"),
+            ("number", "boost_minutes"),
+            ("switch", "summer_stop"),
+            ("number", "summer_temperature"),
+            ("switch", "window_drop_lowers"),
+            ("switch", "valve_exercise"),
+            ("select", "distance_entity_id"),
+            ("number", "home_distance"),
+            ("select", "workday_entity_id"),
+            ("select", "day_off_plan"),
+        ),
+    ),
+    ("section_messages", "mdi:bell-outline", tuple(zip(("select", "switch", "switch"), MESSAGE_KEYS))),
     (
         "section_economy",
         "mdi:cash",
         (
             ("switch", "explore_setback"),
-            ("time", "night_start"),
-            ("time", "night_end"),
             *SETBACK_ENTITIES,
             ("number", "setpoint_margin"),
             ("number", "surface_temperature_factor"),
@@ -546,8 +567,14 @@ SETTINGS_SECTIONS = (
     ),
 )
 SETTINGS_ENTITIES = tuple(dict.fromkeys(item for _, _, items in SETTINGS_SECTIONS for item in items))
-ROOM_ENTITIES = (("climate", "room"), ("number", "day_temperature"), ("number", "reduced_temperature"))
-ROOM_SETTINGS = (("select", ROOM_SCHEDULE), ("switch", ROOM_CONTROL), ("switch", ROOM_EXCLUDE))
+# "Read more" of a section of the settings, besides the general one in the first
+SETTINGS_HELP = {"section_automation": "help_automation", "section_messages": "help_messages"}
+ROOM_ENTITIES = (
+    ("climate", "room"),
+    ("switch", "boost"),
+    ("number", "offset"),
+)
+ROOM_SETTINGS = (("switch", ROOM_CONTROL), ("switch", ROOM_EXCLUDE))
 
 
 def build_dashboard(
@@ -652,18 +679,26 @@ def build_dashboard(
     }
     views = [overview, rooms_view]
     settings = [
-        {"type": "grid", "cards": [_heading(texts[title], icon), *cards]}
+        {"type": "grid", "cards": [_heading(texts[title], icon), *([_read_more(texts, SETTINGS_HELP[title])] if title in SETTINGS_HELP else []), *cards]}
         for title, icon, items in SETTINGS_SECTIONS
         if (cards := _status([sensors.get(key) for _, key in items], own=True))
     ]
     settings += [
         {"type": "grid", "cards": [_heading(room["name"], "mdi:door"), *cards]}
         for room in rooms
-        # the day and reduced temperature, then the room's settings
+        # the room's temperatures and boost, then its settings
         if (cards := _status([*room.get("control", [])[1:], *room.get("settings", [])], own=True))
     ]
+    if settings and sensors.get("weekly_plan"):
+        # the plan's times and temperatures are entities too; the card has them all
+        card = {"type": f"{CARD}weekly-plan-card", "entity": sensors["weekly_plan"]}
+        cards = [_heading(texts["section_week"], "mdi:calendar-week"), _read_more(texts, "help_week"), card]
+        settings.insert(1, {"type": "grid", "cards": cards})
     if settings:
-        settings[0]["cards"].insert(1, _read_more(texts, "help_settings"))
+        # in the first section without its own (a house without thermostats begins with the messages)
+        own = {texts[title] for title in SETTINGS_HELP}
+        first = next((section for section in settings if section["cards"][0].get("heading") not in own), settings[0])
+        first["cards"].insert(1, _read_more(texts, "help_settings"))
         views.append({"type": "sections", "title": texts["view_settings"], "path": "settings", "icon": "mdi:cog", "max_columns": 4, "sections": settings})
     if debug:
         views.append(dict(DEBUG_VIEW))

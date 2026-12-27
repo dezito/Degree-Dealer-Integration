@@ -58,8 +58,7 @@
           "motion_entity_ids": "Beweging en aanwezigheid",
           "humidity_entity_ids": "Vochtigheidssensoren",
           "exclude_from_supply": "Buiten het advies houden",
-          "control_thermostats": "Thermostaten bedienen",
-          "schedule_entity_id": "Weekschema"
+          "control_thermostats": "Thermostaten bedienen"
         },
         "data_description": {
           "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
@@ -69,8 +68,7 @@
           "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
           "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
           "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is.",
-          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit.",
-          "schedule_entity_id": "Een schema-helper (Instellingen → Apparaten en diensten → Helpers). Aan: dagtemperatuur, of de temperatuur in de extra gegevens van het blok (temperature: 22). Uit: verlaagde temperatuur. Zonder schema houdt de kamer buiten de nacht de dagtemperatuur aan."
+          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit."
         }
       },
       "meter": {
@@ -102,8 +100,6 @@
           "min_room_temperature": "Laagste kamertemperatuur",
           "surface_temperature_factor": "Temperatuurfactor van het koudste oppervlak",
           "max_setback": "Grootste verlaging",
-          "night_start": "Nacht begint",
-          "night_end": "Nacht eindigt",
           "manual_heat_loss_coefficient": "Warmteverliescoëfficiënt (W/K)",
           "setpoint_margin": "Marge gewenste temperatuur",
           "aconto_per_month": "Voorschot per maand",
@@ -117,7 +113,6 @@
           "min_room_temperature": "De verlaging laat de kamers nooit onder dit niveau zakken (schimmel en comfort).",
           "surface_temperature_factor": "Voor het schimmelrisico: waar de koudste hoek ligt tussen de buiten- (0) en de kamertemperatuur (1). 0,7 is het minimum van de bouwvoorschriften en past bij de meeste huizen; verlaag hem bij koude hoeken en koudebruggen (een ouder huis), een nieuw, goed geïsoleerd huis kan 0,8 gebruiken.",
           "max_setback": "Grootste verlaging in K onder de comforttemperatuur.",
-          "night_end": "De kamers moeten op dit tijdstip weer op comforttemperatuur zijn.",
           "manual_heat_loss_coefficient": "0 om hem uit de meterdata te leren. Stel hem in als je geen meterdata hebt of de waarde kent.",
           "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud.",
           "aconto_per_month": "Wat je elke maand als voorschot voor de warmte van het jaar aan de leverancier betaalt. 0 als je geen voorschot betaalt; dan wordt geen verrekening getoond.",
@@ -128,18 +123,10 @@
         "title": "Thermostaatregeling",
         "description": "Hoe Degree Dealer de thermostaten bedient. Er wordt niets naar ze geschreven totdat je de schakelaar **Thermostaten bedienen** aanzet.",
         "data": {
-          "recovery_mode": "Opwarmen na de nacht",
-          "room_regulation": "Kamerregeling",
-          "presence_entity_id": "Aanwezigheid",
-          "away_temperature": "Afwezigheidstemperatuur",
-          "holiday_temperature": "Vakantietemperatuur"
+          "presence_entity_id": "Aanwezigheid"
         },
         "data_description": {
-          "recovery_mode": "In stappen gaan de kleppen niet allemaal tegelijk helemaal open, zodat de retour lager blijft, maar het opwarmen duurt langer en begint eerder.",
-          "room_regulation": "Verschuift het instelpunt van de thermostaten met maximaal 3 K, zodat de eigen temperatuursensor van de kamer het doel bereikt. Alleen in kamers met een sensor naast de thermostaten.",
-          "presence_entity_id": "Als er 30 minuten niemand thuis is, gaan de kamers naar de afwezigheidstemperatuur.",
-          "away_temperature": "Geldt zolang niemand thuis is. Een kamer blijft warmer waar anders schimmel zou groeien.",
-          "holiday_temperature": "Geldt in de huismodus Vakantie. Het opwarmen begint vroeg genoeg voor het einde van de vakantie."
+          "presence_entity_id": "Personen, zones, apparaattrackers of helpers; een of meer. Als er 30 minuten niemand thuis is geweest, gaan de kamers naar de afwezigheidstemperatuur. Eén persoon thuis is genoeg om te verwarmen."
         }
       },
       "dashboard": {
@@ -156,7 +143,6 @@
       "no_areas": "Kies minstens één ruimte.",
       "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
       "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
-      "night_empty": "De nacht moet op verschillende tijdstippen beginnen en eindigen.",
       "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer."
     }
   },
@@ -212,8 +198,7 @@
           "motion_entity_ids": "Beweging en aanwezigheid",
           "humidity_entity_ids": "Vochtigheidssensoren",
           "exclude_from_supply": "Buiten het advies houden",
-          "control_thermostats": "Thermostaten bedienen",
-          "schedule_entity_id": "Weekschema"
+          "control_thermostats": "Thermostaten bedienen"
         },
         "data_description": {
           "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
@@ -223,8 +208,7 @@
           "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
           "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
           "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is.",
-          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit.",
-          "schedule_entity_id": "Een schema-helper (Instellingen → Apparaten en diensten → Helpers). Aan: dagtemperatuur, of de temperatuur in de extra gegevens van het blok (temperature: 22). Uit: verlaagde temperatuur. Zonder schema houdt de kamer buiten de nacht de dagtemperatuur aan."
+          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit."
         }
       },
       "meter": {
@@ -256,8 +240,6 @@
           "min_room_temperature": "Laagste kamertemperatuur",
           "surface_temperature_factor": "Temperatuurfactor van het koudste oppervlak",
           "max_setback": "Grootste verlaging",
-          "night_start": "Nacht begint",
-          "night_end": "Nacht eindigt",
           "manual_heat_loss_coefficient": "Warmteverliescoëfficiënt (W/K)",
           "setpoint_margin": "Marge gewenste temperatuur",
           "aconto_per_month": "Voorschot per maand",
@@ -271,7 +253,6 @@
           "min_room_temperature": "De verlaging laat de kamers nooit onder dit niveau zakken (schimmel en comfort).",
           "surface_temperature_factor": "Voor het schimmelrisico: waar de koudste hoek ligt tussen de buiten- (0) en de kamertemperatuur (1). 0,7 is het minimum van de bouwvoorschriften en past bij de meeste huizen; verlaag hem bij koude hoeken en koudebruggen (een ouder huis), een nieuw, goed geïsoleerd huis kan 0,8 gebruiken.",
           "max_setback": "Grootste verlaging in K onder de comforttemperatuur.",
-          "night_end": "De kamers moeten op dit tijdstip weer op comforttemperatuur zijn.",
           "manual_heat_loss_coefficient": "0 om hem uit de meterdata te leren. Stel hem in als je geen meterdata hebt of de waarde kent.",
           "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud.",
           "aconto_per_month": "Wat je elke maand als voorschot voor de warmte van het jaar aan de leverancier betaalt. 0 als je geen voorschot betaalt; dan wordt geen verrekening getoond.",
@@ -282,18 +263,10 @@
         "title": "Thermostaatregeling",
         "description": "Hoe Degree Dealer de thermostaten bedient. Er wordt niets naar ze geschreven totdat je de schakelaar **Thermostaten bedienen** aanzet.",
         "data": {
-          "recovery_mode": "Opwarmen na de nacht",
-          "room_regulation": "Kamerregeling",
-          "presence_entity_id": "Aanwezigheid",
-          "away_temperature": "Afwezigheidstemperatuur",
-          "holiday_temperature": "Vakantietemperatuur"
+          "presence_entity_id": "Aanwezigheid"
         },
         "data_description": {
-          "recovery_mode": "In stappen gaan de kleppen niet allemaal tegelijk helemaal open, zodat de retour lager blijft, maar het opwarmen duurt langer en begint eerder.",
-          "room_regulation": "Verschuift het instelpunt van de thermostaten met maximaal 3 K, zodat de eigen temperatuursensor van de kamer het doel bereikt. Alleen in kamers met een sensor naast de thermostaten.",
-          "presence_entity_id": "Als er 30 minuten niemand thuis is, gaan de kamers naar de afwezigheidstemperatuur.",
-          "away_temperature": "Geldt zolang niemand thuis is. Een kamer blijft warmer waar anders schimmel zou groeien.",
-          "holiday_temperature": "Geldt in de huismodus Vakantie. Het opwarmen begint vroeg genoeg voor het einde van de vakantie."
+          "presence_entity_id": "Personen, zones, apparaattrackers of helpers; een of meer. Als er 30 minuten niemand thuis is geweest, gaan de kamers naar de afwezigheidstemperatuur. Eén persoon thuis is genoeg om te verwarmen."
         }
       },
       "dashboard": {
@@ -310,7 +283,6 @@
       "no_areas": "Kies minstens één ruimte.",
       "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
       "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
-      "night_empty": "De nacht moet op verschillende tijdstippen beginnen en eindigen.",
       "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer."
     }
   },
@@ -320,12 +292,6 @@
         "return": "Limiet retourtemperatuur (rechtstreeks aangesloten stadsverwarming)",
         "supply": "Aanvoertemperatuur (mengcircuit, warmtewisselaar, ketel, warmtepomp)",
         "none": "Niets: alleen bewaken en adviseren over verlagingen"
-      }
-    },
-    "recovery_mode": {
-      "options": {
-        "steps": "In stappen van 0,5 °C zodra de kamers volgen",
-        "direct": "Direct naar de dagtemperatuur"
       }
     }
   },
@@ -374,6 +340,14 @@
       },
       "problems": {
         "name": "Verwarmingsproblemen"
+      },
+      "weekly_plan": {
+        "name": "Weekplan",
+        "state": {
+          "day": "Dag",
+          "night": "Nacht",
+          "away": "Afwezig"
+        }
       }
     },
     "switch": {
@@ -391,6 +365,30 @@
       },
       "exclude_from_supply": {
         "name": "{room}: Buiten het advies houden"
+      },
+      "boost": {
+        "name": "{room} boost"
+      },
+      "preheat": {
+        "name": "Voorverwarmen"
+      },
+      "early_stop": {
+        "name": "Eerder stoppen"
+      },
+      "summer_stop": {
+        "name": "Zomerstop"
+      },
+      "window_drop_lowers": {
+        "name": "Verlagen bij temperatuurdaling"
+      },
+      "valve_exercise": {
+        "name": "Klepoefening"
+      },
+      "notify_problems": {
+        "name": "Berichten over storingen"
+      },
+      "weekly_report": {
+        "name": "Weekrapport"
       }
     },
     "climate": {
@@ -412,15 +410,6 @@
       }
     },
     "number": {
-      "day_temperature": {
-        "name": "{room} dagtemperatuur"
-      },
-      "reduced_temperature": {
-        "name": "{room} verlaagde temperatuur"
-      },
-      "away_temperature": {
-        "name": "Afwezigheidstemperatuur"
-      },
       "holiday_temperature": {
         "name": "Vakantietemperatuur"
       },
@@ -474,6 +463,87 @@
       },
       "target_return_temperature": {
         "name": "Doel retourtemperatuur"
+      },
+      "offset": {
+        "name": "{room} afwijking"
+      },
+      "summer_temperature": {
+        "name": "Buitentemperatuur voor de zomerstop"
+      },
+      "override_hours": {
+        "name": "Uren dat een handmatige wijziging geldt"
+      },
+      "boost_raise": {
+        "name": "Boost: extra warmte"
+      },
+      "boost_minutes": {
+        "name": "Boost: duur"
+      },
+      "home_distance": {
+        "name": "Opwarmen binnen"
+      },
+      "day_temperature_monday": {
+        "name": "Maandag: dagtemperatuur"
+      },
+      "night_temperature_monday": {
+        "name": "Maandag: nachttemperatuur"
+      },
+      "away_temperature_monday": {
+        "name": "Maandag: afwezigheidstemperatuur"
+      },
+      "day_temperature_tuesday": {
+        "name": "Dinsdag: dagtemperatuur"
+      },
+      "night_temperature_tuesday": {
+        "name": "Dinsdag: nachttemperatuur"
+      },
+      "away_temperature_tuesday": {
+        "name": "Dinsdag: afwezigheidstemperatuur"
+      },
+      "day_temperature_wednesday": {
+        "name": "Woensdag: dagtemperatuur"
+      },
+      "night_temperature_wednesday": {
+        "name": "Woensdag: nachttemperatuur"
+      },
+      "away_temperature_wednesday": {
+        "name": "Woensdag: afwezigheidstemperatuur"
+      },
+      "day_temperature_thursday": {
+        "name": "Donderdag: dagtemperatuur"
+      },
+      "night_temperature_thursday": {
+        "name": "Donderdag: nachttemperatuur"
+      },
+      "away_temperature_thursday": {
+        "name": "Donderdag: afwezigheidstemperatuur"
+      },
+      "day_temperature_friday": {
+        "name": "Vrijdag: dagtemperatuur"
+      },
+      "night_temperature_friday": {
+        "name": "Vrijdag: nachttemperatuur"
+      },
+      "away_temperature_friday": {
+        "name": "Vrijdag: afwezigheidstemperatuur"
+      },
+      "day_temperature_saturday": {
+        "name": "Zaterdag: dagtemperatuur"
+      },
+      "night_temperature_saturday": {
+        "name": "Zaterdag: nachttemperatuur"
+      },
+      "away_temperature_saturday": {
+        "name": "Zaterdag: afwezigheidstemperatuur"
+      },
+      "day_temperature_sunday": {
+        "name": "Zondag: dagtemperatuur"
+      },
+      "night_temperature_sunday": {
+        "name": "Zondag: nachttemperatuur"
+      },
+      "away_temperature_sunday": {
+        "name": "Zondag: afwezigheidstemperatuur"
       }
     },
     "select": {
@@ -501,25 +571,89 @@
           "none": "Niets: alleen bewaken en adviseren over verlagingen"
         }
       },
-      "presence_entity_id": {
-        "name": "Aanwezigheid",
+      "night_mode": {
+        "name": "Nachttemperatuur",
+        "state": {
+          "plan": "Altijd die van het weekplan",
+          "economy": "Alleen zo laag als loont, nooit onder die van het weekplan"
+        }
+      },
+      "override_mode": {
+        "name": "Een handmatige wijziging geldt",
+        "state": {
+          "next_change": "Tot de volgende wijziging van het plan",
+          "hours": "Een aantal uren",
+          "until_resumed": "Tot het plan weer wordt gekozen"
+        }
+      },
+      "day_off_plan": {
+        "name": "Een vrije dag telt als",
+        "state": {
+          "sunday": "Zondag",
+          "saturday": "Zaterdag"
+        }
+      },
+      "distance_entity_id": {
+        "name": "Afstand tot huis",
         "state": {
           "none": "Geen"
         }
       },
-      "schedule_entity_id": {
-        "name": "{room}: Weekschema",
+      "workday_entity_id": {
+        "name": "Werkdagsensor",
+        "state": {
+          "none": "Geen"
+        }
+      },
+      "notify_target": {
+        "name": "Berichten naar",
         "state": {
           "none": "Geen"
         }
       }
     },
     "time": {
-      "night_start": {
-        "name": "Nacht begint"
+      "night_end_monday": {
+        "name": "Maandag: nacht eindigt"
       },
-      "night_end": {
-        "name": "Nacht eindigt"
+      "night_start_monday": {
+        "name": "Maandag: nacht begint"
+      },
+      "night_end_tuesday": {
+        "name": "Dinsdag: nacht eindigt"
+      },
+      "night_start_tuesday": {
+        "name": "Dinsdag: nacht begint"
+      },
+      "night_end_wednesday": {
+        "name": "Woensdag: nacht eindigt"
+      },
+      "night_start_wednesday": {
+        "name": "Woensdag: nacht begint"
+      },
+      "night_end_thursday": {
+        "name": "Donderdag: nacht eindigt"
+      },
+      "night_start_thursday": {
+        "name": "Donderdag: nacht begint"
+      },
+      "night_end_friday": {
+        "name": "Vrijdag: nacht eindigt"
+      },
+      "night_start_friday": {
+        "name": "Vrijdag: nacht begint"
+      },
+      "night_end_saturday": {
+        "name": "Zaterdag: nacht eindigt"
+      },
+      "night_start_saturday": {
+        "name": "Zaterdag: nacht begint"
+      },
+      "night_end_sunday": {
+        "name": "Zondag: nacht eindigt"
+      },
+      "night_start_sunday": {
+        "name": "Zondag: nacht begint"
       }
     }
   },
@@ -566,6 +700,54 @@
     },
     "limits_reversed": {
       "message": "De laagste grens moet lager zijn dan de hoogste."
+    },
+    "room_off": {
+      "message": "De kamer staat uit: zet haar eerst aan."
+    },
+    "week_invalid": {
+      "message": "Het weekplan kan niet worden gebruikt: tijden zijn UU:MM, temperaturen 5-30 °C (41-86 °F), en een afwezigheid moet na het begin eindigen en mag geen andere overlappen. Er kunnen er zes per dag zijn."
+    },
+    "night_overlap": {
+      "message": "Een nacht moet eindigen voordat de volgende begint."
+    },
+    "not_a_weekly_plan": {
+      "message": "Kies de weekplansensor van Degree Dealer."
+    }
+  },
+  "services": {
+    "set_weekly_plan": {
+      "name": "Weekplan instellen",
+      "description": "Wijzigt het weekplan van het huis. Alleen de opgegeven dagen en velden worden gewijzigd. Vereist een beheerder.",
+      "fields": {
+        "monday": {
+          "name": "Maandag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature en away_periods (een lijst met from en to). Tijden als UU:MM, temperaturen in de eenheid van Home Assistant, hoogstens zes periodes per dag."
+        },
+        "tuesday": {
+          "name": "Dinsdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature en away_periods (een lijst met from en to). Tijden als UU:MM, temperaturen in de eenheid van Home Assistant, hoogstens zes periodes per dag."
+        },
+        "wednesday": {
+          "name": "Woensdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature en away_periods (een lijst met from en to). Tijden als UU:MM, temperaturen in de eenheid van Home Assistant, hoogstens zes periodes per dag."
+        },
+        "thursday": {
+          "name": "Donderdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature en away_periods (een lijst met from en to). Tijden als UU:MM, temperaturen in de eenheid van Home Assistant, hoogstens zes periodes per dag."
+        },
+        "friday": {
+          "name": "Vrijdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature en away_periods (een lijst met from en to). Tijden als UU:MM, temperaturen in de eenheid van Home Assistant, hoogstens zes periodes per dag."
+        },
+        "saturday": {
+          "name": "Zaterdag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature en away_periods (een lijst met from en to). Tijden als UU:MM, temperaturen in de eenheid van Home Assistant, hoogstens zes periodes per dag."
+        },
+        "sunday": {
+          "name": "Zondag",
+          "description": "night_end, night_start, day_temperature, night_temperature, away_temperature en away_periods (een lijst met from en to). Tijden als UU:MM, temperaturen in de eenheid van Home Assistant, hoogstens zes periodes per dag."
+        }
+      }
     }
   }
 }

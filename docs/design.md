@@ -11,6 +11,24 @@ Degree Dealer lets the heating controller supply the lowest supply temperature
 that still keeps every room warm, so the thermostats stay mostly open. The
 thermostats only act as per-room limiters.
 
+The thermostat control, the weekly plan and the setback economics do not depend on district heating: see *Heat sources*.
+
+## Heat sources
+
+`heat_source` (`const.HEAT_SOURCES`) is `district_heating` (the default, also for entries without the option), `gas_boiler`,
+`heat_pump` or `boiler`. `const.source_options` gives the options the calculation sees, and is the only place that leaves
+out what a source does not have: the stored options are never changed, so a wrong choice can be undone.
+
+- Only district heating needs supply and return sensors, and only it has a return tariff and an expected return. A source
+  without a tariff charges nothing for the return; district heating with an unknown tariff still advises no setback.
+- `heat_per_unit` (kWh of heat per unit on the meter) turns m³, litres, kg or kWh of power into heat (`meters.energy_factor`),
+  and `const.heat_price` is `fuel_price` divided by it. The learner stores heat, with the factor used
+  (`HouseLearner.meter_factor`); a new factor rescales the days of the
+  same meter. Unset, the factor is 1 and a fuel meter is not read: no guess may enlarge the heat. Another source clears both.
+- `RECOVERY_LOSS`: the heat put back after a setback is made less efficiently (a boiler that condenses less, a heat pump with a
+  hotter supply), and that share of it is charged as a cost. Estimates on the careful side, not measured.
+- The control mode `return` is district heating's: for gas and heat pumps it is read as `supply`, for a boiler as `none`.
+
 ## Inputs
 
 | Source | Data | Rate |
@@ -805,6 +823,25 @@ them. A change of only those is applied without a reload or a learning sample
 meter's delay, a room's settings) reloads the entry. The entities and the action reject a night of
 no length or one that runs into the next (`model.night_times_error`), and reversed limits
 (`entity.settings_error`).
+
+### The valves set directly (`valves.py`)
+
+Off by default per room (`valve_control`). A PI controller on the room's own sensor: 40 % per K, and an integral of 12 % per K
+and hour that starts at 20 % and learns only when the target has stood for a while, nothing else moves the temperature and
+the valve is not fully open or closed.
+
+- The thermostat stays in charge of its valve, so its setpoint is the target + 1.5 K + the regulation's integral. The regulation's fast part is
+  left out: it would only cost battery.
+- `ValveState` holds the opening from before, stored, so it is given back also after a restart. It is forgotten
+  only once the valve shows it, is gone, or is set by something else. Every way out gives it back: the
+  switches, a missing sensor, a removed valve, unloading, a failed update and a fault in the room. Only a crash cannot.
+- An opening not reported after three tries, or moved four times by something else, means the thermostat decides itself:
+  setpoints again for a day, and a repair.
+- A number that can be set may be only a limit: it is never taken as the measured position while the room has a valve sensor,
+  and not used for what needs one (a valve that leaks).
+- In ha-dev's simulated house the room's deviation from its target (standard deviation, heating days without much sun) was
+  0.1-0.3 K, against 0.03-0.13 K with setpoints: its thermostats regulate ideally. The valve control is for thermostats
+  that do not. Not tried on real ones.
 
 ### The weekly plan (`weekly.py`)
 

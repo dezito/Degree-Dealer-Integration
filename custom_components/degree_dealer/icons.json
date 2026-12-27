@@ -16,6 +16,9 @@
       }
     },
     "select": {
+      "heat_source": {
+        "default": "mdi:fire"
+      },
       "house_mode": {
         "default": "mdi:home-switch"
       },
@@ -49,6 +52,12 @@
         "default": "mdi:piggy-bank-outline"
       },
       "heat_price": {
+        "default": "mdi:cash"
+      },
+      "heat_per_unit": {
+        "default": "mdi:counter"
+      },
+      "fuel_price": {
         "default": "mdi:cash"
       },
       "return_penalty": {
@@ -153,6 +162,9 @@
       },
       "room_control": {
         "default": "mdi:thermostat-cog"
+      },
+      "valve_control": {
+        "default": "mdi:valve"
       },
       "exclude_from_supply": {
         "default": "mdi:eye-off-outline"

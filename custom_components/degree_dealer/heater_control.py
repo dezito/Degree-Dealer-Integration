@@ -29,7 +29,6 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import EnergyConverter, PowerConverter, TemperatureConverter
 
 from .const import (
-    CONF_HEAT_PRICE,
     CONF_HEATER_HOLD,
     CONF_HEATER_MARGIN,
     CONF_HEATER_MAX_TEMPERATURE,
@@ -46,6 +45,7 @@ from .const import (
     ROOM_HEATER_EFFICIENCY,
     ROOM_HEATER_METER,
     ROOM_HEATER_POWER,
+    heat_price,
 )
 from .control import to_step
 from .heat_source import (
@@ -258,11 +258,11 @@ class HeaterControl:
             let_go(state)
         efficiency = float(config.get(ROOM_HEATER_EFFICIENCY) or 1.0)
         meter, meter_is_power = self._meter(config)
-        heat_price = float(options[CONF_HEAT_PRICE])
+        price_of_heat = heat_price(options)
         # with a meter that has no value the power is not guessed: the meter's next value would count it again. Nor is a
         # heat pump's: it waits at its setpoint and seldom uses what its label says
         power = 0.0 if own or config.get(ROOM_HEATER_METER) else float(config.get(ROOM_HEATER_POWER) or 0.0) / 1000
-        count(state, now, running, self.price, heat_price, efficiency, power, meter, meter_is_power)
+        count(state, now, running, self.price, price_of_heat, efficiency, power, meter, meter_is_power)
         if not options[CONF_HEATERS]:
             blocked = "option_off"
         elif blocked is None and away and not own:
@@ -278,7 +278,7 @@ class HeaterControl:
                 target=target,
                 max_temperature=float(options[CONF_HEATER_MAX_TEMPERATURE]),
                 price=self.price,
-                highest=highest_price(heat_price, efficiency, float(options[CONF_HEATER_MARGIN])),
+                highest=highest_price(price_of_heat, efficiency, float(options[CONF_HEATER_MARGIN])),
                 run=timedelta(minutes=float(options[CONF_HEATER_RUN])),
                 pause=timedelta(minutes=float(options[CONF_HEATER_PAUSE])),
             ),
@@ -406,7 +406,7 @@ class HeaterControl:
         """The attributes of the room's sensor (sensor.HeaterSensor)."""
         options, state = self.options, self.rooms.get(config[ROOM_AREA]) or HeaterState()
         efficiency = float(config.get(ROOM_HEATER_EFFICIENCY) or 1.0)
-        highest = highest_price(float(options[CONF_HEAT_PRICE]), efficiency, float(options[CONF_HEATER_MARGIN]))
+        highest = highest_price(heat_price(options), efficiency, float(options[CONF_HEATER_MARGIN]))
         cheap = next_cheap(self.known, now, highest)
         month = state.months.get(now.strftime("%Y-%m"), [0.0] * 4)
         return {

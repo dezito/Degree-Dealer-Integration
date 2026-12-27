@@ -110,6 +110,7 @@ def daily_records_from_statistics(
     temperature_ids: list[str],
     outdoor_id: str | None,
     meter_id: str | None,
+    meter_factor: float = 1.0,
 ) -> list[dict[str, Any]]:
     """Daily records in the same format as HouseLearner.days."""
 
@@ -130,7 +131,7 @@ def daily_records_from_statistics(
         records.append(
             {
                 "date": day.isoformat(),
-                "meter_kwh": meter_kwh,
+                "meter_kwh": None if meter_kwh is None else meter_kwh * meter_factor,
                 "samples": FULL_DAY if full else 0,
                 "indoor": None if indoor is None else round(indoor, 3),
                 "outdoor": None if outdoor_mean is None else round(outdoor_mean, 3),
@@ -243,6 +244,7 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
     learner = HouseLearner()
     started = dt_util.now()
     learner.last_tariff = coordinator.learner.last_tariff
+    learner.meter_factor, learner.meter_entity = coordinator.learner.meter_factor, coordinator.learner.meter_entity
     # the switch and the depth the automation is applying tonight are not learnt: they are kept
     learner.exploring = coordinator.learner.exploring
     learner.night_plan = coordinator.learner.night_plan
@@ -273,9 +275,9 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
         coordinator.statistic_available = days is not None
         if days is None:
             learner.add_meter_days(dict(coordinator.learner.meter_days))
-            learner.add_meter_days(day_energy_kwh(hass.states.get(meter_id)))
+            learner.add_meter_days(day_energy_kwh(hass.states.get(meter_id), coordinator.per_unit))
         else:
-            learner.add_meter_days(days)
+            learner.add_meter_days({day: value * learner.meter_factor for day, value in days.items()})
         meter_id = None
 
     # 1. statistics for the days before the recorded states
@@ -286,7 +288,7 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
         statistics = await instance.async_add_executor_job(
             statistics_during_period, hass, STATISTICS_START, states_start, statistic_ids, "day", UNITS, {"mean", "state"}
         )
-        records = daily_records_from_statistics(statistics, temperature_ids, options.get(CONF_OUTDOOR), meter_id)
+        records = daily_records_from_statistics(statistics, temperature_ids, options.get(CONF_OUTDOOR), meter_id, learner.meter_factor)
         learner.days = records[-MAX_DAYS:]
         statistics_days = sum(1 for record in learner.days if record["samples"])
 

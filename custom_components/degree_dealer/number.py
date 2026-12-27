@@ -15,7 +15,10 @@ from .const import (
     CONF_COLD_SNAP_TEMPERATURE,
     CONF_CONTROL_MODE,
     CONF_FIXED_CHARGES_PER_YEAR,
+    CONF_FUEL_PRICE,
+    CONF_HEAT_PER_UNIT,
     CONF_HEAT_PRICE,
+    CONF_HEAT_SOURCE,
     CONF_HEATER_MARGIN,
     CONF_HEATER_MAX_TEMPERATURE,
     CONF_HEATER_PAUSE,
@@ -39,6 +42,9 @@ from .const import (
     CONF_SURFACE_FACTOR,
     CONF_TARGET_RETURN,
     LIMIT_MODES,
+    SOURCE_SETTINGS,
+    heat_per_unit,
+    heat_price,
     ROOM_AREA,
     TEMPERATURE_KEYS,
     WEEKDAYS,
@@ -74,6 +80,8 @@ SETTINGS = (
     (CONF_SURFACE_FACTOR, (0.5, 0.95, 0.05), None, None),
     (CONF_RECOVERY_RETURN_RISE, (0, 30, 0.5), *_DIFFERENCE),
     (CONF_HEAT_PRICE, (0, 100, 0.01), "$/kWh", None),
+    (CONF_FUEL_PRICE, (0, 1000, 0.01), "$", None),
+    (CONF_HEAT_PER_UNIT, (0.1, 50, 0.1), "kWh", None),
     (CONF_RETURN_PENALTY, (0, 1000, 0.1), "$/K/MWh", None),
     (CONF_ACONTO_PER_MONTH, (0, 100000, 1), "$", None),
     (CONF_FIXED_CHARGES_PER_YEAR, (0, 1000000, 1), "$", None),
@@ -106,6 +114,7 @@ async def async_setup_entry(
         for key, limits, unit, device_class in SETTINGS
         if (key not in CONTROL_SETTINGS or has_thermostats(coordinator.options))
         and (key not in HEATER_SETTINGS or heater_rooms(coordinator.options))
+        and (key not in SOURCE_SETTINGS or coordinator.options[CONF_HEAT_SOURCE] in SOURCE_SETTINGS[key])
         and (key not in LIMIT_MODES or LIMIT_MODES[key] == mode)
     )
     async_add_entities(PlanTemperature(coordinator, key, TARGET_MIN, TARGET_MAX, 0.5, *_TEMPERATURE) for key in TEMPERATURE_KEYS)
@@ -149,6 +158,9 @@ class SettingNumber(DegreeDealerSettingEntity, NumberEntity):
 
     @property
     def native_value(self) -> float:
+        key, options = self._attr_translation_key, self.coordinator.options
+        if self.setting is None:  # not chosen yet: what is used meanwhile
+            return round(heat_per_unit(options) if key == CONF_HEAT_PER_UNIT else heat_price(options) * heat_per_unit(options), 2)
         return float(self.setting)
 
     async def async_set_native_value(self, value: float) -> None:

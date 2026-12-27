@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_HEAT_PRICE, CONF_METER_LAG, CONF_NOTIFY, CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT, DOMAIN, ROOM_AREA, SAVE_DELAY
+from .const import CONF_METER_LAG, CONF_NOTIFY, CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT, DOMAIN, ROOM_AREA, SAVE_DELAY, heat_price
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator, DegreeDealerData, RoomReading
@@ -191,7 +191,7 @@ class Notifier:
                 lines.append(texts["report_change"].format(percent=f"{change:+d}"))
         nights, saved = week_of_nights(learner.nights, now.date() + timedelta(days=1))
         if nights:
-            money = round(saved * float(options[CONF_HEAT_PRICE]), 2)
+            money = round(saved * heat_price(options), 2)
             lines.append(texts["report_saved"].format(kwh=round(saved, 1), money=f"{money:g} {self.hass.config.currency}", nights=nights))
         lines.append(texts["report_faults"].format(count=faults) if faults else texts["report_no_faults"])
         if data.suggestions:

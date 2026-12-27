@@ -877,9 +877,26 @@ class HouseLearner:
     openings: OpeningMemory = field(default_factory=OpeningMemory)
     # the night setback the thermostats had without Degree Dealer (earlier.usual_setbacks), from the last replay that saw it
     own_setbacks: dict[str, dict[str, list[float]]] = field(default_factory=dict)
+    # the kWh of heat per unit of the meter the stored readings were converted with
+    meter_factor: float = 1.0
+    meter_entity: str | None = None  # the meter that factor is for
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
+
+    def use_meter_factor(self, factor: float, meter: str | None) -> None:
+        """The kWh of heat a unit on the meter gives now: what the same meter was stored with is converted, or its readings
+        would jump. Another meter's days are heat already."""
+        if factor <= 0:
+            return
+        same, ratio = meter == self.meter_entity, factor / self.meter_factor
+        self.meter_factor, self.meter_entity = factor, meter
+        if not same or ratio == 1.0:
+            return
+        self.meter_days = {day: value * ratio for day, value in self.meter_days.items()}
+        for record in self.days:
+            if record.get("meter_kwh") is not None:
+                record["meter_kwh"] *= ratio
 
     def add_meter_days(self, series: dict[str, float]) -> None:
         """Dated daily energy; a later value for a day replaces the earlier one (utilities correct data)."""
@@ -1293,6 +1310,8 @@ class HouseLearner:
             "unit_changes": self.unit_changes,
             "unit_seen_at": self.unit_seen_at,
             "own_setbacks": self.own_setbacks,
+            "meter_factor": self.meter_factor,
+            "meter_entity": self.meter_entity,
             "level_held_at": self.level_held_at,
             "openings": self.openings.to_dict(),
         }
@@ -1315,6 +1334,8 @@ class HouseLearner:
             last_tariff=data.get("last_tariff"),
             exploring=bool(data.get("exploring", False)),
             own_setbacks=data["own_setbacks"] if isinstance(data.get("own_setbacks"), dict) else {},
+            meter_factor=float(data.get("meter_factor") or 1.0),
+            meter_entity=data.get("meter_entity"),
             night_plan=_night_plan(data.get("night_plan")),
             night=data.get("night") if isinstance(data.get("night"), dict) else None,
             nights=[night for night in data.get("nights") or [] if isinstance(night, dict)],

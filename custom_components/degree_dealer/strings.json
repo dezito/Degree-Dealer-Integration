@@ -12,6 +12,7 @@
         "title": "Heating plant",
         "description": "The sensors of your heating controller, and what it can control. Directly connected district heating can usually only limit the return temperature; a mixing loop, heat exchanger, boiler or heat pump controls the supply.",
         "data": {
+          "heat_source": "Heat source",
           "supply_temperature_entity_id": "Supply temperature",
           "return_temperature_entity_id": "Return temperature",
           "outdoor_temperature_entity_id": "Outdoor temperature (optional)",
@@ -26,8 +27,9 @@
           "supply_max_temperature": "Highest supply temperature"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Measured supply (flow) temperature to the radiators.",
-          "return_temperature_entity_id": "Measured return temperature from the radiators.",
+          "heat_source": "What heats the house. It decides which data is asked for, and whether there is a return tariff.",
+          "supply_temperature_entity_id": "Measured supply (flow) temperature to the radiators. Required for district heating; optional otherwise.",
+          "return_temperature_entity_id": "Measured return temperature from the radiators. Required for district heating; optional otherwise.",
           "outdoor_temperature_entity_id": "Outdoor temperature sensor. Either this or a weather entity is required.",
           "weather_entity_id": "Used for the outdoor temperature when no outdoor sensor is chosen. If it has an hourly forecast, the night setback also uses it with an outdoor sensor and adds the forecast's change from now to the night to the outdoor temperature now.",
           "sun_entity_id": "How sunny the day is, for the heat loss fit: the power the solar panels produce (the DC input, without a battery) or an irradiance sensor. Without one the sun is worked out from the weather's cloud cover. At night it counts as 0, also while the inverter has no value.",
@@ -65,7 +67,7 @@
         "data_description": {
           "climate_entity_ids": "Radiator thermostats or other climate entities in the room.",
           "temperature_entity_ids": "The mean is used as the room temperature. Without them the thermostats' own temperature is used.",
-          "valve_entity_ids": "Sensors with valve opening or heating demand in percent (0-100 %). The highest is used. Without them the thermostats' heating/idle state is used.",
+          "valve_entity_ids": "Sensors with valve opening or heating demand in percent (0-100 %). The highest is used. Without them the thermostats' heating/idle state is used. A number or valve entity that sets how far the valve opens (0-100 %) can also be controlled directly: turn on Control the valve directly for the room afterwards.",
           "opening_entity_ids": "Once one has been open for 3 minutes, the room pauses learning and does not decide the supply temperature. A door opened only briefly does not count. If the contact stops answering, its last state is kept for 6 hours.",
           "motion_entity_ids": "Shows whether the room is in use (used for room setbacks later).",
           "humidity_entity_ids": "Shown with the room (used for mould protection later).",
@@ -80,13 +82,15 @@
         "description": "Optional data from your heat meter or utility. It is used to learn how much heat the house loses per degree.",
         "data": {
           "heat_energy_entity_id": "Heat meter (optional)",
+          "heat_per_unit": "Heat per unit on the meter",
           "meter_lag_days": "Meter data delay",
           "expected_return_entity_id": "Expected return temperature (optional)",
           "return_tariff_entity_id": "Return temperature tariff (optional)",
           "target_return_temperature": "Return temperature target"
         },
         "data_description": {
-          "heat_energy_entity_id": "A Dansk Fjernvarme energy sensor, e.g. Energy (latest day): the heat of each day is then read from its daily statistic, as far back as it goes. Otherwise a sensor with the meter reading in Wh, kWh, MWh, MJ or GJ (a total that increases), or a sensor with the heat of one day and that day in a date attribute.",
+          "heat_energy_entity_id": "A Dansk Fjernvarme energy sensor, e.g. Energy (latest day): the heat of each day is then read from its daily statistic, as far back as it goes. Otherwise a sensor with the meter reading in Wh, kWh, MWh, MJ or GJ (a total that increases), or a sensor with the heat of one day and that day in a date attribute. For gas or a boiler also a sensor with the fuel used in m³, ft³, CCF, MCF, L, gal or kg.",
+          "heat_per_unit": "How many kWh of heat the house gets from one unit on the meter: about 10.5 per m³ of gas, 8.5 per litre of oil, 4.5 per kg of pellets, and for a heat pump its yearly efficiency (about 3 per kWh of power). Use 1 if the meter counts the heat itself. Also about 1 for gas measured in kWh.",
           "meter_lag_days": "Days the meter readings arrive late. 0 for a local meter, often 1 for data from the utility. Not used for days with a date.",
           "expected_return_entity_id": "The return temperature your utility expects. Used as the target instead of the fixed value.",
           "return_tariff_entity_id": "The Motivation tariff sensor from Dansk Fjernvarme. The tariff is settled on the year's return temperature: a night setback only costs tariff when it lifts the year's return above the penalty temperature, and its price per K replaces the fixed tariff. If the utility gives a bonus, a night setback loses bonus while the year's return is below the bonus temperature. It needs a meter with daily data (e.g. Dansk Fjernvarme's) and is only trusted while that data is at most three days old. Without a usable tariff the whole rise is charged at the fixed tariff or the tariff's last price, whichever is higher.",
@@ -98,6 +102,7 @@
         "description": "Prices and limits for the night setback. Prices are in your Home Assistant currency.",
         "data": {
           "heat_price": "Heat price per kWh",
+          "fuel_price": "Price per unit",
           "return_penalty": "Return temperature tariff",
           "recovery_return_rise": "Return rise while recovering",
           "min_saving": "Minimum saving",
@@ -112,6 +117,7 @@
         },
         "data_description": {
           "heat_price": "Your variable price per kWh of heat including taxes.",
+          "fuel_price": "What one unit on the meter costs including taxes: a m³ of gas, a litre of oil, a kg of pellets or a kWh of power. With a meter in Wh, MWh, MJ or GJ: the price per kWh.",
           "return_penalty": "Extra cost per K the return is above the expected return, per MWh (motivation tariff). Used when no usable tariff is available; a recovery is then charged its whole rise. 0 if your utility has none.",
           "recovery_return_rise": "How many K the return temperature rises while the house heats back up after a setback.",
           "min_saving": "A setback is only advised when it saves at least this per night.",
@@ -164,7 +170,9 @@
       "room_empty": "Choose at least one thermostat or temperature sensor.",
       "limits_reversed": "The lowest limit must be below the highest.",
       "thermostat_twice": "One of the thermostats is already chosen for another room.",
-      "heater_taken": "The extra heat source is already used as a thermostat or in another room."
+      "heater_taken": "The extra heat source is already used as a thermostat or in another room.",
+      "plant_sensors_required": "District heating needs both the supply and the return sensor.",
+      "valve_twice": "The valve is already used in another room."
     }
   },
   "options": {
@@ -173,6 +181,7 @@
         "title": "Heating plant",
         "description": "The sensors of your heating controller, and what it can control. Directly connected district heating can usually only limit the return temperature; a mixing loop, heat exchanger, boiler or heat pump controls the supply.",
         "data": {
+          "heat_source": "Heat source",
           "supply_temperature_entity_id": "Supply temperature",
           "return_temperature_entity_id": "Return temperature",
           "outdoor_temperature_entity_id": "Outdoor temperature (optional)",
@@ -187,8 +196,9 @@
           "supply_max_temperature": "Highest supply temperature"
         },
         "data_description": {
-          "supply_temperature_entity_id": "Measured supply (flow) temperature to the radiators.",
-          "return_temperature_entity_id": "Measured return temperature from the radiators.",
+          "heat_source": "What heats the house. It decides which data is asked for, and whether there is a return tariff.",
+          "supply_temperature_entity_id": "Measured supply (flow) temperature to the radiators. Required for district heating; optional otherwise.",
+          "return_temperature_entity_id": "Measured return temperature from the radiators. Required for district heating; optional otherwise.",
           "outdoor_temperature_entity_id": "Outdoor temperature sensor. Either this or a weather entity is required.",
           "weather_entity_id": "Used for the outdoor temperature when no outdoor sensor is chosen. If it has an hourly forecast, the night setback also uses it with an outdoor sensor and adds the forecast's change from now to the night to the outdoor temperature now.",
           "sun_entity_id": "How sunny the day is, for the heat loss fit: the power the solar panels produce (the DC input, without a battery) or an irradiance sensor. Without one the sun is worked out from the weather's cloud cover. At night it counts as 0, also while the inverter has no value.",
@@ -226,7 +236,7 @@
         "data_description": {
           "climate_entity_ids": "Radiator thermostats or other climate entities in the room.",
           "temperature_entity_ids": "The mean is used as the room temperature. Without them the thermostats' own temperature is used.",
-          "valve_entity_ids": "Sensors with valve opening or heating demand in percent (0-100 %). The highest is used. Without them the thermostats' heating/idle state is used.",
+          "valve_entity_ids": "Sensors with valve opening or heating demand in percent (0-100 %). The highest is used. Without them the thermostats' heating/idle state is used. A number or valve entity that sets how far the valve opens (0-100 %) can also be controlled directly: turn on Control the valve directly for the room afterwards.",
           "opening_entity_ids": "Once one has been open for 3 minutes, the room pauses learning and does not decide the supply temperature. A door opened only briefly does not count. If the contact stops answering, its last state is kept for 6 hours.",
           "motion_entity_ids": "Shows whether the room is in use (used for room setbacks later).",
           "humidity_entity_ids": "Shown with the room (used for mould protection later).",
@@ -241,13 +251,15 @@
         "description": "Optional data from your heat meter or utility. It is used to learn how much heat the house loses per degree.",
         "data": {
           "heat_energy_entity_id": "Heat meter (optional)",
+          "heat_per_unit": "Heat per unit on the meter",
           "meter_lag_days": "Meter data delay",
           "expected_return_entity_id": "Expected return temperature (optional)",
           "return_tariff_entity_id": "Return temperature tariff (optional)",
           "target_return_temperature": "Return temperature target"
         },
         "data_description": {
-          "heat_energy_entity_id": "A Dansk Fjernvarme energy sensor, e.g. Energy (latest day): the heat of each day is then read from its daily statistic, as far back as it goes. Otherwise a sensor with the meter reading in Wh, kWh, MWh, MJ or GJ (a total that increases), or a sensor with the heat of one day and that day in a date attribute.",
+          "heat_energy_entity_id": "A Dansk Fjernvarme energy sensor, e.g. Energy (latest day): the heat of each day is then read from its daily statistic, as far back as it goes. Otherwise a sensor with the meter reading in Wh, kWh, MWh, MJ or GJ (a total that increases), or a sensor with the heat of one day and that day in a date attribute. For gas or a boiler also a sensor with the fuel used in m³, ft³, CCF, MCF, L, gal or kg.",
+          "heat_per_unit": "How many kWh of heat the house gets from one unit on the meter: about 10.5 per m³ of gas, 8.5 per litre of oil, 4.5 per kg of pellets, and for a heat pump its yearly efficiency (about 3 per kWh of power). Use 1 if the meter counts the heat itself. Also about 1 for gas measured in kWh.",
           "meter_lag_days": "Days the meter readings arrive late. 0 for a local meter, often 1 for data from the utility. Not used for days with a date.",
           "expected_return_entity_id": "The return temperature your utility expects. Used as the target instead of the fixed value.",
           "return_tariff_entity_id": "The Motivation tariff sensor from Dansk Fjernvarme. The tariff is settled on the year's return temperature: a night setback only costs tariff when it lifts the year's return above the penalty temperature, and its price per K replaces the fixed tariff. If the utility gives a bonus, a night setback loses bonus while the year's return is below the bonus temperature. It needs a meter with daily data (e.g. Dansk Fjernvarme's) and is only trusted while that data is at most three days old. Without a usable tariff the whole rise is charged at the fixed tariff or the tariff's last price, whichever is higher.",
@@ -259,6 +271,7 @@
         "description": "Prices and limits for the night setback. Prices are in your Home Assistant currency.",
         "data": {
           "heat_price": "Heat price per kWh",
+          "fuel_price": "Price per unit",
           "return_penalty": "Return temperature tariff",
           "recovery_return_rise": "Return rise while recovering",
           "min_saving": "Minimum saving",
@@ -273,6 +286,7 @@
         },
         "data_description": {
           "heat_price": "Your variable price per kWh of heat including taxes.",
+          "fuel_price": "What one unit on the meter costs including taxes: a m³ of gas, a litre of oil, a kg of pellets or a kWh of power. With a meter in Wh, MWh, MJ or GJ: the price per kWh.",
           "return_penalty": "Extra cost per K the return is above the expected return, per MWh (motivation tariff). Used when no usable tariff is available; a recovery is then charged its whole rise. 0 if your utility has none.",
           "recovery_return_rise": "How many K the return temperature rises while the house heats back up after a setback.",
           "min_saving": "A setback is only advised when it saves at least this per night.",
@@ -325,10 +339,20 @@
       "room_empty": "Choose at least one thermostat or temperature sensor.",
       "limits_reversed": "The lowest limit must be below the highest.",
       "thermostat_twice": "One of the thermostats is already chosen for another room.",
-      "heater_taken": "The extra heat source is already used as a thermostat or in another room."
+      "heater_taken": "The extra heat source is already used as a thermostat or in another room.",
+      "plant_sensors_required": "District heating needs both the supply and the return sensor.",
+      "valve_twice": "The valve is already used in another room."
     }
   },
   "selector": {
+    "heat_source": {
+      "options": {
+        "district_heating": "District heating",
+        "gas_boiler": "Natural gas",
+        "heat_pump": "Heat pump",
+        "boiler": "Boiler (oil, wood, pellets)"
+      }
+    },
     "control_mode": {
       "options": {
         "return": "Return temperature limit (directly connected district heating)",
@@ -440,6 +464,9 @@
       "room_control": {
         "name": "{room}: Control the thermostats"
       },
+      "valve_control": {
+        "name": "{room}: Control the valve directly"
+      },
       "exclude_from_supply": {
         "name": "{room}: Keep out of the advice"
       },
@@ -510,6 +537,12 @@
       },
       "heat_price": {
         "name": "Heat price per kWh"
+      },
+      "fuel_price": {
+        "name": "Price per unit"
+      },
+      "heat_per_unit": {
+        "name": "Heat per unit on the meter"
       },
       "return_penalty": {
         "name": "Return temperature tariff"
@@ -651,6 +684,15 @@
       }
     },
     "select": {
+      "heat_source": {
+        "name": "Heat source",
+        "state": {
+          "district_heating": "District heating",
+          "gas_boiler": "Natural gas",
+          "heat_pump": "Heat pump",
+          "boiler": "Boiler (oil, wood, pellets)"
+        }
+      },
       "house_mode": {
         "name": "House mode",
         "state": {
@@ -770,6 +812,10 @@
       "title": "A thermostat does not take its setpoint",
       "description": "Degree Dealer has sent a setpoint three times without the thermostat showing it: {thermostats}. Check that it is online, has battery and allows the temperature. Degree Dealer tries again every hour, and this repair goes away once it works."
     },
+    "valve_not_keeping": {
+      "title": "A valve does not keep its opening",
+      "description": "Degree Dealer sets these valves directly, but they do not keep the opening sent: {valves}. The thermostat probably moves the valve itself. The room is now controlled with the thermostat's setpoint, and the valve is tried again after a day. If it keeps happening, turn off Control the valve directly for the room."
+    },
     "cold_radiator": {
       "title": "A radiator does not get warm",
       "description": "{rooms}: the valve has been open for hours and the supply is hot, but the radiator stays cold. Bleed it and check that the valve pin is not stuck and that the lockshield valve is open. If most radiators are cold, look at the pump and the supply instead."
@@ -820,6 +866,9 @@
     },
     "not_a_weekly_plan": {
       "message": "Choose the weekly plan sensor of Degree Dealer."
+    },
+    "plant_sensors_required": {
+      "message": "District heating needs both the supply and the return sensor."
     }
   },
   "services": {

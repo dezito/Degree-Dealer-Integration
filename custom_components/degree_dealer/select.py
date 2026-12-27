@@ -3,12 +3,14 @@ from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import DegreeDealerConfigEntry
 from .const import (
     CONF_CONTROL_MODE,
+    CONF_HEAT_SOURCE,
     CONF_DAY_OFF_PLAN,
     CONF_DISTANCE,
     CONF_NIGHT_MODE,
@@ -16,7 +18,15 @@ from .const import (
     CONF_OVERRIDE_MODE,
     CONF_RECOVERY_MODE,
     CONF_WORKDAY,
+    CONF_FUEL_PRICE,
+    CONF_HEAT_PER_UNIT,
+    CONF_RETURN,
+    CONF_SUPPLY,
     CONTROL_MODES,
+    CONTROL_RETURN,
+    DOMAIN,
+    SOURCE_DISTRICT,
+    HEAT_SOURCES,
     DAY_OFF_PLANS,
     NIGHT_MODES,
 )
@@ -34,7 +44,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DegreeDealerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities([SettingSelect(coordinator, CONF_CONTROL_MODE, CONTROL_MODES), NotifySelect(coordinator, CONF_NOTIFY)])
+    async_add_entities([HeatSourceSelect(coordinator, CONF_HEAT_SOURCE, HEAT_SOURCES), ControlModeSelect(coordinator, CONF_CONTROL_MODE, CONTROL_MODES), NotifySelect(coordinator, CONF_NOTIFY)])
     if has_thermostats(coordinator.options):
         async_add_entities(
             [
@@ -74,6 +84,27 @@ class SettingSelect(DegreeDealerSettingEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self._async_set_setting(option)
+
+
+class HeatSourceSelect(SettingSelect):
+    async def async_select_option(self, option: str) -> None:
+        """The price and the heat of a unit belong to the source before: they are to be entered again."""
+        await self._async_require_admin()
+        options, entry = self.coordinator.options, self.coordinator.entry
+        if option == options[CONF_HEAT_SOURCE]:
+            return
+        if option == SOURCE_DISTRICT and not (options.get(CONF_SUPPLY) and options.get(CONF_RETURN)):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="plant_sensors_required")
+        kept = {key: value for key, value in entry.options.items() if key not in (CONF_FUEL_PRICE, CONF_HEAT_PER_UNIT)}
+        self.hass.config_entries.async_update_entry(entry, options={**kept, CONF_HEAT_SOURCE: option})
+
+
+class ControlModeSelect(SettingSelect):
+    @property
+    def options(self) -> list[str]:
+        """Only district heating is controlled by a return limit."""
+        district = self.coordinator.options[CONF_HEAT_SOURCE] == SOURCE_DISTRICT
+        return [mode for mode in CONTROL_MODES if district or mode != CONTROL_RETURN]
 
 
 class _EntityChoice(DegreeDealerSettingEntity, SelectEntity):

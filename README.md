@@ -61,7 +61,9 @@ Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for
    the fixed charges per year (subscription, power charge) it covers; with both (and a usable
    return tariff) the dashboard shows the expected settlement.
 5. **Thermostat control**: the presence entities (persons, a zone or groups; one at home is enough).
-   Each room's page has whether its thermostats are controlled. Nothing is written until the
+   Each room's page has whether its thermostats are controlled, and optionally the presence entities
+   of the room: once none of them has been home for 30 minutes, the room gets the away temperature even
+   when others are home (the house's own away and holiday win; home mode holds). Nothing is written until the
    *Control thermostats* switch is on. The weekly plan with the night's times and all temperatures,
    and every option of the control, are on the dashboard's settings page and as entities.
 6. **Dashboard**: whether to add the Degree Dealer dashboard to the sidebar.
@@ -130,6 +132,9 @@ The first two pages are short and in plain words; everything behind them is on t
     plan's predicted curve) and a table of the last 14 nights.
   - *House model*: what was learnt, the heat per degree day, also by month against last year, and a graph of the heat
     per day of the last 30 days the model check uses, measured against predicted.
+  - *Comfort* and *Prediction check*: per room the share of the last 7 and 30 days it held its target (too cold and too warm
+    shown separately, with the counted hours), and how well the house model predicted the room temperature 1, 3 and 6 hours
+    ahead against the temperature unchanged.
   - *Rooms*: the mould risk with advice and whether airing dries a humid room now, and one section per area with
     temperature, setpoint, how much warmer than its setpoint it is kept, its usual temperature (a room without a
     thermostat or kept unheated, with how far it has come), valve demand, window/door (also open by a temperature
@@ -158,6 +163,7 @@ with your own supply, return and outdoor sensors as options.
 | Cooling (supply - return) | Supply minus return temperature |
 | Return above target | The year's return minus the tariff's penalty temperature (attribute `basis`: `annual`, with `annual_return`, `penalty_temperature` and `year_kwh`), or the measured return minus the expected/target return (`measured`). Attributes for the year's money (all none while what they need is missing, never 0): `year_heat_cost` (`year_kwh` × the heat price), `year_tariff_cost` (the tariff's charge for the year's return so far over `year_kwh`, negative for a bonus; none without a usable tariff), `year_projected_kwh` (the heat to date plus the rest of the calendar year from the day after the meter's newest day, predicted by the heat loss model in use from last year's daily outdoor and indoor means (and sun, with the fit with the sun) of the same dates; only when they cover at least 90 % of the days left), `year_projected_cost` (that heat × the heat price, the tariff charge at the year's return now and the fixed charges; none without a usable tariff), and with an aconto: `aconto_paid` (the months begun this year), `aconto_year` and, only with the fixed charges set too, `settlement` (the year's aconto minus `year_projected_cost`: positive is money back). Without a return tariff sensor there is no expected cost or settlement. Attribute `months`: the last 24 months with data (`month`, `return`, `year_return` year to date, `kwh`), the return measured by the plant's return sensor, each day weighted by its heat (not the utility's volume weighting) |
 | Heat loss coefficient | UA in W/K, learnt from daily meter data against indoor-outdoor temperature; outlier days are left out (`days_rejected`). Attribute `energy_check`: each of the last 30 days the fit uses (below 12 °C) predicted with the fit of the days before it only, against the meter (mean predicted and measured kWh per day, mean error, and the mean and median absolute error of one day; the dashboard shows the median). It checks the learnt coefficient, also when one is set by hand. Attribute `sun`: the fit with the sun (coefficient, `sun_gain`: m² of window facing the sun as a whole, or kWh of heat per kWh of solar power when `sun_kind` is `power`, base load, days, R², `in_use`); `energy_check.sun` compares it with the fit without the sun on the same days, and once it predicted at least 20 days better the coefficient is the one with the sun (`source` `learnt_sun`). Attribute `energy_days`: those days one by one (`date`, `measured` and `predicted` kWh, oldest first; of the fit in use), and `kwh_per_degree_day`: the coefficient in use × 24 h ÷ 1000, the heat a day one degree colder outside costs |
+| Comfort | Shadow measure, nothing is controlled by it: the share of the counted time the rooms held their target over the last 7 days (the state, in %; none until 12 counted hours). Attributes `house` (`7` and `30`: `ok` (held the target), `cold` (more than the setpoint margin below it), `warm` (more than 1 K above it), each in %, and `hours` counted; not counted: an open window, extra heat, heating off or frost, missing data, the warm-up after a raised target), `rooms` (the same per room, `area_id`, `name`, `ok_7`, `hours_7`, ... for 30 days too) and `predictions` (the prediction check, see *Analysis*: per kind (`cool`, `hold`) and hour (1, 3, 6) the checked `n`, the mean absolute error `model_mae` and `baseline_mae` (unchanged temperature), and the mean `model_bias`/`baseline_bias` (predicted minus measured, K), plus `discarded`) |
 | Cooling time constant | How slowly the house cools down (learnt at night while the setpoint is below the room temperature and the valves are closed; a measurement in which the room warms up is dropped); attributes `fast_drop`, `fast_time_constant` and `slow_time_constant` for the two stages of cooling (the night setback cools the house with them once the model check shows they predict better, see `cooling_model`) |
 | Heat-up rate | How fast the house heats up again after a night setback (K/h), for the coming night: the lower quartile of the last five nights' recoveries within 30 days, once three nights are measured, at the night's outdoor temperature; 1 K/h until then. Once three of those nights had a dead time (from the start of heating until the house rises) and the others were warm again within the time those give, the rate after it, and `recovery_start` allows for the dead time plus 20 minutes instead of 30 minutes. Attributes `learnt`, `learnt_rate` and `learnt_outdoor` (the rate learnt and the mean outdoor temperature of its nights), `night_outdoor`, `slope` (K/h per K outdoor) with `slope_source` (`nights`: once the dead time is learnt, fitted to the rates after it of six nights within 30 days over at least 3 K, faster only within the outdoor temperatures measured, by at most a quarter and only with a forecast; `time_constant`: 1 ÷ the cooling time constant, at most 0.1, only for a colder night), `limit` (the last limit that applied to tonight's rate: `slope` the slope at its limit of ±0.1, `measured` the outdoor temperatures measured, `faster` at most a quarter faster, `forecast` no forecast, `range` the rate's limits of 0.05-3 K/h; shown on the dashboard's row), `dead_time` (h) |
 | Night setback | Setback in K for the coming night (in a house in °F shown in °F, as the two other differences, when the entity is created or Home Assistant updates the units of a changed unit system; one created before keeps K until °F is chosen in its settings, else an automation in °F must scale it by 1.8; the attributes stay in K and °C, and the dashboard's night setback section shows them in the setback's unit) (0 = not worth it), fixed an hour before the night and kept until it ends; unknown in a night that has no fixed setback. Attributes `mode` (`test`, `plan` (the weekly plan's night temperature), `advice`, `preview` before it is fixed, or none in a night without a fixed setback), `recovery_start` (when to go back to the day setpoint), `model_best`, `depth_cap`, `test_nights`, `return_rise`, `last_night`, `plan_curve` (the room temperature the plan predicts for tonight, `[time, °C]` every 30 minutes over the night; the preview's while the night is not fixed), `last_night_curve` (the one predicted for the last finished night, kept with that night only), `nights` (the last 14 nights recorded, newest first: `date`, the night window `start`/`end`, `depth` the thermostats really had, the plan's predicted `planned` depth and its `mode`, `lowest`, mean `outdoor`, `recovery_start`, `comfort_at`, `comfort_reached`, `return_rise`, `valid` and the `invalid` reason; none for a value not measured), `model_check` (shadow mode, it only chooses `cooling_model`: what the plans predicted for the last nights, against what they measured: how far the house cooled from where it started, saving in kWh, heat-up time and the forecast's outdoor temperature, each with the mean predicted and measured value, mean error and mean absolute error; only nights whose setpoints went as deep and whose heating started as planned; `two_stage`: on the same nights that started within 0.3 K of the house's usual start against comfort (the median of the last nights), the mean absolute error of the drop and of the degree hours below the night's start with the two stages of cooling and with the single time constant (only the room temperature is measured, not the heat), `distinct_nights` (those whose two predictions differed), `better` once at least three distinct nights show the two stages predicted the drop better, by 0.05 K to switch to them, and the degree hours at least as well, and `newest_night`; the plan uses them only while that night is at most 30 days old), `cooling_model` (`single`: the cooling time constant; `two_stage`: the fast drop, scaled by the night's indoor-outdoor difference, and then the slow time constant, used once `better`, with only the slow stage's degree hours as saving; the other model is worked out alongside and both are stored with the night's plan) with `two_stage_learnt`, `outdoor_temperature` with `outdoor_source` (the outdoor temperature the night is worked out with; `forecast`: the outdoor temperature now plus the weather entity's hourly forecast change from now to the night, or to the rest of it during the night; `current`: the outdoor temperature now, used without a forecast that is at most three hours old and covers three quarters of the night. Until this version `outdoor_temperature` was always the outdoor temperature now), `min_room_temperature` with `mould_raised`, `mould_room` and `mould_no_outdoor` (the lowest room temperature the setback keeps: the setting, raised where a room's coldest surface would grow mould, see *Mould risk*; without the night's outdoor temperature it is comfort, so no setback, and `mould_no_outdoor` is true), and saving, tariff cost and net per depth |
@@ -265,6 +271,36 @@ All off or as before from the start, on the dashboard's settings page, for admin
 - **Few writes**: a planned change is sent at once, the regulation at most every 15 minutes and only
   for a clear change. A setpoint the thermostat does not show is sent three times, then a repair names
   the thermostat and it is tried once an hour.
+
+### Extra heat sources
+
+A room can have an electric heater (a switch) or a heat pump (a climate entity) besides its radiators. Degree Dealer uses
+it when its heat is cheaper than the house's own, whether that is district heating, gas or something else.
+
+1. Choose it on the room's page under **Configure**, with its power and the heat a kWh of power gives (1 for a heater,
+   about 3 for a heat pump). The room needs a temperature sensor of its own, and thermostats that Degree Dealer controls.
+2. The price of power comes from [BattMind](https://github.com/dezito/BattMind-Integration) when you have it. Otherwise
+   choose a price sensor on the economy page: money per kWh or MWh including taxes and transport (Energi Data Service,
+   Nord Pool, Strømligning and alike), or a number helper for a fixed price.
+3. Turn on **Use extra heat sources** on the dashboard's *Settings* page. It is off from the start.
+
+| Setting | What it does |
+|---|---|
+| Extra heat must be cheaper by | The margin (5 %) |
+| Longest run, pause after it | 60 minutes each, for a source that is a switch; 0: no limit |
+| Extra heat stops at | The room temperature it never heats above (23.5 °C) |
+| Spare the house battery while they run | Asks BattMind to keep the battery from discharging, so the power is the grid's. It needs a BattMind with the action `battmind.hold_battery`; with an older one the source waits while the battery may discharge. With more than one battery, all of them are asked |
+
+A heat pump needs a meter of its own (the power or energy sensor on its page) before a saving is shown: it seldom uses what its
+label says. A price in another currency than Home Assistant's, or a predicted one, is not used.
+
+The room's sensor *extra heat* says why it runs or not, with the prices, the next cheap period and what it has saved.
+
+> [!WARNING]
+> Degree Dealer switches the heat source off when a window opens, a price or the room temperature is missing, nobody is
+> home (a switch only), the control stops, and when Home Assistant stops. It cannot do so if Home Assistant crashes, loses
+> power or loses the connection. Use only a heater with its own thermostat and overheating protection, a plug made for the
+> load, and keep it clear of anything that can burn.
 
 ## Messages
 
@@ -375,7 +411,8 @@ advice; an open window or door before the house is warm again leaves that room o
 night's record for the rest of the night (the night is judged on the other rooms, without a
 return rise or heat-up rate, and not in the model check); one opened after heating started,
 or more than half of the rooms left out, makes the night unusable. A window or door counts as open only once it has been open for 3 minutes, so a door
-opened briefly as someone passes does not leave its room out. Also without a window sensor, a room
+opened briefly as someone passes does not leave its room out. A contact that stops answering keeps its last state for 6 hours;
+if it was open, a controlled room is held at its lowest temperature meanwhile, not at 7 °C. Also without a window sensor, a room
 is seen with a window open when its temperature falls 1 K or more within 15 minutes, to at
 least 1 K below its setpoint and below where it was 15 to 30 minutes before, while it is at
 least 5 °C warmer than outside; it then counts as open for 30 minutes after the last such fall
@@ -403,6 +440,18 @@ temperature (the last one counts for an hour, for this check only) or the setpoi
 level) nothing is detected. A window opened during a setback is seen only once the room is 1 K below the
 lowered setpoint (plus how much warmer it is kept, once that setpoint has stood 45 minutes), and a window left open long counts as closed again once the room stops
 falling.
+
+### Cold snap
+
+Off by default (*Cold snap* switch on the Settings page; it costs some of the saving). While a cold
+spell is on, the night setback is held back to at most the *Cold snap setback* (K, 0 keeps the day
+temperature), and the away periods, weekly or presence, are not lowered more than that below the day
+temperature. A cold spell is on when the weather forecast has a temperature at or below the *Cold snap
+temperature* within the next 24 hours, or the outdoor temperature is there now; a forecast older than
+three hours is not used. It ends only when the coldest reading is a degree above the limit, so it does
+not switch back and forth. A holiday is not changed, and no early stop runs during a cold spell.
+The night's plan shows `cap_reason` (`cold_snap` when the cold spell is the lowest cap) and `cold_setback`.
+A night that is already running keeps its depth. The setback is still learnt from the nights as they were.
 
 ## Support
 

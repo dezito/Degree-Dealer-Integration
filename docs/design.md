@@ -510,6 +510,45 @@ or outage in the night leaves a gap.
   too (predicted 0 h, the worst case). Nights learnt from the history have no plan and so no
   prediction.
 
+### Cold snap (`cold.py`)
+
+Off by default. While a cold spell is on, the night plan's depth is capped at `cold_snap_setback`
+(one more cap in `coordinator._plan_night`, named by `cap_reason` when it is the lowest), and the
+away periods (weekly plan and presence) are not lowered below the day temperature minus that
+setback (`control.plan_room` with `cold`, passed by `controller._control_room`; reason `cold_snap`).
+A cold spell is on when the fresh hourly forecast (`FORECAST_MAX_AGE`) has a temperature at or
+below the limit within the next 24 hours from the current hour, or the outdoor temperature is at or
+below it now (`cold.cold_spell`). Hysteresis of one degree: on at the limit, off only above it. Not
+known (no fresh forecast, no outdoor temperature): not on. It is in memory: a restart works it out
+again from the readings. No early stop runs during a cold spell, begun or not (`controller._ahead`); the
+night plan is still fixed in the hour before the night and kept while it runs. A cold spell that
+starts in that hour changes the depth only in the mode `plan` (`coordinator._plan_night`); a fixed
+advice or test keeps its depth. The setback counts from each day's own temperature (`plan_temperature`). A test depth is tried only
+within the cap, so a test night is recorded as a test at the depth it had. Holidays are not
+changed.
+
+## Comfort and the prediction check (`comfort.py`)
+
+Both are measurements only (shadow mode: nothing is controlled by them; no option).
+
+- Comfort: each sample of a room is judged against its target (`reading.setpoint`, the room's target under control)
+  as cold (below it by more than `setpoint_margin`), warm (above it by `COMFORT_HIGH` = 1 K, fixed) or ok. Not judged:
+  an open window (contact or fall), extra heat, heating off or frost, missing data, and the warm-up after a raised target
+  (until reached, at most three hours) and the cooling after a lowered one (at most a day): a setback is no overheating. A gap counts at most 15 minutes of the earlier sample's class. A share is shown
+  only with at least 12 counted hours. Days are kept for 60 days; the sensor shows 7 and 30. The time after a raised
+  target is not separately reported as "too cold after the planned start": not done.
+- Prediction check: every full hour (UTC hour boundary, tried once per hour) a room is predicted 1, 3 and 6 hours ahead
+  when predictable: `cool` (valve closed, at least 5 K above outdoor, learnt time constant: outdoor + (T - outdoor) e^(-h/tau))
+  and `hold` (target unchanged for three hours, room in its band, heating working: the target). The baseline is the
+  temperature unchanged. A prediction is discarded when a window, extra heat, a target change, a data gap or (for `cool`)
+  heating broke it after its start, or when its measurement is more than 10 minutes late. Bounded: 24 pending, 30 days.
+- Stored per room in `RoomLearner.comfort` (`comfort.load` reads damaged data as empty). The history replay keeps the
+  live days it does not have (`HouseLearner.keep_comfort`, `comfort.merge`). Times compare in UTC.
+- Published by the `comfort` sensor (state: the house's `ok` over 7 days; attributes `house`, `rooms`, `predictions`;
+  none of them recorded). The Overview shows the sensor as one row; Analysis has the house table in *Comfort*,
+  a table per room under the room, and the prediction table in *Prediction check* (own "Read more").
+  Diagnostics are unchanged: the per-room stores are keyed by area and redacted like the other per-room data.
+
 ## Dashboard pages
 
 Three pages (`build_dashboard`): *Overview* (`_overview`) and *Settings* (`_settings`, from `SETTINGS_GROUPS`) are for
@@ -578,6 +617,13 @@ thermostats, temperature sensors (the thermostat's own temperature sensor is
 skipped), valve demand sensors (% sensors named valve/heating power/demand),
 windows/doors, motion/presence and humidity sensors.
 
+- Room presence (`ROOM_PRESENCE`, chosen by hand, never discovered): the same rule as the house's
+  (`control.presence_state`, one at home is enough, away after `AWAY_DELAY`, no answer for
+  `PRESENCE_SILENT` counts as home). While the room's entities say away, its target is the house's
+  away temperature plus its offset, with the mould limit as for the house's away. Automatic mode
+  only, and not while the house is away, arriving after a holiday or on its way home (approach):
+  those stay the house's. The state is stored per room, so a restart keeps it. Presence does not
+  count as motion, and the history replay does not replay it.
 - Room temperature: mean of the temperature sensors, else of the thermostats.
 - Valve demand: highest valve sensor, else the thermostats' `hvac_action`
   (heating = 100 %, idle = 0 %), smoothed.
@@ -585,7 +631,13 @@ windows/doors, motion/presence and humidity sensors.
   as open once it has been open for 3 minutes (`OPENING_MIN_OPEN`, from the state's
   `last_changed`, also in the history replay): the states are read every 5 minutes, so a door
   open for a few seconds as someone passes was otherwise seen now and then and voided the
-  night's record. Unavailable counts as closed. In the history replay a state that was
+  night's record. A contact that does not answer keeps its last known state for 6 hours
+  (`OPENING_KEEP`, `openings.py`): open stays open, closed stays closed, then it counts as closed
+  again. An open contact that drops out counts as open at once, even before the 3 minutes; a
+  contact with no state at all (removed) counts as closed and is forgotten. The memory is kept
+  with the learning, so it holds across a restart, and the history replay runs its own. While
+  only remembered, a window holds the room at its lowest temperature or mould limit, not the 7 °C
+  frost setpoint. In the history replay a state that was
   already on when a recorded day starts keeps its real `last_changed` (`history.carry_over`,
   under the stale weather above); only at the start of the replay it has the start's time, so
   it reads closed for the first sample and open from the next: a night stays invalid once
@@ -774,6 +826,29 @@ the general ones (`night_start`, `day_temperature`...), which older entries have
 - **Valve exercise**: one room at a time. `ThermostatState.exercise` keeps the opened setpoint from being read as
   a change by hand, whatever the thermostat shows. Taken late, it is recognised for an hour (`opened`). If Home Assistant stops during it, the setpoint stays until it is back.
 - **Drop**: the fall of the temperature of `learning.py` counts as a window in a room without a contact.
+
+### Extra heat sources (`heat_source.py`, `heater_control.py`)
+
+- `heat_source.decide` is pure: conditions in, "on"/"off" to send out, the reason in `HeaterState.reason` (the sensor's
+  state). It pays when power price <= heat price × efficiency × (1 - margin). The return tariff is not in it, and solar
+  surplus counts at the buy price: both can only make it run too seldom.
+- Prices: the chosen sensor (unit per kWh or MWh required, not silent for 3 h) or BattMind's `price_chart` on its
+  `powerwall_action` sensor while `valid_until` holds, only rows with `forecast` false. No price: off.
+- Who it belongs to and whether it must be switched off go by `switched_on` (a heat pump in any mode but off, also while it
+  waits at its setpoint); only the learning goes by `heater_running`. One of ours set to another mode than heating is let go.
+  A heat pump without a meter counts no saving.
+- `HeaterState.on` means Degree Dealer switched it on and has not seen it off since; it stays responsible until then
+  (`stopping`, sent again every update, the repair `heater_stuck_on`). One that is on without it is the user's.
+- Stopped on every way out: the control switch, unloading, the room or source taken out, a failed update, and Home Assistant's
+  shutdown job (before the stop event, on which the plugs' integrations close). A replaced source that is not off yet stays in
+  `rooms` as `area|entity` until it is. When there is no next update the radiators set lower get their target back.
+- While it heats, the room's thermostats are set 1 K below the target (`hold_back`), not the target itself: the plan, the
+  learning and a change by hand see the room's real target. Still 0.7 K too cold after 45 minutes: both heat.
+- BattMind: `battmind.hold_battery` for 15 minutes, again at every update, 0 to release. Every loaded battery is asked, and one
+  that refuses (a planned sale) is enough: it waits 15 minutes.
+- Learning: while it runs and for an hour after, the room is handled as with a stove (`RoomLearner.track_heater`), and
+  left out of the night. A day with more than a quarter of an hour of it is left out of the heat loss fit and the
+  savings (`heater` in the daily record): its heat is not on the meter.
 
 ### Cost without the lower temperatures (`savings.py`)
 

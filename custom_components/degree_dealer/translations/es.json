@@ -58,17 +58,21 @@
           "motion_entity_ids": "Movimiento y presencia",
           "humidity_entity_ids": "Sensores de humedad",
           "exclude_from_supply": "Excluir de los consejos",
-          "control_thermostats": "Controlar los termostatos"
+          "control_thermostats": "Controlar los termostatos",
+          "heater_entity_id": "Fuente de calor extra (opcional)",
+          "presence_entity_ids": "Presencia (quién usa la habitación)"
         },
         "data_description": {
           "climate_entity_ids": "Termostatos de radiador u otras entidades de clima de la habitación.",
           "temperature_entity_ids": "Se usa la media como temperatura de la habitación. Sin ellos se usa la temperatura propia de los termostatos.",
           "valve_entity_ids": "Sensores de apertura de válvula o de demanda de calefacción en porcentaje (0-100 %). Se usa el más alto. Sin ellos se usa el estado de calefacción/reposo de los termostatos.",
-          "opening_entity_ids": "Cuando una lleva 3 minutos abierta, la habitación pausa el aprendizaje y no decide la temperatura de impulsión. Una puerta abierta solo un momento no cuenta.",
+          "opening_entity_ids": "Cuando una lleva abierta 3 minutos, la habitación pausa el aprendizaje y no decide la temperatura de impulsión. Una puerta abierta solo un momento no cuenta. Si el contacto deja de responder, se mantiene su último estado durante 6 horas.",
           "motion_entity_ids": "Indica si la habitación está en uso (se usará más adelante para los rebajes por habitación).",
           "humidity_entity_ids": "Se muestra con la habitación (se usará más adelante para la protección contra moho).",
           "exclude_from_supply": "Actívalo en las habitaciones que no deben decidir el consejo (límite de impulsión o de retorno), por ejemplo un baño con suelo radiante o una habitación que siempre está fría.",
-          "control_thermostats": "Degree Dealer controla los termostatos de esta habitación cuando el interruptor Controlar los termostatos está activado. Desactiva antes tus propias automatizaciones y el horario propio de los termostatos."
+          "control_thermostats": "Degree Dealer controla los termostatos de esta habitación cuando el interruptor Controlar los termostatos está activado. Desactiva antes tus propias automatizaciones y el horario propio de los termostatos.",
+          "heater_entity_id": "Un interruptor para un radiador eléctrico, o la entidad climate de una bomba de calor. Degree Dealer puede usarla cuando su calor sale más barato que el de la casa. La habitación necesita un sensor de temperatura propio.",
+          "presence_entity_ids": "Personas, rastreadores de dispositivos, zonas o grupos que indican quién usa la habitación. Cuando todos los elegidos llevan 30 minutos fuera, la habitación recibe la temperatura de ausencia, aunque la casa esté ocupada. Vacío: la habitación se calienta como antes."
         }
       },
       "meter": {
@@ -103,7 +107,8 @@
           "manual_heat_loss_coefficient": "Coeficiente de pérdida de calor (W/K)",
           "setpoint_margin": "Margen del punto de consigna",
           "aconto_per_month": "Pago a cuenta al mes",
-          "fixed_charges_per_year": "Cargos fijos al año"
+          "fixed_charges_per_year": "Cargos fijos al año",
+          "power_price_entity_id": "Precio de la electricidad (opcional)"
         },
         "data_description": {
           "heat_price": "Tu precio variable por kWh de calor, con impuestos incluidos.",
@@ -116,7 +121,8 @@
           "manual_heat_loss_coefficient": "0 para aprenderlo de los datos del contador. Ponlo si no tienes datos del contador o conoces el valor.",
           "setpoint_margin": "Una habitación que está como mucho este número de K por debajo de su consigna la ha alcanzado; más abajo cuenta como fría.",
           "aconto_per_month": "Lo que pagas cada mes a la compañía a cuenta del calor del año. 0 si no pagas a cuenta; entonces no se muestra la liquidación.",
-          "fixed_charges_per_year": "Cuota fija, cargo por potencia y otros cargos fijos al año que cubre el pago a cuenta. Se suman al coste previsto del año. 0 si no hay ninguno."
+          "fixed_charges_per_year": "Cuota fija, cargo por potencia y otros cargos fijos al año que cubre el pago a cuenta. Se suman al coste previsto del año. 0 si no hay ninguno.",
+          "power_price_entity_id": "El precio de un kWh de electricidad ahora, con impuestos y peaje, para las fuentes de calor extra. Sin él se usan los precios de BattMind, si tienes BattMind. Para un precio fijo, elige un auxiliar numérico con el precio por kWh."
         }
       },
       "control": {
@@ -135,6 +141,20 @@
         "data": {
           "dashboard": "Mostrar el panel en la barra lateral"
         }
+      },
+      "heater": {
+        "title": "Fuente de calor extra: {room}",
+        "description": "La fuente de calor extra en **{room}**. No se enciende nada hasta que actives **Usar fuentes de calor extra** en el panel.\n\nSi Home Assistant pierde la corriente o la conexión, no puede apagar la fuente de calor. Usa solo un calentador con termostato propio y protección contra sobrecalentamiento, y un enchufe preparado para la carga.",
+        "data": {
+          "heater_efficiency": "Calor por kWh de electricidad",
+          "heater_power": "Potencia",
+          "heater_meter_entity_id": "Contador propio (opcional)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 para un radiador eléctrico. Una bomba de calor da más calor que la electricidad que consume, a menudo unas 3 veces; usa su valor en un día frío.",
+          "heater_power": "Lo que consume cuando funciona, según su placa. Sirve para estimar su energía cuando no tiene contador. 0: desconocido, y entonces no se muestra ningún ahorro. No se usa para una bomba de calor: necesita un contador.",
+          "heater_meter_entity_id": "Un sensor con la potencia o la energía de la fuente de calor, por ejemplo desde su enchufe."
+        }
       }
     },
     "error": {
@@ -143,7 +163,8 @@
       "no_areas": "Elige al menos una zona.",
       "room_empty": "Elige al menos un termostato o sensor de temperatura.",
       "limits_reversed": "El límite inferior debe estar por debajo del superior.",
-      "thermostat_twice": "Uno de los termostatos ya está elegido para otra habitación."
+      "thermostat_twice": "Uno de los termostatos ya está elegido para otra habitación.",
+      "heater_taken": "La fuente de calor extra ya se usa como termostato o en otra habitación."
     }
   },
   "options": {
@@ -198,17 +219,21 @@
           "motion_entity_ids": "Movimiento y presencia",
           "humidity_entity_ids": "Sensores de humedad",
           "exclude_from_supply": "Excluir de los consejos",
-          "control_thermostats": "Controlar los termostatos"
+          "control_thermostats": "Controlar los termostatos",
+          "heater_entity_id": "Fuente de calor extra (opcional)",
+          "presence_entity_ids": "Presencia (quién usa la habitación)"
         },
         "data_description": {
           "climate_entity_ids": "Termostatos de radiador u otras entidades de clima de la habitación.",
           "temperature_entity_ids": "Se usa la media como temperatura de la habitación. Sin ellos se usa la temperatura propia de los termostatos.",
           "valve_entity_ids": "Sensores de apertura de válvula o de demanda de calefacción en porcentaje (0-100 %). Se usa el más alto. Sin ellos se usa el estado de calefacción/reposo de los termostatos.",
-          "opening_entity_ids": "Cuando una lleva 3 minutos abierta, la habitación pausa el aprendizaje y no decide la temperatura de impulsión. Una puerta abierta solo un momento no cuenta.",
+          "opening_entity_ids": "Cuando una lleva abierta 3 minutos, la habitación pausa el aprendizaje y no decide la temperatura de impulsión. Una puerta abierta solo un momento no cuenta. Si el contacto deja de responder, se mantiene su último estado durante 6 horas.",
           "motion_entity_ids": "Indica si la habitación está en uso (se usará más adelante para los rebajes por habitación).",
           "humidity_entity_ids": "Se muestra con la habitación (se usará más adelante para la protección contra moho).",
           "exclude_from_supply": "Actívalo en las habitaciones que no deben decidir el consejo (límite de impulsión o de retorno), por ejemplo un baño con suelo radiante o una habitación que siempre está fría.",
-          "control_thermostats": "Degree Dealer controla los termostatos de esta habitación cuando el interruptor Controlar los termostatos está activado. Desactiva antes tus propias automatizaciones y el horario propio de los termostatos."
+          "control_thermostats": "Degree Dealer controla los termostatos de esta habitación cuando el interruptor Controlar los termostatos está activado. Desactiva antes tus propias automatizaciones y el horario propio de los termostatos.",
+          "heater_entity_id": "Un interruptor para un radiador eléctrico, o la entidad climate de una bomba de calor. Degree Dealer puede usarla cuando su calor sale más barato que el de la casa. La habitación necesita un sensor de temperatura propio.",
+          "presence_entity_ids": "Personas, rastreadores de dispositivos, zonas o grupos que indican quién usa la habitación. Cuando todos los elegidos llevan 30 minutos fuera, la habitación recibe la temperatura de ausencia, aunque la casa esté ocupada. Vacío: la habitación se calienta como antes."
         }
       },
       "meter": {
@@ -243,7 +268,8 @@
           "manual_heat_loss_coefficient": "Coeficiente de pérdida de calor (W/K)",
           "setpoint_margin": "Margen del punto de consigna",
           "aconto_per_month": "Pago a cuenta al mes",
-          "fixed_charges_per_year": "Cargos fijos al año"
+          "fixed_charges_per_year": "Cargos fijos al año",
+          "power_price_entity_id": "Precio de la electricidad (opcional)"
         },
         "data_description": {
           "heat_price": "Tu precio variable por kWh de calor, con impuestos incluidos.",
@@ -256,7 +282,8 @@
           "manual_heat_loss_coefficient": "0 para aprenderlo de los datos del contador. Ponlo si no tienes datos del contador o conoces el valor.",
           "setpoint_margin": "Una habitación que está como mucho este número de K por debajo de su consigna la ha alcanzado; más abajo cuenta como fría.",
           "aconto_per_month": "Lo que pagas cada mes a la compañía a cuenta del calor del año. 0 si no pagas a cuenta; entonces no se muestra la liquidación.",
-          "fixed_charges_per_year": "Cuota fija, cargo por potencia y otros cargos fijos al año que cubre el pago a cuenta. Se suman al coste previsto del año. 0 si no hay ninguno."
+          "fixed_charges_per_year": "Cuota fija, cargo por potencia y otros cargos fijos al año que cubre el pago a cuenta. Se suman al coste previsto del año. 0 si no hay ninguno.",
+          "power_price_entity_id": "El precio de un kWh de electricidad ahora, con impuestos y peaje, para las fuentes de calor extra. Sin él se usan los precios de BattMind, si tienes BattMind. Para un precio fijo, elige un auxiliar numérico con el precio por kWh."
         }
       },
       "control": {
@@ -275,6 +302,20 @@
         "data": {
           "dashboard": "Mostrar el panel en la barra lateral"
         }
+      },
+      "heater": {
+        "title": "Fuente de calor extra: {room}",
+        "description": "La fuente de calor extra en **{room}**. No se enciende nada hasta que actives **Usar fuentes de calor extra** en el panel.\n\nSi Home Assistant pierde la corriente o la conexión, no puede apagar la fuente de calor. Usa solo un calentador con termostato propio y protección contra sobrecalentamiento, y un enchufe preparado para la carga.",
+        "data": {
+          "heater_efficiency": "Calor por kWh de electricidad",
+          "heater_power": "Potencia",
+          "heater_meter_entity_id": "Contador propio (opcional)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 para un radiador eléctrico. Una bomba de calor da más calor que la electricidad que consume, a menudo unas 3 veces; usa su valor en un día frío.",
+          "heater_power": "Lo que consume cuando funciona, según su placa. Sirve para estimar su energía cuando no tiene contador. 0: desconocido, y entonces no se muestra ningún ahorro. No se usa para una bomba de calor: necesita un contador.",
+          "heater_meter_entity_id": "Un sensor con la potencia o la energía de la fuente de calor, por ejemplo desde su enchufe."
+        }
       }
     },
     "error": {
@@ -283,7 +324,8 @@
       "no_areas": "Elige al menos una zona.",
       "room_empty": "Elige al menos un termostato o sensor de temperatura.",
       "limits_reversed": "El límite inferior debe estar por debajo del superior.",
-      "thermostat_twice": "Uno de los termostatos ya está elegido para otra habitación."
+      "thermostat_twice": "Uno de los termostatos ya está elegido para otra habitación.",
+      "heater_taken": "La fuente de calor extra ya se usa como termostato o en otra habitación."
     }
   },
   "selector": {
@@ -354,6 +396,35 @@
       },
       "cost_without_lowering": {
         "name": "Coste sin reducción"
+      },
+      "heater": {
+        "name": "{room} calor extra",
+        "state": {
+          "cheaper": "Encendido: más barato que el calor de la casa",
+          "finishing": "Encendido: terminando su ciclo",
+          "too_expensive": "Apagado: la luz sale más cara que el calor",
+          "no_price": "Apagado: precio de la luz desconocido",
+          "warm_enough": "Apagado: la habitación ya está templada",
+          "too_warm": "Apagado: temperatura máxima de la habitación",
+          "pause": "Apagado: en pausa",
+          "window": "Apagado: hay una ventana o puerta abierta",
+          "no_temperature": "Apagado: sin temperatura reciente",
+          "other_heat": "Apagado: estufa, sol o ducha calientan",
+          "nobody_home": "Apagado: no hay nadie en casa",
+          "summer": "Apagado: calefacción parada por el verano",
+          "room_off": "Apagado: calefacción de la habitación apagada",
+          "control_off": "Apagado: los termostatos no se controlan",
+          "option_off": "Apagado: no se usan fuentes de calor extra",
+          "unavailable": "La fuente de calor no responde",
+          "not_answering": "Apagado: no llegó a encenderse",
+          "by_hand": "Apagado a mano",
+          "manual": "Encendido a mano",
+          "battery": "Apagado: no se puede ahorrar la batería de casa",
+          "stopping": "Apagándose"
+        }
+      },
+      "comfort": {
+        "name": "Confort"
       }
     },
     "switch": {
@@ -395,6 +466,15 @@
       },
       "weekly_report": {
         "name": "Informe semanal"
+      },
+      "extra_heater": {
+        "name": "Usar fuentes de calor extra"
+      },
+      "heater_hold_battery": {
+        "name": "Ahorrar la batería de casa mientras funcionan"
+      },
+      "cold_snap": {
+        "name": "Ola de frío"
       }
     },
     "climate": {
@@ -550,6 +630,24 @@
       },
       "away_temperature_sunday": {
         "name": "Domingo: temperatura de ausencia"
+      },
+      "heater_margin": {
+        "name": "El calor extra debe ser más barato en"
+      },
+      "heater_run_minutes": {
+        "name": "Funcionamiento más largo"
+      },
+      "heater_pause_minutes": {
+        "name": "Pausa tras el funcionamiento más largo"
+      },
+      "heater_max_temperature": {
+        "name": "El calor extra se para en"
+      },
+      "cold_snap_temperature": {
+        "name": "Temperatura de la ola de frío"
+      },
+      "cold_snap_setback": {
+        "name": "Descenso durante la ola de frío"
       }
     },
     "select": {
@@ -695,6 +793,10 @@
     "slower": {
       "title": "Una habitación se calienta más despacio que antes",
       "description": "{rooms}: los calentamientos de las dos últimas semanas son al menos un 25 % más lentos que antes con una temperatura exterior parecida. Comprueba si hay aire en el radiador, si está tapado, la bomba y la temperatura de ida."
+    },
+    "heater_stuck_on": {
+      "title": "Una fuente de calor extra no se apaga",
+      "description": "Degree Dealer ha intentado apagarla varias veces, pero sigue indicando que está encendida: {heaters}. Revísala ahora y apágala a mano. Degree Dealer sigue intentándolo, y este aviso desaparece cuando esté apagada."
     }
   },
   "exceptions": {

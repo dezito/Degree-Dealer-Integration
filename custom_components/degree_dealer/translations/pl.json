@@ -58,17 +58,21 @@
           "motion_entity_ids": "Ruch i obecność",
           "humidity_entity_ids": "Czujniki wilgotności",
           "exclude_from_supply": "Pomiń w zaleceniu",
-          "control_thermostats": "Steruj termostatami"
+          "control_thermostats": "Steruj termostatami",
+          "heater_entity_id": "Dodatkowe źródło ciepła (opcjonalne)",
+          "presence_entity_ids": "Obecność (kto korzysta z pokoju)"
         },
         "data_description": {
           "climate_entity_ids": "Termostaty grzejnikowe lub inne encje climate w pomieszczeniu.",
           "temperature_entity_ids": "Średnia jest używana jako temperatura pomieszczenia. Bez nich używana jest temperatura samych termostatów.",
           "valve_entity_ids": "Czujniki z otwarciem zaworu lub zapotrzebowaniem na ciepło w procentach (0-100 %). Używana jest najwyższa wartość. Bez nich używany jest stan grzania/bezczynności termostatów.",
-          "opening_entity_ids": "Gdy któreś jest otwarte od 3 minut, pomieszczenie wstrzymuje naukę i nie decyduje o temperaturze zasilania. Drzwi otwarte tylko na chwilę się nie liczą.",
+          "opening_entity_ids": "Gdy jedno jest otwarte przez 3 minuty, pokój wstrzymuje uczenie i nie decyduje o temperaturze zasilania. Drzwi otwarte tylko na chwilę się nie liczą. Gdy czujnik przestaje odpowiadać, jego ostatni stan jest zachowywany przez 6 godzin.",
           "motion_entity_ids": "Pokazuje, czy pomieszczenie jest używane (później do obniżenia w pomieszczeniu).",
           "humidity_entity_ids": "Pokazywane przy pomieszczeniu (później do ochrony przed pleśnią).",
           "exclude_from_supply": "Włącz dla pomieszczeń, które nie powinny decydować o zaleceniu (zasilanie lub limit powrotu), np. łazienki z ogrzewaniem podłogowym lub pomieszczenia, które zawsze jest zimne.",
-          "control_thermostats": "Degree Dealer steruje termostatami tego pomieszczenia, gdy przełącznik Steruj termostatami jest włączony. Najpierw wyłącz dla nich własne automatyzacje i własny harmonogram termostatów."
+          "control_thermostats": "Degree Dealer steruje termostatami tego pomieszczenia, gdy przełącznik Steruj termostatami jest włączony. Najpierw wyłącz dla nich własne automatyzacje i własny harmonogram termostatów.",
+          "heater_entity_id": "Przełącznik grzejnika elektrycznego albo encja climate pompy ciepła. Degree Dealer może z niego korzystać, gdy jego ciepło jest tańsze niż ciepło domu. Pomieszczenie potrzebuje własnego czujnika temperatury.",
+          "presence_entity_ids": "Osoby, trackery urządzeń, strefy lub grupy pokazujące, kto korzysta z pokoju. Gdy wszystkie wybrane są poza domem przez 30 minut, pokój dostaje temperaturę nieobecności, nawet gdy dom jest zajęty. Puste: pokój jest ogrzewany jak dotąd."
         }
       },
       "meter": {
@@ -103,7 +107,8 @@
           "manual_heat_loss_coefficient": "Współczynnik strat ciepła (W/K)",
           "setpoint_margin": "Margines wartości zadanej",
           "aconto_per_month": "Zaliczka miesięczna",
-          "fixed_charges_per_year": "Opłaty stałe w roku"
+          "fixed_charges_per_year": "Opłaty stałe w roku",
+          "power_price_entity_id": "Cena energii (opcjonalna)"
         },
         "data_description": {
           "heat_price": "Twoja zmienna cena za kWh ciepła wraz z podatkami.",
@@ -116,7 +121,8 @@
           "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość.",
           "setpoint_margin": "Pomieszczenie, które jest najwyżej tyle K poniżej wartości zadanej, osiągnęło ją; dalej poniżej uznaje się je za zimne.",
           "aconto_per_month": "Kwota, którą co miesiąc płacisz dostawcy jako zaliczkę na ciepło w roku. 0, jeśli nie płacisz zaliczki; wtedy nie pokazuje się rozliczenie.",
-          "fixed_charges_per_year": "Abonament, opłata mocowa i inne opłaty stałe w roku, które pokrywa zaliczka. Dolicza się je do przewidywanego kosztu roku. 0, jeśli nie ma żadnych."
+          "fixed_charges_per_year": "Abonament, opłata mocowa i inne opłaty stałe w roku, które pokrywa zaliczka. Dolicza się je do przewidywanego kosztu roku. 0, jeśli nie ma żadnych.",
+          "power_price_entity_id": "Cena kWh energii teraz, z podatkami i opłatą za przesył, dla dodatkowych źródeł ciepła. Bez niej używane są ceny BattMind, jeśli go masz. Przy stałej cenie wybierz pomocnika liczbowego z ceną za kWh."
         }
       },
       "control": {
@@ -135,6 +141,20 @@
         "data": {
           "dashboard": "Pokaż panel na pasku bocznym"
         }
+      },
+      "heater": {
+        "title": "Dodatkowe źródło ciepła: {room}",
+        "description": "Dodatkowe źródło ciepła w **{room}**. Nic się nie włącza, dopóki nie włączysz **Używaj dodatkowych źródeł ciepła** na pulpicie.\n\nJeśli Home Assistant straci zasilanie lub połączenie, nie będzie mógł wyłączyć źródła ciepła. Używaj tylko grzejnika z własnym termostatem i zabezpieczeniem przed przegrzaniem oraz wtyczki przeznaczonej do tego obciążenia.",
+        "data": {
+          "heater_efficiency": "Ciepło na kWh energii",
+          "heater_power": "Moc",
+          "heater_meter_entity_id": "Własny licznik (opcjonalny)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 dla grzejnika elektrycznego. Pompa ciepła daje więcej ciepła, niż zużywa energii, często około 3; użyj jej wartości na mroźny dzień.",
+          "heater_power": "Ile pobiera, gdy pracuje, z tabliczki znamionowej. Służy do oszacowania energii, gdy nie ma licznika. 0: nieznane, wtedy nie pokazuje się oszczędność. Nie dotyczy pompy ciepła: potrzebuje ona licznika.",
+          "heater_meter_entity_id": "Czujnik mocy lub energii źródła ciepła, na przykład z jego wtyczki."
+        }
       }
     },
     "error": {
@@ -143,7 +163,8 @@
       "no_areas": "Wybierz co najmniej jeden obszar.",
       "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury.",
       "limits_reversed": "Dolny limit musi być niższy od górnego.",
-      "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia."
+      "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia.",
+      "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu."
     }
   },
   "options": {
@@ -198,17 +219,21 @@
           "motion_entity_ids": "Ruch i obecność",
           "humidity_entity_ids": "Czujniki wilgotności",
           "exclude_from_supply": "Pomiń w zaleceniu",
-          "control_thermostats": "Steruj termostatami"
+          "control_thermostats": "Steruj termostatami",
+          "heater_entity_id": "Dodatkowe źródło ciepła (opcjonalne)",
+          "presence_entity_ids": "Obecność (kto korzysta z pokoju)"
         },
         "data_description": {
           "climate_entity_ids": "Termostaty grzejnikowe lub inne encje climate w pomieszczeniu.",
           "temperature_entity_ids": "Średnia jest używana jako temperatura pomieszczenia. Bez nich używana jest temperatura samych termostatów.",
           "valve_entity_ids": "Czujniki z otwarciem zaworu lub zapotrzebowaniem na ciepło w procentach (0-100 %). Używana jest najwyższa wartość. Bez nich używany jest stan grzania/bezczynności termostatów.",
-          "opening_entity_ids": "Gdy któreś jest otwarte od 3 minut, pomieszczenie wstrzymuje naukę i nie decyduje o temperaturze zasilania. Drzwi otwarte tylko na chwilę się nie liczą.",
+          "opening_entity_ids": "Gdy jedno jest otwarte przez 3 minuty, pokój wstrzymuje uczenie i nie decyduje o temperaturze zasilania. Drzwi otwarte tylko na chwilę się nie liczą. Gdy czujnik przestaje odpowiadać, jego ostatni stan jest zachowywany przez 6 godzin.",
           "motion_entity_ids": "Pokazuje, czy pomieszczenie jest używane (później do obniżenia w pomieszczeniu).",
           "humidity_entity_ids": "Pokazywane przy pomieszczeniu (później do ochrony przed pleśnią).",
           "exclude_from_supply": "Włącz dla pomieszczeń, które nie powinny decydować o zaleceniu (zasilanie lub limit powrotu), np. łazienki z ogrzewaniem podłogowym lub pomieszczenia, które zawsze jest zimne.",
-          "control_thermostats": "Degree Dealer steruje termostatami tego pomieszczenia, gdy przełącznik Steruj termostatami jest włączony. Najpierw wyłącz dla nich własne automatyzacje i własny harmonogram termostatów."
+          "control_thermostats": "Degree Dealer steruje termostatami tego pomieszczenia, gdy przełącznik Steruj termostatami jest włączony. Najpierw wyłącz dla nich własne automatyzacje i własny harmonogram termostatów.",
+          "heater_entity_id": "Przełącznik grzejnika elektrycznego albo encja climate pompy ciepła. Degree Dealer może z niego korzystać, gdy jego ciepło jest tańsze niż ciepło domu. Pomieszczenie potrzebuje własnego czujnika temperatury.",
+          "presence_entity_ids": "Osoby, trackery urządzeń, strefy lub grupy pokazujące, kto korzysta z pokoju. Gdy wszystkie wybrane są poza domem przez 30 minut, pokój dostaje temperaturę nieobecności, nawet gdy dom jest zajęty. Puste: pokój jest ogrzewany jak dotąd."
         }
       },
       "meter": {
@@ -243,7 +268,8 @@
           "manual_heat_loss_coefficient": "Współczynnik strat ciepła (W/K)",
           "setpoint_margin": "Margines wartości zadanej",
           "aconto_per_month": "Zaliczka miesięczna",
-          "fixed_charges_per_year": "Opłaty stałe w roku"
+          "fixed_charges_per_year": "Opłaty stałe w roku",
+          "power_price_entity_id": "Cena energii (opcjonalna)"
         },
         "data_description": {
           "heat_price": "Twoja zmienna cena za kWh ciepła wraz z podatkami.",
@@ -256,7 +282,8 @@
           "manual_heat_loss_coefficient": "0, aby nauczyć się go z danych licznika. Ustaw go, jeśli nie masz danych licznika lub znasz wartość.",
           "setpoint_margin": "Pomieszczenie, które jest najwyżej tyle K poniżej wartości zadanej, osiągnęło ją; dalej poniżej uznaje się je za zimne.",
           "aconto_per_month": "Kwota, którą co miesiąc płacisz dostawcy jako zaliczkę na ciepło w roku. 0, jeśli nie płacisz zaliczki; wtedy nie pokazuje się rozliczenie.",
-          "fixed_charges_per_year": "Abonament, opłata mocowa i inne opłaty stałe w roku, które pokrywa zaliczka. Dolicza się je do przewidywanego kosztu roku. 0, jeśli nie ma żadnych."
+          "fixed_charges_per_year": "Abonament, opłata mocowa i inne opłaty stałe w roku, które pokrywa zaliczka. Dolicza się je do przewidywanego kosztu roku. 0, jeśli nie ma żadnych.",
+          "power_price_entity_id": "Cena kWh energii teraz, z podatkami i opłatą za przesył, dla dodatkowych źródeł ciepła. Bez niej używane są ceny BattMind, jeśli go masz. Przy stałej cenie wybierz pomocnika liczbowego z ceną za kWh."
         }
       },
       "control": {
@@ -275,6 +302,20 @@
         "data": {
           "dashboard": "Pokaż panel na pasku bocznym"
         }
+      },
+      "heater": {
+        "title": "Dodatkowe źródło ciepła: {room}",
+        "description": "Dodatkowe źródło ciepła w **{room}**. Nic się nie włącza, dopóki nie włączysz **Używaj dodatkowych źródeł ciepła** na pulpicie.\n\nJeśli Home Assistant straci zasilanie lub połączenie, nie będzie mógł wyłączyć źródła ciepła. Używaj tylko grzejnika z własnym termostatem i zabezpieczeniem przed przegrzaniem oraz wtyczki przeznaczonej do tego obciążenia.",
+        "data": {
+          "heater_efficiency": "Ciepło na kWh energii",
+          "heater_power": "Moc",
+          "heater_meter_entity_id": "Własny licznik (opcjonalny)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 dla grzejnika elektrycznego. Pompa ciepła daje więcej ciepła, niż zużywa energii, często około 3; użyj jej wartości na mroźny dzień.",
+          "heater_power": "Ile pobiera, gdy pracuje, z tabliczki znamionowej. Służy do oszacowania energii, gdy nie ma licznika. 0: nieznane, wtedy nie pokazuje się oszczędność. Nie dotyczy pompy ciepła: potrzebuje ona licznika.",
+          "heater_meter_entity_id": "Czujnik mocy lub energii źródła ciepła, na przykład z jego wtyczki."
+        }
       }
     },
     "error": {
@@ -283,7 +324,8 @@
       "no_areas": "Wybierz co najmniej jeden obszar.",
       "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury.",
       "limits_reversed": "Dolny limit musi być niższy od górnego.",
-      "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia."
+      "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia.",
+      "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu."
     }
   },
   "selector": {
@@ -354,6 +396,35 @@
       },
       "cost_without_lowering": {
         "name": "Koszt bez obniżania"
+      },
+      "heater": {
+        "name": "{room} dodatkowe ciepło",
+        "state": {
+          "cheaper": "Włączone: taniej niż ciepło domu",
+          "finishing": "Włączone: dokańcza pracę",
+          "too_expensive": "Wyłączone: prąd droższy niż ciepło domu",
+          "no_price": "Wyłączone: cena prądu nieznana",
+          "warm_enough": "Wyłączone: w pomieszczeniu jest dość ciepło",
+          "too_warm": "Wyłączone: osiągnięto najwyższą temperaturę",
+          "pause": "Wyłączone: przerwa",
+          "window": "Wyłączone: okno lub drzwi otwarte",
+          "no_temperature": "Wyłączone: brak aktualnej temperatury",
+          "other_heat": "Wyłączone: piec, słońce lub prysznic grzeją",
+          "nobody_home": "Wyłączone: nikogo nie ma w domu",
+          "summer": "Wyłączone: ogrzewanie wstrzymane na lato",
+          "room_off": "Wyłączone: ogrzewanie pokoju wyłączone",
+          "control_off": "Wyłączone: termostaty nie są sterowane",
+          "option_off": "Wyłączone: dodatkowe źródła nie są używane",
+          "unavailable": "Źródło ciepła nie odpowiada",
+          "not_answering": "Wyłączone: nie włączyło się",
+          "by_hand": "Wyłączone ręcznie",
+          "manual": "Włączone ręcznie",
+          "battery": "Wyłączone: nie można oszczędzać baterii domu",
+          "stopping": "Wyłączanie"
+        }
+      },
+      "comfort": {
+        "name": "Komfort"
       }
     },
     "switch": {
@@ -395,6 +466,15 @@
       },
       "weekly_report": {
         "name": "Raport tygodniowy"
+      },
+      "extra_heater": {
+        "name": "Używaj dodatkowych źródeł ciepła"
+      },
+      "heater_hold_battery": {
+        "name": "Oszczędzaj baterię domu podczas pracy"
+      },
+      "cold_snap": {
+        "name": "Fala zimna"
       }
     },
     "climate": {
@@ -550,6 +630,24 @@
       },
       "away_temperature_sunday": {
         "name": "Niedziela: temperatura nieobecności"
+      },
+      "heater_margin": {
+        "name": "Dodatkowe ciepło musi być tańsze o"
+      },
+      "heater_run_minutes": {
+        "name": "Najdłuższa praca"
+      },
+      "heater_pause_minutes": {
+        "name": "Przerwa po najdłuższej pracy"
+      },
+      "heater_max_temperature": {
+        "name": "Dodatkowe ciepło zatrzymuje się przy"
+      },
+      "cold_snap_temperature": {
+        "name": "Temperatura fali zimna"
+      },
+      "cold_snap_setback": {
+        "name": "Obniżenie podczas fali zimna"
       }
     },
     "select": {
@@ -695,6 +793,10 @@
     "slower": {
       "title": "Pomieszczenie nagrzewa się wolniej niż wcześniej",
       "description": "{rooms}: w ostatnich dwóch tygodniach nagrzewanie jest co najmniej 25 % wolniejsze niż wcześniej przy podobnej temperaturze zewnętrznej. Sprawdź powietrze w grzejniku, zasłonięty grzejnik, pompę i temperaturę zasilania."
+    },
+    "heater_stuck_on": {
+      "title": "Dodatkowe źródło ciepła się nie wyłącza",
+      "description": "Degree Dealer kilka razy próbował wyłączyć {heaters}, ale nadal pokazuje, że jest włączone. Sprawdź je teraz i wyłącz ręcznie. Degree Dealer dalej próbuje, a ta naprawa zniknie, gdy źródło będzie wyłączone."
     }
   },
   "exceptions": {

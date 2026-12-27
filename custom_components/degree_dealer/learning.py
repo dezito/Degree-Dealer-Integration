@@ -6,7 +6,8 @@ from datetime import date, datetime, timedelta
 from statistics import median, quantiles
 from typing import Any
 
-from .health import PROGRESS_RISE, PROGRESS_WAIT, SAMPLE_GAP, VALVE_CLOSED, add_heat_up, extra_heat, parse, watch_valve
+from . import comfort
+from .health import EXTRA_HOLD, PROGRESS_RISE, PROGRESS_WAIT, SAMPLE_GAP, VALVE_CLOSED, add_heat_up, extra_heat, parse, watch_valve
 from .model import cooling_time_constant, fit_cooling_curve
 from .mould import MAX_AGE_HOURS, MEAN_HOURS, MIN_HOURS, plausible_humidity, vapour_pressure
 from .nights import (
@@ -20,6 +21,7 @@ from .nights import (
     start_rooms,
     trim_nights,
 )
+from .openings import OpeningMemory
 from .savings import Lowering, track_lowering
 
 DEMAND_SMOOTHING = 0.3  # weight of a new valve demand sample (one per update)
@@ -67,6 +69,7 @@ HEAT_UP_RATE_RANGE = (0.05, 10.0)  # K/h
 
 # a room within this margin below its setpoint has reached it (the user can change it)
 DEFAULT_SETPOINT_MARGIN = 0.3  # K
+HEATER_SHARE_MAX = 0.01  # of the day with an extra heat source on (a quarter of an hour): the day's heat is not known
 MAX_DAYS = 1100  # about three years: the history goes as far back as the recorder has data
 MIN_DAY_SAMPLES = 200  # a day needs this many samples: 276 to 300 at one per 5 minutes (23 to 25 hours of a clock change)
 # and its outdoor mean this share of them: the mean of part of a day (a weather entity that stopped
@@ -212,9 +215,13 @@ class RoomLearner:
     # (extra_heat), and the last heat-ups (add_heat_up)
     valve: dict[str, Any] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
+    # when the room's extra heat source last gave heat (track_heater)
+    heater_at: str | None = None
     heat_ups: list[list[Any]] = field(default_factory=list)
     # the running lowering of the room's temperature (savings.track_lowering)
     lowering: dict[str, Any] = field(default_factory=dict)
+    # comfort.py (shadow mode): the time the room held its target, and the predictions checked against it
+    comfort: dict[str, Any] = field(default_factory=comfort.new_store)
 
     def track_lowering(
         self, now: datetime, temperature: float | None, setpoint: float | None, day: float | None, night: bool, paused: bool, cooling: float | None = None
@@ -250,6 +257,13 @@ class RoomLearner:
     @property
     def extra_heated(self) -> bool:
         return bool(self.extra.get("since"))
+
+    def track_heater(self, now: datetime, on: bool) -> bool:
+        """Whether the room's extra heat source heats it, or has done so within EXTRA_HOLD."""
+        if on:
+            self.heater_at = now.isoformat()
+        at = parse(self.heater_at)
+        return at is not None and timedelta(0) <= now - at < EXTRA_HOLD
 
     def no_progress(self, now: datetime) -> bool:
         """The room has been heated for PROGRESS_WAIT without getting warmer."""
@@ -534,6 +548,35 @@ class RoomLearner:
         self._update_cooling(now, temperature, setpoint, raw_demand, outdoor, night, margin)
         self._update_heating(now, temperature, setpoint, raw_demand, margin, outdoor, how)
 
+    def track_comfort(
+        self,
+        now: datetime,
+        temperature: float | None,
+        target: float | None,
+        margin: float,
+        *,
+        window: bool,
+        extra: bool,
+        heating_off: bool,
+        outdoor: float | None,
+        demand: float | None,
+        tau: float | None,
+    ) -> None:
+        """Comfort and the predictions of one sample (comfort.track). tau: the learnt time constant, None until learnt."""
+        comfort.track(
+            self.comfort,
+            now,
+            temperature,
+            target,
+            margin,
+            window=window,
+            extra=extra,
+            heating_off=heating_off,
+            outdoor=outdoor,
+            demand=demand,
+            tau=tau,
+        )
+
     def update_humidity(
         self,
         now: datetime,
@@ -771,14 +814,19 @@ class RoomLearner:
             "day_setpoint_at": self.day_setpoint_at,
             "valve": self.valve,
             "extra": self.extra,
+            "heater_at": self.heater_at,
             "heat_ups": self.heat_ups,
             "lowering": self.lowering,
+            "comfort": self.comfort,
         }
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> RoomLearner:
-        known = {key: data[key] for key in cls().to_dict() if key in data}
-        return cls(**known)
+        known = {key: data[key] for key in cls().to_dict() if key in data and key != "comfort"}
+        room = cls(**known)
+        # damaged comfort data starts afresh (comfort.load), never as a value
+        room.comfort = comfort.load(data.get("comfort"))
+        return room
 
 
 @dataclass
@@ -825,6 +873,8 @@ class HouseLearner:
     unit_seen_at: str | None = None
     # the last sample at which the house was not heated (hold_levels)
     level_held_at: str | None = None
+    # the last known state of each window or door contact (openings.py), kept across restarts
+    openings: OpeningMemory = field(default_factory=OpeningMemory)
 
     def room(self, entity_id: str) -> RoomLearner:
         return self.rooms.setdefault(entity_id, RoomLearner())
@@ -1162,6 +1212,9 @@ class HouseLearner:
                 continue
             if record["outdoor"] >= HEATING_LIMIT:
                 continue
+            # heat that is not on the meter would make the house look better insulated than it is
+            if (record.get("heater") or 0.0) > HEATER_SHARE_MAX:
+                continue
             if (energy := self._day_energy(by_date, day, lag_days)) is not None:
                 samples.append((day, record, energy))
         return samples
@@ -1203,6 +1256,12 @@ class HouseLearner:
     def slow_time_constant(self) -> float | None:
         return self._median_of("slow_time_constant")
 
+    def keep_comfort(self, live: HouseLearner) -> None:
+        """The comfort days and checks the live learner made while a history replay ran (comfort.merge)."""
+        for entity_id, known in live.rooms.items():
+            room = self.room(entity_id)
+            room.comfort = comfort.merge(room.comfort, known.comfort)
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "rooms": {entity_id: room.to_dict() for entity_id, room in self.rooms.items()},
@@ -1229,6 +1288,7 @@ class HouseLearner:
             "unit_changes": self.unit_changes,
             "unit_seen_at": self.unit_seen_at,
             "level_held_at": self.level_held_at,
+            "openings": self.openings.to_dict(),
         }
 
     @classmethod
@@ -1264,4 +1324,5 @@ class HouseLearner:
             ],
             unit_seen_at=data["unit_seen_at"] if isinstance(data.get("unit_seen_at"), str) else None,
             level_held_at=data["level_held_at"] if isinstance(data.get("level_held_at"), str) else None,
+            openings=OpeningMemory.from_dict(data.get("openings")),
         )

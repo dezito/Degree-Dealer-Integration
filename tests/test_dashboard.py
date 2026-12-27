@@ -98,7 +98,7 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     # every detailed text is on the analysis
     shown = json.dumps(analysis, ensure_ascii=False)
     for key in texts:
-        if key.startswith("help_") and key not in ("help_week", "help_messages"):
+        if key.startswith("help_") and key not in ("help_week", "help_messages", "help_heater"):
             assert json.dumps(texts[key], ensure_ascii=False)[1:-1] in shown, key
     # only Degree Dealer's own cards
     assert {card["type"] for card in _cards(config)} == {f"custom:degree-dealer-{kind}-card" for kind in ("heading", "markdown", "status", "chart", "weekly-plan")}

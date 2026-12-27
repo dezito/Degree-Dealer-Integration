@@ -91,7 +91,7 @@ class _Coordinator:
     def room_climates(self) -> dict[str, str]:
         return {}
 
-    def snapshot(self, get, moment: datetime):
+    def snapshot(self, get, moment: datetime, openings=None):
         return moment
 
     def learn(self, learner, moment: datetime, snapshot) -> None:

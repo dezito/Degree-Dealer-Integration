@@ -58,17 +58,21 @@
           "motion_entity_ids": "Beweging en aanwezigheid",
           "humidity_entity_ids": "Vochtigheidssensoren",
           "exclude_from_supply": "Buiten het advies houden",
-          "control_thermostats": "Thermostaten bedienen"
+          "control_thermostats": "Thermostaten bedienen",
+          "heater_entity_id": "Extra warmtebron (optioneel)",
+          "presence_entity_ids": "Aanwezigheid (wie de kamer gebruikt)"
         },
         "data_description": {
           "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
           "temperature_entity_ids": "Het gemiddelde wordt gebruikt als kamertemperatuur. Zonder die worden de temperaturen van de thermostaten zelf gebruikt.",
           "valve_entity_ids": "Sensoren met de klepopening of warmtevraag in procent (0-100 %). De hoogste wordt gebruikt. Zonder die wordt de verwarmings- of stand-bystatus van de thermostaten gebruikt.",
-          "opening_entity_ids": "Zodra er één 3 minuten open is, pauzeert de kamer het leren en bepaalt ze de aanvoertemperatuur niet. Een deur die maar even opengaat, telt niet.",
+          "opening_entity_ids": "Staat er één 3 minuten open, dan pauzeert de kamer het leren en bepaalt ze niet de aanvoertemperatuur. Een deur die maar kort open staat telt niet mee. Antwoordt het contact niet meer, dan blijft de laatste stand 6 uur gelden.",
           "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
           "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
           "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is.",
-          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit."
+          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit.",
+          "heater_entity_id": "Een schakelaar voor een elektrische verwarming of de climate-entiteit van een warmtepomp. Degree Dealer kan die gebruiken als de warmte goedkoper is dan die van het huis. De kamer heeft een eigen temperatuursensor nodig.",
+          "presence_entity_ids": "Personen, apparaattrackers, zones of groepen die laten zien wie de kamer gebruikt. Zijn alle gekozen personen 30 minuten weg, dan krijgt de kamer de afwezigheidstemperatuur, ook als het huis bezet is. Leeg: de kamer wordt verwarmd zoals voorheen."
         }
       },
       "meter": {
@@ -103,7 +107,8 @@
           "manual_heat_loss_coefficient": "Warmteverliescoëfficiënt (W/K)",
           "setpoint_margin": "Marge gewenste temperatuur",
           "aconto_per_month": "Voorschot per maand",
-          "fixed_charges_per_year": "Vaste kosten per jaar"
+          "fixed_charges_per_year": "Vaste kosten per jaar",
+          "power_price_entity_id": "Stroomprijs (optioneel)"
         },
         "data_description": {
           "heat_price": "Je variabele prijs per kWh warmte, inclusief belastingen.",
@@ -116,7 +121,8 @@
           "manual_heat_loss_coefficient": "0 om hem uit de meterdata te leren. Stel hem in als je geen meterdata hebt of de waarde kent.",
           "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud.",
           "aconto_per_month": "Wat je elke maand als voorschot voor de warmte van het jaar aan de leverancier betaalt. 0 als je geen voorschot betaalt; dan wordt geen verrekening getoond.",
-          "fixed_charges_per_year": "Abonnement, vermogensbijdrage en andere vaste kosten per jaar die het voorschot dekt. Ze worden bij de geprojecteerde kosten van het jaar opgeteld. 0 als er geen zijn."
+          "fixed_charges_per_year": "Abonnement, vermogensbijdrage en andere vaste kosten per jaar die het voorschot dekt. Ze worden bij de geprojecteerde kosten van het jaar opgeteld. 0 als er geen zijn.",
+          "power_price_entity_id": "De prijs van een kWh stroom nu, inclusief belasting en transport, voor de extra warmtebronnen. Zonder deze worden de prijzen van BattMind gebruikt, als je BattMind hebt. Kies bij een vaste prijs een getalhelper met de prijs per kWh."
         }
       },
       "control": {
@@ -135,6 +141,20 @@
         "data": {
           "dashboard": "Het dashboard in de zijbalk tonen"
         }
+      },
+      "heater": {
+        "title": "Extra warmtebron: {room}",
+        "description": "De extra warmtebron in **{room}**. Er wordt niets ingeschakeld voordat je **Extra warmtebronnen gebruiken** op het dashboard aanzet.\n\nAls Home Assistant de stroom of verbinding verliest, kan het de warmtebron niet uitschakelen. Gebruik alleen een verwarming met eigen thermostaat en oververhittingsbeveiliging, en een stekker die voor de belasting geschikt is.",
+        "data": {
+          "heater_efficiency": "Warmte per kWh stroom",
+          "heater_power": "Vermogen",
+          "heater_meter_entity_id": "Eigen meter (optioneel)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 voor een elektrische verwarming. Een warmtepomp geeft meer warmte dan de stroom die hij gebruikt, vaak ongeveer 3; gebruik de waarde voor een koude dag.",
+          "heater_power": "Wat hij gebruikt als hij draait, volgens het typeplaatje. Wordt gebruikt om de energie te schatten als er geen meter is. 0: onbekend, dan wordt er geen besparing getoond. Niet voor een warmtepomp: die heeft een meter nodig.",
+          "heater_meter_entity_id": "Een sensor met het vermogen of de energie van de warmtebron, bijvoorbeeld via de stekker."
+        }
       }
     },
     "error": {
@@ -143,7 +163,8 @@
       "no_areas": "Kies minstens één ruimte.",
       "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
       "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
-      "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer."
+      "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer.",
+      "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer."
     }
   },
   "options": {
@@ -198,17 +219,21 @@
           "motion_entity_ids": "Beweging en aanwezigheid",
           "humidity_entity_ids": "Vochtigheidssensoren",
           "exclude_from_supply": "Buiten het advies houden",
-          "control_thermostats": "Thermostaten bedienen"
+          "control_thermostats": "Thermostaten bedienen",
+          "heater_entity_id": "Extra warmtebron (optioneel)",
+          "presence_entity_ids": "Aanwezigheid (wie de kamer gebruikt)"
         },
         "data_description": {
           "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
           "temperature_entity_ids": "Het gemiddelde wordt gebruikt als kamertemperatuur. Zonder die worden de temperaturen van de thermostaten zelf gebruikt.",
           "valve_entity_ids": "Sensoren met de klepopening of warmtevraag in procent (0-100 %). De hoogste wordt gebruikt. Zonder die wordt de verwarmings- of stand-bystatus van de thermostaten gebruikt.",
-          "opening_entity_ids": "Zodra er één 3 minuten open is, pauzeert de kamer het leren en bepaalt ze de aanvoertemperatuur niet. Een deur die maar even opengaat, telt niet.",
+          "opening_entity_ids": "Staat er één 3 minuten open, dan pauzeert de kamer het leren en bepaalt ze niet de aanvoertemperatuur. Een deur die maar kort open staat telt niet mee. Antwoordt het contact niet meer, dan blijft de laatste stand 6 uur gelden.",
           "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
           "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
           "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is.",
-          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit."
+          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit.",
+          "heater_entity_id": "Een schakelaar voor een elektrische verwarming of de climate-entiteit van een warmtepomp. Degree Dealer kan die gebruiken als de warmte goedkoper is dan die van het huis. De kamer heeft een eigen temperatuursensor nodig.",
+          "presence_entity_ids": "Personen, apparaattrackers, zones of groepen die laten zien wie de kamer gebruikt. Zijn alle gekozen personen 30 minuten weg, dan krijgt de kamer de afwezigheidstemperatuur, ook als het huis bezet is. Leeg: de kamer wordt verwarmd zoals voorheen."
         }
       },
       "meter": {
@@ -243,7 +268,8 @@
           "manual_heat_loss_coefficient": "Warmteverliescoëfficiënt (W/K)",
           "setpoint_margin": "Marge gewenste temperatuur",
           "aconto_per_month": "Voorschot per maand",
-          "fixed_charges_per_year": "Vaste kosten per jaar"
+          "fixed_charges_per_year": "Vaste kosten per jaar",
+          "power_price_entity_id": "Stroomprijs (optioneel)"
         },
         "data_description": {
           "heat_price": "Je variabele prijs per kWh warmte, inclusief belastingen.",
@@ -256,7 +282,8 @@
           "manual_heat_loss_coefficient": "0 om hem uit de meterdata te leren. Stel hem in als je geen meterdata hebt of de waarde kent.",
           "setpoint_margin": "Een kamer die hoogstens zoveel K onder zijn instelpunt zit, heeft het bereikt; verder eronder telt als koud.",
           "aconto_per_month": "Wat je elke maand als voorschot voor de warmte van het jaar aan de leverancier betaalt. 0 als je geen voorschot betaalt; dan wordt geen verrekening getoond.",
-          "fixed_charges_per_year": "Abonnement, vermogensbijdrage en andere vaste kosten per jaar die het voorschot dekt. Ze worden bij de geprojecteerde kosten van het jaar opgeteld. 0 als er geen zijn."
+          "fixed_charges_per_year": "Abonnement, vermogensbijdrage en andere vaste kosten per jaar die het voorschot dekt. Ze worden bij de geprojecteerde kosten van het jaar opgeteld. 0 als er geen zijn.",
+          "power_price_entity_id": "De prijs van een kWh stroom nu, inclusief belasting en transport, voor de extra warmtebronnen. Zonder deze worden de prijzen van BattMind gebruikt, als je BattMind hebt. Kies bij een vaste prijs een getalhelper met de prijs per kWh."
         }
       },
       "control": {
@@ -275,6 +302,20 @@
         "data": {
           "dashboard": "Het dashboard in de zijbalk tonen"
         }
+      },
+      "heater": {
+        "title": "Extra warmtebron: {room}",
+        "description": "De extra warmtebron in **{room}**. Er wordt niets ingeschakeld voordat je **Extra warmtebronnen gebruiken** op het dashboard aanzet.\n\nAls Home Assistant de stroom of verbinding verliest, kan het de warmtebron niet uitschakelen. Gebruik alleen een verwarming met eigen thermostaat en oververhittingsbeveiliging, en een stekker die voor de belasting geschikt is.",
+        "data": {
+          "heater_efficiency": "Warmte per kWh stroom",
+          "heater_power": "Vermogen",
+          "heater_meter_entity_id": "Eigen meter (optioneel)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 voor een elektrische verwarming. Een warmtepomp geeft meer warmte dan de stroom die hij gebruikt, vaak ongeveer 3; gebruik de waarde voor een koude dag.",
+          "heater_power": "Wat hij gebruikt als hij draait, volgens het typeplaatje. Wordt gebruikt om de energie te schatten als er geen meter is. 0: onbekend, dan wordt er geen besparing getoond. Niet voor een warmtepomp: die heeft een meter nodig.",
+          "heater_meter_entity_id": "Een sensor met het vermogen of de energie van de warmtebron, bijvoorbeeld via de stekker."
+        }
       }
     },
     "error": {
@@ -283,7 +324,8 @@
       "no_areas": "Kies minstens één ruimte.",
       "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
       "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
-      "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer."
+      "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer.",
+      "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer."
     }
   },
   "selector": {
@@ -354,6 +396,35 @@
       },
       "cost_without_lowering": {
         "name": "Kosten zonder verlaging"
+      },
+      "heater": {
+        "name": "{room} extra warmte",
+        "state": {
+          "cheaper": "Aan: goedkoper dan de warmte van het huis",
+          "finishing": "Aan: loopt nog even door",
+          "too_expensive": "Uit: stroom duurder dan warmte van het huis",
+          "no_price": "Uit: stroomprijs onbekend",
+          "warm_enough": "Uit: kamer is warm genoeg",
+          "too_warm": "Uit: kamer op de hoogste temperatuur",
+          "pause": "Uit: pauze",
+          "window": "Uit: raam of deur staat open",
+          "no_temperature": "Uit: geen actuele kamertemperatuur",
+          "other_heat": "Uit: kachel, zon of douche warmt de kamer",
+          "nobody_home": "Uit: niemand thuis",
+          "summer": "Uit: verwarming gestopt voor de zomer",
+          "room_off": "Uit: verwarming van de kamer is uit",
+          "control_off": "Uit: thermostaten worden niet bediend",
+          "option_off": "Uit: extra warmtebronnen worden niet gebruikt",
+          "unavailable": "Warmtebron reageert niet",
+          "not_answering": "Uit: schakelde niet in",
+          "by_hand": "Uit: met de hand uitgezet",
+          "manual": "Aan: met de hand aangezet",
+          "battery": "Uit: huisbatterij kan niet worden gespaard",
+          "stopping": "Schakelt uit"
+        }
+      },
+      "comfort": {
+        "name": "Comfort"
       }
     },
     "switch": {
@@ -395,6 +466,15 @@
       },
       "weekly_report": {
         "name": "Weekrapport"
+      },
+      "extra_heater": {
+        "name": "Extra warmtebronnen gebruiken"
+      },
+      "heater_hold_battery": {
+        "name": "Huisbatterij sparen terwijl ze draaien"
+      },
+      "cold_snap": {
+        "name": "Koudegolf"
       }
     },
     "climate": {
@@ -550,6 +630,24 @@
       },
       "away_temperature_sunday": {
         "name": "Zondag: afwezigheidstemperatuur"
+      },
+      "heater_margin": {
+        "name": "Extra warmte moet goedkoper zijn met"
+      },
+      "heater_run_minutes": {
+        "name": "Langste draaitijd"
+      },
+      "heater_pause_minutes": {
+        "name": "Pauze na de langste draaitijd"
+      },
+      "heater_max_temperature": {
+        "name": "Extra warmte stopt bij"
+      },
+      "cold_snap_temperature": {
+        "name": "Temperatuur koudegolf"
+      },
+      "cold_snap_setback": {
+        "name": "Verlaging bij koudegolf"
       }
     },
     "select": {
@@ -695,6 +793,10 @@
     "slower": {
       "title": "Een kamer warmt langzamer op dan eerst",
       "description": "{rooms}: het opwarmen van de laatste twee weken is minstens 25 % langzamer dan ervoor bij ongeveer dezelfde buitentemperatuur. Controleer op lucht in de radiator, een afgedekte radiator, de pomp en de aanvoertemperatuur."
+    },
+    "heater_stuck_on": {
+      "title": "Een extra warmtebron schakelt niet uit",
+      "description": "Degree Dealer heeft meerdere keren geprobeerd {heaters} uit te schakelen, maar het meldt nog steeds dat het aan staat. Controleer het nu en schakel het met de hand uit. Degree Dealer blijft proberen, en deze melding verdwijnt zodra het uit is."
     }
   },
   "exceptions": {

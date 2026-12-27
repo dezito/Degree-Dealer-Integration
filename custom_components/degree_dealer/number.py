@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
-from homeassistant.const import EntityCategory, UnitOfLength, UnitOfTemperature, UnitOfTime
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfLength, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -11,9 +11,15 @@ from .const import (
     CONF_ACONTO_PER_MONTH,
     CONF_BOOST_MINUTES,
     CONF_BOOST_RAISE,
+    CONF_COLD_SNAP_SETBACK,
+    CONF_COLD_SNAP_TEMPERATURE,
     CONF_CONTROL_MODE,
     CONF_FIXED_CHARGES_PER_YEAR,
     CONF_HEAT_PRICE,
+    CONF_HEATER_MARGIN,
+    CONF_HEATER_MAX_TEMPERATURE,
+    CONF_HEATER_PAUSE,
+    CONF_HEATER_RUN,
     CONF_HOLIDAY_TEMPERATURE,
     CONF_HOME_DISTANCE,
     CONF_MANUAL_UA,
@@ -40,6 +46,7 @@ from .const import (
 from .control import TARGET_MAX, TARGET_MIN
 from .controller import OFFSET_MAX, controlled_rooms, has_thermostats
 from .entity import DegreeDealerRoomEntity, DegreeDealerSettingEntity
+from .heater_control import heater_rooms
 from .weekly import house_plan
 
 PARALLEL_UPDATES = 0
@@ -54,8 +61,14 @@ SETTINGS = (
     (CONF_BOOST_RAISE, (0.5, 5, 0.5), *_DIFFERENCE),
     (CONF_BOOST_MINUTES, (15, 240, 15), UnitOfTime.MINUTES, None),
     (CONF_HOME_DISTANCE, (1, 200, 1), UnitOfLength.KILOMETERS, NumberDeviceClass.DISTANCE),
+    (CONF_HEATER_MARGIN, (0, 50, 1), PERCENTAGE, None),
+    (CONF_HEATER_RUN, (0, 720, 15), UnitOfTime.MINUTES, None),
+    (CONF_HEATER_PAUSE, (0, 720, 15), UnitOfTime.MINUTES, None),
+    (CONF_HEATER_MAX_TEMPERATURE, (15, 28, 0.5), *_TEMPERATURE),
     (CONF_MIN_SAVING, (0, 1000, 0.1), "$", None),
     (CONF_MAX_SETBACK, (0.5, 10, 0.5), *_DIFFERENCE),
+    (CONF_COLD_SNAP_TEMPERATURE, (-30, 5, 0.5), *_TEMPERATURE),
+    (CONF_COLD_SNAP_SETBACK, (0, 5, 0.5), *_DIFFERENCE),
     (CONF_MIN_ROOM_TEMP, (5, 25, 0.5), *_TEMPERATURE),
     (CONF_SETPOINT_MARGIN, (0.1, 1.0, 0.1), *_DIFFERENCE),
     (CONF_SURFACE_FACTOR, (0.5, 0.95, 0.05), None, None),
@@ -80,6 +93,7 @@ CONTROL_SETTINGS = (
     CONF_BOOST_MINUTES,
     CONF_HOME_DISTANCE,
 )
+HEATER_SETTINGS = (CONF_HEATER_MARGIN, CONF_HEATER_RUN, CONF_HEATER_PAUSE, CONF_HEATER_MAX_TEMPERATURE)
 
 
 async def async_setup_entry(
@@ -91,6 +105,7 @@ async def async_setup_entry(
         SettingNumber(coordinator, key, *limits, unit.replace("$", hass.config.currency) if unit else None, device_class)
         for key, limits, unit, device_class in SETTINGS
         if (key not in CONTROL_SETTINGS or has_thermostats(coordinator.options))
+        and (key not in HEATER_SETTINGS or heater_rooms(coordinator.options))
         and (key not in LIMIT_MODES or LIMIT_MODES[key] == mode)
     )
     async_add_entities(PlanTemperature(coordinator, key, TARGET_MIN, TARGET_MAX, 0.5, *_TEMPERATURE) for key in TEMPERATURE_KEYS)

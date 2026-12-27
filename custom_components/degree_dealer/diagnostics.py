@@ -24,7 +24,12 @@ from homeassistant.util import slugify
 
 from .const import CONF_ROOMS, ROOM_AREA
 
-TO_REDACT = {"name", "title", "last_motion", "occupied"}
+# the house mode, the holiday and the reason of a target say when nobody is home, the presence entity who lives there
+TO_REDACT = {
+    "name", "title", "last_motion", "occupied", "presence_entity_id", "away", "mode_now", "holiday_end", "home_until", "override_key",
+    # when somebody turned a thermostat
+    "manual", "suggestions", "extra",
+}
 
 
 def _aliases(hass: HomeAssistant, options: dict[str, Any], learnt_area_ids: Iterable[str] = ()) -> dict[str, str]:
@@ -96,9 +101,10 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "options": options,
         "data": dataclasses.asdict(data) if data is not None else None,
         "learning": coordinator.learner.to_dict(),
+        "control": {("mode_now" if key == "mode" else key): value for key, value in coordinator.control.to_dict().items()},
         "history_running": coordinator.history_running,
     }
     # plain JSON values (datetimes, tuples); the keys to redact first, while they still have their own names (an area
     # called "Motion" would turn last_motion into last_room_1), then the rooms in the strings of the data
     plain = async_redact_data(json.loads(json.dumps(diagnostics, default=str)), TO_REDACT)
-    return redact_room_names(plain, _aliases(hass, options, coordinator.learner.rooms))
+    return redact_room_names(plain, _aliases(hass, options, {*coordinator.learner.rooms, *coordinator.control.rooms}))

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add Degree Dealer",
-        "description": "Degree Dealer learns how your house uses district heating and advises a supply temperature, a return temperature target and a night setback that pays off.\n\nThis version only calculates and advises; it does not control anything yet.",
+        "description": "Degree Dealer learns how your house uses district heating and advises a supply temperature, a return temperature target and a night setback that pays off.\n\nIt can also control the thermostats, but writes nothing to them until you turn on **Control thermostats**.",
         "data": {
           "name": "Name"
         }
@@ -57,7 +57,9 @@
           "opening_entity_ids": "Windows and doors",
           "motion_entity_ids": "Motion and presence",
           "humidity_entity_ids": "Humidity sensors",
-          "exclude_from_supply": "Keep out of the advice"
+          "exclude_from_supply": "Keep out of the advice",
+          "control_thermostats": "Control the thermostats",
+          "schedule_entity_id": "Weekly schedule"
         },
         "data_description": {
           "climate_entity_ids": "Radiator thermostats or other climate entities in the room.",
@@ -66,7 +68,9 @@
           "opening_entity_ids": "Once one has been open for 3 minutes, the room pauses learning and does not decide the supply temperature. A door opened only briefly does not count.",
           "motion_entity_ids": "Shows whether the room is in use (used for room setbacks later).",
           "humidity_entity_ids": "Shown with the room (used for mould protection later).",
-          "exclude_from_supply": "Turn on for rooms that should not decide the advice (supply or return limit), e.g. a bathroom with floor heating or a room that is always cold."
+          "exclude_from_supply": "Turn on for rooms that should not decide the advice (supply or return limit), e.g. a bathroom with floor heating or a room that is always cold.",
+          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first.",
+          "schedule_entity_id": "A schedule helper (Settings → Devices & services → Helpers). On: day temperature, or the temperature in the block's additional data (temperature: 22). Off: reduced temperature. Without one the room keeps the day temperature outside the night."
         }
       },
       "meter": {
@@ -120,6 +124,24 @@
           "fixed_charges_per_year": "Subscription, power charge and other fixed charges per year that the aconto covers. They are added to the year's projected cost. 0 if there are none."
         }
       },
+      "control": {
+        "title": "Thermostat control",
+        "description": "How Degree Dealer controls the thermostats. Nothing is written to them until you turn on the **Control thermostats** switch.",
+        "data": {
+          "recovery_mode": "Heating up after the night",
+          "room_regulation": "Room regulation",
+          "presence_entity_id": "Presence",
+          "away_temperature": "Away temperature",
+          "holiday_temperature": "Holiday temperature"
+        },
+        "data_description": {
+          "recovery_mode": "In steps keeps the valves from opening fully at once, so the return stays lower, but the heat-up takes longer and starts earlier.",
+          "room_regulation": "Moves the thermostats' setpoint by up to 3 K so the room's own temperature sensor reaches the target. Only in rooms with a sensor besides the thermostats.",
+          "presence_entity_id": "When nobody has been home for 30 minutes, the rooms go to the away temperature.",
+          "away_temperature": "Used while nobody is home. A room is kept warmer where mould would grow.",
+          "holiday_temperature": "Used in the house mode Holiday. Heating starts early enough for the end of the holiday."
+        }
+      },
       "dashboard": {
         "title": "Dashboard",
         "description": "Degree Dealer can add a dashboard to the sidebar with the advice, supply and return, the night setback, the house model and one section per room. You can edit it in the UI.",
@@ -134,7 +156,8 @@
       "no_areas": "Choose at least one area.",
       "room_empty": "Choose at least one thermostat or temperature sensor.",
       "limits_reversed": "The lowest limit must be below the highest.",
-      "night_empty": "The night must start and end at different times."
+      "night_empty": "The night must start and end at different times.",
+      "thermostat_twice": "One of the thermostats is already chosen for another room."
     }
   },
   "options": {
@@ -188,7 +211,9 @@
           "opening_entity_ids": "Windows and doors",
           "motion_entity_ids": "Motion and presence",
           "humidity_entity_ids": "Humidity sensors",
-          "exclude_from_supply": "Keep out of the advice"
+          "exclude_from_supply": "Keep out of the advice",
+          "control_thermostats": "Control the thermostats",
+          "schedule_entity_id": "Weekly schedule"
         },
         "data_description": {
           "climate_entity_ids": "Radiator thermostats or other climate entities in the room.",
@@ -197,7 +222,9 @@
           "opening_entity_ids": "Once one has been open for 3 minutes, the room pauses learning and does not decide the supply temperature. A door opened only briefly does not count.",
           "motion_entity_ids": "Shows whether the room is in use (used for room setbacks later).",
           "humidity_entity_ids": "Shown with the room (used for mould protection later).",
-          "exclude_from_supply": "Turn on for rooms that should not decide the advice (supply or return limit), e.g. a bathroom with floor heating or a room that is always cold."
+          "exclude_from_supply": "Turn on for rooms that should not decide the advice (supply or return limit), e.g. a bathroom with floor heating or a room that is always cold.",
+          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first.",
+          "schedule_entity_id": "A schedule helper (Settings → Devices & services → Helpers). On: day temperature, or the temperature in the block's additional data (temperature: 22). Off: reduced temperature. Without one the room keeps the day temperature outside the night."
         }
       },
       "meter": {
@@ -251,6 +278,24 @@
           "fixed_charges_per_year": "Subscription, power charge and other fixed charges per year that the aconto covers. They are added to the year's projected cost. 0 if there are none."
         }
       },
+      "control": {
+        "title": "Thermostat control",
+        "description": "How Degree Dealer controls the thermostats. Nothing is written to them until you turn on the **Control thermostats** switch.",
+        "data": {
+          "recovery_mode": "Heating up after the night",
+          "room_regulation": "Room regulation",
+          "presence_entity_id": "Presence",
+          "away_temperature": "Away temperature",
+          "holiday_temperature": "Holiday temperature"
+        },
+        "data_description": {
+          "recovery_mode": "In steps keeps the valves from opening fully at once, so the return stays lower, but the heat-up takes longer and starts earlier.",
+          "room_regulation": "Moves the thermostats' setpoint by up to 3 K so the room's own temperature sensor reaches the target. Only in rooms with a sensor besides the thermostats.",
+          "presence_entity_id": "When nobody has been home for 30 minutes, the rooms go to the away temperature.",
+          "away_temperature": "Used while nobody is home. A room is kept warmer where mould would grow.",
+          "holiday_temperature": "Used in the house mode Holiday. Heating starts early enough for the end of the holiday."
+        }
+      },
       "dashboard": {
         "title": "Dashboard",
         "description": "Degree Dealer can add a dashboard to the sidebar with the advice, supply and return, the night setback, the house model and one section per room. You can edit it in the UI.",
@@ -265,7 +310,8 @@
       "no_areas": "Choose at least one area.",
       "room_empty": "Choose at least one thermostat or temperature sensor.",
       "limits_reversed": "The lowest limit must be below the highest.",
-      "night_empty": "The night must start and end at different times."
+      "night_empty": "The night must start and end at different times.",
+      "thermostat_twice": "One of the thermostats is already chosen for another room."
     }
   },
   "selector": {
@@ -274,6 +320,12 @@
         "return": "Return temperature limit (directly connected district heating)",
         "supply": "Supply temperature (mixing loop, heat exchanger, boiler, heat pump)",
         "none": "Nothing: only monitor and advise on setbacks"
+      }
+    },
+    "recovery_mode": {
+      "options": {
+        "steps": "In steps of 0.5 °C as the rooms follow",
+        "direct": "Straight to the day temperature"
       }
     }
   },
@@ -319,11 +371,155 @@
       },
       "learning_days": {
         "name": "Days learnt"
+      },
+      "problems": {
+        "name": "Heating problems"
       }
     },
     "switch": {
       "explore_setback": {
         "name": "Try setbacks"
+      },
+      "control_thermostats": {
+        "name": "Control thermostats"
+      },
+      "room_regulation": {
+        "name": "Room regulation"
+      },
+      "room_control": {
+        "name": "{room}: Control the thermostats"
+      },
+      "exclude_from_supply": {
+        "name": "{room}: Keep out of the advice"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "{room}",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "plan": "Plan",
+              "manual": "Manual"
+            }
+          }
+        }
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "name": "Holiday ends"
+      }
+    },
+    "number": {
+      "day_temperature": {
+        "name": "{room} day temperature"
+      },
+      "reduced_temperature": {
+        "name": "{room} reduced temperature"
+      },
+      "away_temperature": {
+        "name": "Away temperature"
+      },
+      "holiday_temperature": {
+        "name": "Holiday temperature"
+      },
+      "min_saving": {
+        "name": "Minimum saving"
+      },
+      "min_room_temperature": {
+        "name": "Lowest room temperature"
+      },
+      "max_setback": {
+        "name": "Largest setback"
+      },
+      "heat_price": {
+        "name": "Heat price per kWh"
+      },
+      "return_penalty": {
+        "name": "Return temperature tariff"
+      },
+      "recovery_return_rise": {
+        "name": "Return rise while recovering"
+      },
+      "surface_temperature_factor": {
+        "name": "Temperature factor of the coldest surface"
+      },
+      "manual_heat_loss_coefficient": {
+        "name": "Heat loss coefficient (W/K)"
+      },
+      "setpoint_margin": {
+        "name": "Setpoint margin"
+      },
+      "aconto_per_month": {
+        "name": "Aconto payment per month"
+      },
+      "fixed_charges_per_year": {
+        "name": "Fixed charges per year"
+      },
+      "return_limit_min_temperature": {
+        "name": "Lowest return limit"
+      },
+      "return_limit_max_temperature": {
+        "name": "Highest return limit"
+      },
+      "supply_min_temperature": {
+        "name": "Lowest supply temperature"
+      },
+      "supply_max_temperature": {
+        "name": "Highest supply temperature"
+      },
+      "meter_lag_days": {
+        "name": "Meter data delay"
+      },
+      "target_return_temperature": {
+        "name": "Return temperature target"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "name": "House mode",
+        "state": {
+          "auto": "Automatic",
+          "home": "Home",
+          "away": "Away",
+          "holiday": "Holiday"
+        }
+      },
+      "recovery_mode": {
+        "name": "Heating up after the night",
+        "state": {
+          "steps": "In steps of 0.5 °C as the rooms follow",
+          "direct": "Straight to the day temperature"
+        }
+      },
+      "control_mode": {
+        "name": "What the controller can control",
+        "state": {
+          "return": "Return temperature limit (directly connected district heating)",
+          "supply": "Supply temperature (mixing loop, heat exchanger, boiler, heat pump)",
+          "none": "Nothing: only monitor and advise on setbacks"
+        }
+      },
+      "presence_entity_id": {
+        "name": "Presence",
+        "state": {
+          "none": "None"
+        }
+      },
+      "schedule_entity_id": {
+        "name": "{room}: Weekly schedule",
+        "state": {
+          "none": "None"
+        }
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Night starts"
+      },
+      "night_end": {
+        "name": "Night ends"
       }
     }
   },
@@ -331,6 +527,45 @@
     "dashboard_saved_copy_old": {
       "title": "The saved Degree Dealer dashboard uses old cards",
       "description": "Degree Dealer's dashboard now uses its own cards. The dashboard you saved in Home Assistant still uses the old built-in cards, and that saved copy is shown instead of the new dashboard. To get the new dashboard, open the Degree Dealer dashboard, choose **Edit**, then the three dots (⋮) and **Raw configuration editor**. Delete everything and save: the generated dashboard is shown again. This repair goes away when the saved copy uses the new cards."
+    },
+    "thermostat_not_accepting": {
+      "title": "A thermostat does not take its setpoint",
+      "description": "Degree Dealer has sent a setpoint three times without the thermostat showing it: {thermostats}. Check that it is online, has battery and allows the temperature. Degree Dealer tries again every hour, and this repair goes away once it works."
+    },
+    "cold_radiator": {
+      "title": "A radiator does not get warm",
+      "description": "{rooms}: the valve has been open for hours and the supply is hot, but the radiator stays cold. Bleed it and check that the valve pin is not stuck and that the lockshield valve is open. If most radiators are cold, look at the pump and the supply instead."
+    },
+    "leaking_valve": {
+      "title": "A radiator valve does not close",
+      "description": "{rooms}: the valve has been closed for hours, but the radiator is still warm. Check that the thermostat is mounted and calibrated correctly and that the valve is not dirty or stuck."
+    },
+    "offline": {
+      "title": "A thermostat does not answer",
+      "description": "{rooms}: no answer for at least an hour. Check its battery and its connection."
+    },
+    "silent": {
+      "title": "A thermostat has gone silent",
+      "description": "{rooms}: nothing reported for a day, so its values may be old. Check its battery and its connection."
+    },
+    "battery": {
+      "title": "A thermostat's battery is low",
+      "description": "{rooms}: change the battery before the thermostat stops."
+    },
+    "slower": {
+      "title": "A room heats up slower than before",
+      "description": "{rooms}: the last two weeks' heat-ups are at least 25 % slower than before at about the same outdoor temperature. Check for air in the radiator, a covered radiator, the pump and the supply temperature."
+    }
+  },
+  "exceptions": {
+    "control_off": {
+      "message": "Turn on Control thermostats first: Degree Dealer does not control the thermostats now."
+    },
+    "night_empty": {
+      "message": "The night must start and end at different times."
+    },
+    "limits_reversed": {
+      "message": "The lowest limit must be below the highest."
     }
   }
 }

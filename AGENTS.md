@@ -87,8 +87,11 @@ alongside implementing the request. Point out assumptions that look wrong.
 - Rooms are Home Assistant areas. `discovery.py` pre-fills each room with the
   area's thermostats, temperature, valve, window/door, motion and humidity
   entities; the user can adjust them in the flow.
-- Night setback: Degree Dealer never writes setpoints; it publishes tonight's depth
-  and `recovery_start`, and the user's own automation applies them. The night plan
+- Night setback: Degree Dealer publishes tonight's depth and `recovery_start`. With the
+  *Control thermostats* switch on (off by default, admin only) `controller.py` applies
+  them; otherwise the user's own automation does. The learning must see the room's target,
+  never the thermostat's setpoint with the regulation's offset. Options that are also
+  entities stay in the entry's options (`const.LIVE_KEYS`). The night plan
   is fixed only in the hour before the night starts and kept until the night ends.
   The economics use the same recovery start as the published `recovery_start`
   (`model.recovery_offset`). Comfort is judged only for nights whose recovery
@@ -160,17 +163,25 @@ custom_components/degree_dealer/
 ├── coordinator.py   snapshot() reads states (live or history), learn() feeds learning,
 │                    calculate() builds the data every 5 min
 ├── history.py       First start / button: statistics + replay of recorded states
+├── control.py       Pure logic of the thermostat control: targets, heat-up in steps, regulation, what is written
+├── controller.py    Thermostat control: reads, writes and stores (behind the Control thermostats switch)
+├── climate.py       One climate entity per controlled room: its target
+├── number.py        Rooms' day and reduced temperature, settings with a value
+├── select.py        House mode, settings that are a choice
+├── datetime.py      The holiday's end
+├── time.py          When the night starts and ends
 ├── button.py        Learn from history
 ├── entity.py        Base entity (device, translation key)
 ├── learning.py      Stored learning: daily records, time constant, room heat-up rates
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
 ├── model.py         Pure maths: heat loss fit, supply advice, setback economics
+├── health.py        Pure logic: faults (radiators, valves, slower heating), extra heat, airing, schedule hints, why learning waits
 ├── mould.py         Pure maths: humidity at the coldest surface, mould risk, lowest temperature without mould
 ├── solar.py         Pure maths: the sun's elevation, the sunshine from the cloud cover or a solar power or irradiance sensor
 ├── nights.py        Night records and the night plan: test depths, cap, recovery start,
 │                    house heat-up rate
 ├── sensor.py        The published sensors
-└── switch.py        Try setbacks (test nights at 1, 2 and 3 K)
+└── switch.py        Control thermostats, room regulation, the rooms' settings, Try setbacks (test nights at 1, 2 and 3 K)
 ```
 
 ## Tests

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Legg til Degree Dealer",
-        "description": "Degree Dealer lærer hvordan huset ditt bruker fjernvarme, og anbefaler en turtemperatur, en måltemperatur for retur og en nattsenking som lønner seg.\n\nDenne versjonen beregner og anbefaler bare; den styrer ingenting ennå.",
+        "description": "Degree Dealer lærer hvordan huset ditt bruker fjernvarme, og anbefaler en turtemperatur, en måltemperatur for retur og en nattsenking som lønner seg.\n\nDen kan også styre termostatene, men skriver ingenting til dem før du slår på **Styr termostatene**.",
         "data": {
           "name": "Navn"
         }
@@ -57,7 +57,9 @@
           "opening_entity_ids": "Vinduer og dører",
           "motion_entity_ids": "Bevegelse og tilstedeværelse",
           "humidity_entity_ids": "Fuktighetssensorer",
-          "exclude_from_supply": "Hold utenfor anbefalingen"
+          "exclude_from_supply": "Hold utenfor anbefalingen",
+          "control_thermostats": "Styr termostatene",
+          "schedule_entity_id": "Ukeplan"
         },
         "data_description": {
           "climate_entity_ids": "Radiatortermostater eller andre klimaentiteter i rommet.",
@@ -66,7 +68,9 @@
           "opening_entity_ids": "Når en av dem har vært åpen i 3 minutter, pauser læringen for rommet, og den bestemmer ikke turtemperaturen. En dør som bare åpnes kort, teller ikke.",
           "motion_entity_ids": "Viser om rommet er i bruk (brukes senere til senking av rom).",
           "humidity_entity_ids": "Vises sammen med rommet (brukes senere til muggbeskyttelse).",
-          "exclude_from_supply": "Slå på for rom som ikke skal avgjøre anbefalingen (tur- eller returgrense), f.eks. et bad med gulvvarme eller et rom som alltid er kaldt."
+          "exclude_from_supply": "Slå på for rom som ikke skal avgjøre anbefalingen (tur- eller returgrense), f.eks. et bad med gulvvarme eller et rom som alltid er kaldt.",
+          "control_thermostats": "Degree Dealer styrer rommets termostater når bryteren Styr termostatene er på. Slå først av dine egne automasjoner og termostatenes egen tidsplan for dem.",
+          "schedule_entity_id": "En tidsplanhjelper (Innstillinger → Enheter og tjenester → Hjelpere). På: dagtemperatur, eller temperaturen i blokkens ekstra data (temperature: 22). Av: senket temperatur. Uten ukeplan holder rommet dagtemperaturen utenom natten."
         }
       },
       "meter": {
@@ -120,6 +124,24 @@
           "fixed_charges_per_year": "Abonnement, effektavgift og andre faste avgifter per år som forskuddet dekker. De legges til årets beregnede kostnad. 0 hvis det ikke finnes noen."
         }
       },
+      "control": {
+        "title": "Termostatstyring",
+        "description": "Hvordan Degree Dealer styrer termostatene. Ingenting skrives til dem før du slår på bryteren **Styr termostatene**.",
+        "data": {
+          "recovery_mode": "Oppvarming etter natten",
+          "room_regulation": "Romregulering",
+          "presence_entity_id": "Tilstedeværelse",
+          "away_temperature": "Bortetemperatur",
+          "holiday_temperature": "Ferietemperatur"
+        },
+        "data_description": {
+          "recovery_mode": "I trinn åpner ventilene ikke helt på én gang, så returen holdes lavere, men oppvarmingen tar lengre tid og starter tidligere.",
+          "room_regulation": "Flytter termostatenes settpunkt med opptil 3 K, så rommets egen temperatursensor når målet. Bare i rom med en sensor i tillegg til termostatene.",
+          "presence_entity_id": "Når ingen har vært hjemme i 30 minutter, går rommene til bortetemperaturen.",
+          "away_temperature": "Brukes mens ingen er hjemme. Et rom holdes varmere der det ellers ville vokse mugg.",
+          "holiday_temperature": "Brukes i husmodusen Ferie. Oppvarmingen starter tidlig nok til feriens slutt."
+        }
+      },
       "dashboard": {
         "title": "Dashbord",
         "description": "Degree Dealer kan legge til et dashbord i sidemenyen med anbefalingen, tur og retur, nattsenkingen, husmodellen og én seksjon per rom. Du kan redigere det i brukergrensesnittet.",
@@ -134,7 +156,8 @@
       "no_areas": "Velg minst ett område.",
       "room_empty": "Velg minst én termostat eller temperatursensor.",
       "limits_reversed": "Den laveste grensen må være under den høyeste.",
-      "night_empty": "Natten må starte og slutte på ulike tidspunkter."
+      "night_empty": "Natten må starte og slutte på ulike tidspunkter.",
+      "thermostat_twice": "En av termostatene er allerede valgt for et annet rom."
     }
   },
   "options": {
@@ -188,7 +211,9 @@
           "opening_entity_ids": "Vinduer og dører",
           "motion_entity_ids": "Bevegelse og tilstedeværelse",
           "humidity_entity_ids": "Fuktighetssensorer",
-          "exclude_from_supply": "Hold utenfor anbefalingen"
+          "exclude_from_supply": "Hold utenfor anbefalingen",
+          "control_thermostats": "Styr termostatene",
+          "schedule_entity_id": "Ukeplan"
         },
         "data_description": {
           "climate_entity_ids": "Radiatortermostater eller andre klimaentiteter i rommet.",
@@ -197,7 +222,9 @@
           "opening_entity_ids": "Når en av dem har vært åpen i 3 minutter, pauser læringen for rommet, og den bestemmer ikke turtemperaturen. En dør som bare åpnes kort, teller ikke.",
           "motion_entity_ids": "Viser om rommet er i bruk (brukes senere til senking av rom).",
           "humidity_entity_ids": "Vises sammen med rommet (brukes senere til muggbeskyttelse).",
-          "exclude_from_supply": "Slå på for rom som ikke skal avgjøre anbefalingen (tur- eller returgrense), f.eks. et bad med gulvvarme eller et rom som alltid er kaldt."
+          "exclude_from_supply": "Slå på for rom som ikke skal avgjøre anbefalingen (tur- eller returgrense), f.eks. et bad med gulvvarme eller et rom som alltid er kaldt.",
+          "control_thermostats": "Degree Dealer styrer rommets termostater når bryteren Styr termostatene er på. Slå først av dine egne automasjoner og termostatenes egen tidsplan for dem.",
+          "schedule_entity_id": "En tidsplanhjelper (Innstillinger → Enheter og tjenester → Hjelpere). På: dagtemperatur, eller temperaturen i blokkens ekstra data (temperature: 22). Av: senket temperatur. Uten ukeplan holder rommet dagtemperaturen utenom natten."
         }
       },
       "meter": {
@@ -251,6 +278,24 @@
           "fixed_charges_per_year": "Abonnement, effektavgift og andre faste avgifter per år som forskuddet dekker. De legges til årets beregnede kostnad. 0 hvis det ikke finnes noen."
         }
       },
+      "control": {
+        "title": "Termostatstyring",
+        "description": "Hvordan Degree Dealer styrer termostatene. Ingenting skrives til dem før du slår på bryteren **Styr termostatene**.",
+        "data": {
+          "recovery_mode": "Oppvarming etter natten",
+          "room_regulation": "Romregulering",
+          "presence_entity_id": "Tilstedeværelse",
+          "away_temperature": "Bortetemperatur",
+          "holiday_temperature": "Ferietemperatur"
+        },
+        "data_description": {
+          "recovery_mode": "I trinn åpner ventilene ikke helt på én gang, så returen holdes lavere, men oppvarmingen tar lengre tid og starter tidligere.",
+          "room_regulation": "Flytter termostatenes settpunkt med opptil 3 K, så rommets egen temperatursensor når målet. Bare i rom med en sensor i tillegg til termostatene.",
+          "presence_entity_id": "Når ingen har vært hjemme i 30 minutter, går rommene til bortetemperaturen.",
+          "away_temperature": "Brukes mens ingen er hjemme. Et rom holdes varmere der det ellers ville vokse mugg.",
+          "holiday_temperature": "Brukes i husmodusen Ferie. Oppvarmingen starter tidlig nok til feriens slutt."
+        }
+      },
       "dashboard": {
         "title": "Dashbord",
         "description": "Degree Dealer kan legge til et dashbord i sidemenyen med anbefalingen, tur og retur, nattsenkingen, husmodellen og én seksjon per rom. Du kan redigere det i brukergrensesnittet.",
@@ -265,7 +310,8 @@
       "no_areas": "Velg minst ett område.",
       "room_empty": "Velg minst én termostat eller temperatursensor.",
       "limits_reversed": "Den laveste grensen må være under den høyeste.",
-      "night_empty": "Natten må starte og slutte på ulike tidspunkter."
+      "night_empty": "Natten må starte og slutte på ulike tidspunkter.",
+      "thermostat_twice": "En av termostatene er allerede valgt for et annet rom."
     }
   },
   "selector": {
@@ -274,6 +320,12 @@
         "return": "Grense for returtemperatur (direkte tilkoblet fjernvarme)",
         "supply": "Turtemperatur (blandeløkke, varmeveksler, kjele, varmepumpe)",
         "none": "Ingenting: bare overvåk og gi råd om senkinger"
+      }
+    },
+    "recovery_mode": {
+      "options": {
+        "steps": "I trinn på 0,5 °C etter hvert som rommene følger med",
+        "direct": "Rett til dagtemperaturen"
       }
     }
   },
@@ -319,11 +371,155 @@
       },
       "learning_days": {
         "name": "Dager lært"
+      },
+      "problems": {
+        "name": "Varmeproblemer"
       }
     },
     "switch": {
       "explore_setback": {
         "name": "Prøv senkinger"
+      },
+      "control_thermostats": {
+        "name": "Styr termostatene"
+      },
+      "room_regulation": {
+        "name": "Romregulering"
+      },
+      "room_control": {
+        "name": "{room}: Styr termostatene"
+      },
+      "exclude_from_supply": {
+        "name": "{room}: Hold utenfor anbefalingen"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "{room}",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "plan": "Plan",
+              "manual": "Manuell"
+            }
+          }
+        }
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "name": "Ferien slutter"
+      }
+    },
+    "number": {
+      "day_temperature": {
+        "name": "{room} dagtemperatur"
+      },
+      "reduced_temperature": {
+        "name": "{room} senket temperatur"
+      },
+      "away_temperature": {
+        "name": "Bortetemperatur"
+      },
+      "holiday_temperature": {
+        "name": "Ferietemperatur"
+      },
+      "min_saving": {
+        "name": "Minste besparelse"
+      },
+      "min_room_temperature": {
+        "name": "Laveste romtemperatur"
+      },
+      "max_setback": {
+        "name": "Største senking"
+      },
+      "heat_price": {
+        "name": "Varmepris per kWh"
+      },
+      "return_penalty": {
+        "name": "Tariff for returtemperatur"
+      },
+      "recovery_return_rise": {
+        "name": "Returøkning under gjenoppvarming"
+      },
+      "surface_temperature_factor": {
+        "name": "Temperaturfaktor for den kaldeste flaten"
+      },
+      "manual_heat_loss_coefficient": {
+        "name": "Varmetapskoeffisient (W/K)"
+      },
+      "setpoint_margin": {
+        "name": "Settpunktmargin"
+      },
+      "aconto_per_month": {
+        "name": "Forskuddsbetaling per måned"
+      },
+      "fixed_charges_per_year": {
+        "name": "Faste avgifter per år"
+      },
+      "return_limit_min_temperature": {
+        "name": "Laveste grense for retur"
+      },
+      "return_limit_max_temperature": {
+        "name": "Høyeste grense for retur"
+      },
+      "supply_min_temperature": {
+        "name": "Laveste turtemperatur"
+      },
+      "supply_max_temperature": {
+        "name": "Høyeste turtemperatur"
+      },
+      "meter_lag_days": {
+        "name": "Forsinkelse på målerdata"
+      },
+      "target_return_temperature": {
+        "name": "Mål for returtemperatur"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "name": "Husmodus",
+        "state": {
+          "auto": "Automatisk",
+          "home": "Hjemme",
+          "away": "Borte",
+          "holiday": "Ferie"
+        }
+      },
+      "recovery_mode": {
+        "name": "Oppvarming etter natten",
+        "state": {
+          "steps": "I trinn på 0,5 °C etter hvert som rommene følger med",
+          "direct": "Rett til dagtemperaturen"
+        }
+      },
+      "control_mode": {
+        "name": "Hva styringen kan styre",
+        "state": {
+          "return": "Grense for returtemperatur (direkte tilkoblet fjernvarme)",
+          "supply": "Turtemperatur (blandeløkke, varmeveksler, kjele, varmepumpe)",
+          "none": "Ingenting: bare overvåk og gi råd om senkinger"
+        }
+      },
+      "presence_entity_id": {
+        "name": "Tilstedeværelse",
+        "state": {
+          "none": "Ingen"
+        }
+      },
+      "schedule_entity_id": {
+        "name": "{room}: Ukeplan",
+        "state": {
+          "none": "Ingen"
+        }
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Natten starter"
+      },
+      "night_end": {
+        "name": "Natten slutter"
       }
     }
   },
@@ -331,6 +527,45 @@
     "dashboard_saved_copy_old": {
       "title": "Den lagrede Degree Dealer-dashbordet bruker gamle kort",
       "description": "Degree Dealer-dashbordet bruker nå egne kort. Dashbordet du har lagret i Home Assistant, bruker fortsatt de gamle innebygde kortene, og den lagrede kopien vises i stedet for det nye dashbordet. For å få det nye dashbordet: åpne Degree Dealer-dashbordet, velg **Rediger**, deretter de tre prikkene (⋮) og **Editor for råkonfigurasjon**. Slett alt og lagre: det genererte dashbordet vises igjen. Reparasjonen forsvinner når den lagrede kopien bruker de nye kortene."
+    },
+    "thermostat_not_accepting": {
+      "title": "En termostat tar ikke imot settpunktet sitt",
+      "description": "Degree Dealer har sendt et settpunkt tre ganger uten at termostaten viser det: {thermostats}. Sjekk at den er på nett, har batteri og tillater temperaturen. Degree Dealer prøver igjen hver time, og meldingen forsvinner når det lykkes."
+    },
+    "cold_radiator": {
+      "title": "En radiator blir ikke varm",
+      "description": "{rooms}: ventilen har vært åpen i timevis og turledningen er varm, men radiatoren forblir kald. Luft den, og sjekk at ventilstiften ikke sitter fast og at returventilen er åpen. Er de fleste radiatorene kalde, se heller på pumpen og turledningen."
+    },
+    "leaking_valve": {
+      "title": "En radiatorventil lukker ikke",
+      "description": "{rooms}: ventilen har vært lukket i timevis, men radiatoren er fortsatt varm. Sjekk at termostaten er riktig montert og kalibrert, og at ventilen ikke er skitten eller sitter fast."
+    },
+    "offline": {
+      "title": "En termostat svarer ikke",
+      "description": "{rooms}: ikke noe svar på minst en time. Sjekk batteriet og forbindelsen."
+    },
+    "silent": {
+      "title": "En termostat er blitt taus",
+      "description": "{rooms}: ingenting meldt på et døgn, så verdiene kan være gamle. Sjekk batteriet og forbindelsen."
+    },
+    "battery": {
+      "title": "En termostats batteri er svakt",
+      "description": "{rooms}: bytt batteriet før termostaten stopper."
+    },
+    "slower": {
+      "title": "Et rom varmes opp langsommere enn før",
+      "description": "{rooms}: de siste to ukenes oppvarminger er minst 25 % langsommere enn før ved omtrent samme utetemperatur. Sjekk luft i radiatoren, en tildekket radiator, pumpen og turtemperaturen."
+    }
+  },
+  "exceptions": {
+    "control_off": {
+      "message": "Slå på Styr termostatene først: Degree Dealer styrer ikke termostatene nå."
+    },
+    "night_empty": {
+      "message": "Natten må starte og slutte på ulike tidspunkter."
+    },
+    "limits_reversed": {
+      "message": "Den laveste grensen må være under den høyeste."
     }
   }
 }

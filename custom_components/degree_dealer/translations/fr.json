@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Ajouter Degree Dealer",
-        "description": "Degree Dealer apprend comment votre maison utilise le chauffage urbain et conseille une température de départ, une cible de température de retour et une baisse de nuit qui vaut la peine.\n\nCette version ne fait que calculer et conseiller; elle ne commande encore rien.",
+        "description": "Degree Dealer apprend comment votre maison utilise le chauffage urbain et conseille une température de départ, une cible de température de retour et une baisse de nuit qui vaut la peine.\n\nIl peut aussi commander les thermostats, mais ne leur écrit rien tant que vous n’activez pas **Commander les thermostats**.",
         "data": {
           "name": "Nom"
         }
@@ -57,7 +57,9 @@
           "opening_entity_ids": "Fenêtres et portes",
           "motion_entity_ids": "Mouvement et présence",
           "humidity_entity_ids": "Capteurs d’humidité",
-          "exclude_from_supply": "Exclure de la recommandation"
+          "exclude_from_supply": "Exclure de la recommandation",
+          "control_thermostats": "Commander les thermostats",
+          "schedule_entity_id": "Programme hebdomadaire"
         },
         "data_description": {
           "climate_entity_ids": "Thermostats de radiateur ou autres entités climatiques de la pièce.",
@@ -66,7 +68,9 @@
           "opening_entity_ids": "Dès qu’une est ouverte depuis 3 minutes, la pièce met en pause l’apprentissage et ne détermine pas la température de départ. Une porte ouverte un bref instant ne compte pas.",
           "motion_entity_ids": "Indique si la pièce est utilisée (servira plus tard aux abaissements par pièce).",
           "humidity_entity_ids": "Affichée avec la pièce (servira plus tard à la protection contre la moisissure).",
-          "exclude_from_supply": "Activez pour les pièces qui ne doivent pas décider du conseil (limite de départ ou de retour), par exemple une salle de bain avec chauffage au sol ou une pièce toujours froide."
+          "exclude_from_supply": "Activez pour les pièces qui ne doivent pas décider du conseil (limite de départ ou de retour), par exemple une salle de bain avec chauffage au sol ou une pièce toujours froide.",
+          "control_thermostats": "Degree Dealer commande les thermostats de cette pièce dès que l’interrupteur Commander les thermostats est activé. Désactivez d’abord vos propres automatisations et le programme propre des thermostats.",
+          "schedule_entity_id": "Une entrée planning (Paramètres → Appareils et services → Entrées). Actif: température de jour, ou celle des données supplémentaires du bloc (temperature: 22). Inactif: température réduite. Sans programme, la pièce garde la température de jour hors de la nuit."
         }
       },
       "meter": {
@@ -120,6 +124,24 @@
           "fixed_charges_per_year": "Abonnement, part puissance et autres frais fixes par an couverts par l'acompte. Ils sont ajoutés au coût prévu de l'année. 0 s'il n'y en a pas."
         }
       },
+      "control": {
+        "title": "Commande des thermostats",
+        "description": "Comment Degree Dealer commande les thermostats. Rien ne leur est écrit tant que vous n’activez pas l’interrupteur **Commander les thermostats**.",
+        "data": {
+          "recovery_mode": "Remontée après la nuit",
+          "room_regulation": "Régulation de la pièce",
+          "presence_entity_id": "Présence",
+          "away_temperature": "Température d’absence",
+          "holiday_temperature": "Température de vacances"
+        },
+        "data_description": {
+          "recovery_mode": "Par paliers, les vannes ne s’ouvrent pas toutes en grand en même temps et le retour reste plus bas, mais la remontée dure plus longtemps et commence plus tôt.",
+          "room_regulation": "Déplace la consigne des thermostats de 3 K au plus pour que le capteur de la pièce atteigne la cible. Seulement dans les pièces ayant un capteur en plus des thermostats.",
+          "presence_entity_id": "Quand personne n’est à la maison depuis 30 minutes, les pièces passent à la température d’absence.",
+          "away_temperature": "Utilisée tant que personne n’est à la maison. Une pièce reste plus chaude là où des moisissures se développeraient.",
+          "holiday_temperature": "Utilisée dans le mode Vacances. Le chauffage démarre assez tôt pour la fin des vacances."
+        }
+      },
       "dashboard": {
         "title": "Tableau de bord",
         "description": "Degree Dealer peut ajouter à la barre latérale un tableau de bord avec le conseil, le départ et le retour, la baisse de nuit, le modèle de la maison et une section par pièce. Vous pouvez le modifier dans l’interface.",
@@ -134,7 +156,8 @@
       "no_areas": "Choisissez au moins une zone.",
       "room_empty": "Choisissez au moins un thermostat ou un capteur de température.",
       "limits_reversed": "La limite la plus basse doit être inférieure à la plus haute.",
-      "night_empty": "La nuit doit commencer et se terminer à des heures différentes."
+      "night_empty": "La nuit doit commencer et se terminer à des heures différentes.",
+      "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce."
     }
   },
   "options": {
@@ -188,7 +211,9 @@
           "opening_entity_ids": "Fenêtres et portes",
           "motion_entity_ids": "Mouvement et présence",
           "humidity_entity_ids": "Capteurs d’humidité",
-          "exclude_from_supply": "Exclure de la recommandation"
+          "exclude_from_supply": "Exclure de la recommandation",
+          "control_thermostats": "Commander les thermostats",
+          "schedule_entity_id": "Programme hebdomadaire"
         },
         "data_description": {
           "climate_entity_ids": "Thermostats de radiateur ou autres entités climatiques de la pièce.",
@@ -197,7 +222,9 @@
           "opening_entity_ids": "Dès qu’une est ouverte depuis 3 minutes, la pièce met en pause l’apprentissage et ne détermine pas la température de départ. Une porte ouverte un bref instant ne compte pas.",
           "motion_entity_ids": "Indique si la pièce est utilisée (servira plus tard aux abaissements par pièce).",
           "humidity_entity_ids": "Affichée avec la pièce (servira plus tard à la protection contre la moisissure).",
-          "exclude_from_supply": "Activez pour les pièces qui ne doivent pas décider du conseil (limite de départ ou de retour), par exemple une salle de bain avec chauffage au sol ou une pièce toujours froide."
+          "exclude_from_supply": "Activez pour les pièces qui ne doivent pas décider du conseil (limite de départ ou de retour), par exemple une salle de bain avec chauffage au sol ou une pièce toujours froide.",
+          "control_thermostats": "Degree Dealer commande les thermostats de cette pièce dès que l’interrupteur Commander les thermostats est activé. Désactivez d’abord vos propres automatisations et le programme propre des thermostats.",
+          "schedule_entity_id": "Une entrée planning (Paramètres → Appareils et services → Entrées). Actif: température de jour, ou celle des données supplémentaires du bloc (temperature: 22). Inactif: température réduite. Sans programme, la pièce garde la température de jour hors de la nuit."
         }
       },
       "meter": {
@@ -251,6 +278,24 @@
           "fixed_charges_per_year": "Abonnement, part puissance et autres frais fixes par an couverts par l'acompte. Ils sont ajoutés au coût prévu de l'année. 0 s'il n'y en a pas."
         }
       },
+      "control": {
+        "title": "Commande des thermostats",
+        "description": "Comment Degree Dealer commande les thermostats. Rien ne leur est écrit tant que vous n’activez pas l’interrupteur **Commander les thermostats**.",
+        "data": {
+          "recovery_mode": "Remontée après la nuit",
+          "room_regulation": "Régulation de la pièce",
+          "presence_entity_id": "Présence",
+          "away_temperature": "Température d’absence",
+          "holiday_temperature": "Température de vacances"
+        },
+        "data_description": {
+          "recovery_mode": "Par paliers, les vannes ne s’ouvrent pas toutes en grand en même temps et le retour reste plus bas, mais la remontée dure plus longtemps et commence plus tôt.",
+          "room_regulation": "Déplace la consigne des thermostats de 3 K au plus pour que le capteur de la pièce atteigne la cible. Seulement dans les pièces ayant un capteur en plus des thermostats.",
+          "presence_entity_id": "Quand personne n’est à la maison depuis 30 minutes, les pièces passent à la température d’absence.",
+          "away_temperature": "Utilisée tant que personne n’est à la maison. Une pièce reste plus chaude là où des moisissures se développeraient.",
+          "holiday_temperature": "Utilisée dans le mode Vacances. Le chauffage démarre assez tôt pour la fin des vacances."
+        }
+      },
       "dashboard": {
         "title": "Tableau de bord",
         "description": "Degree Dealer peut ajouter à la barre latérale un tableau de bord avec le conseil, le départ et le retour, la baisse de nuit, le modèle de la maison et une section par pièce. Vous pouvez le modifier dans l’interface.",
@@ -265,7 +310,8 @@
       "no_areas": "Choisissez au moins une zone.",
       "room_empty": "Choisissez au moins un thermostat ou un capteur de température.",
       "limits_reversed": "La limite la plus basse doit être inférieure à la plus haute.",
-      "night_empty": "La nuit doit commencer et se terminer à des heures différentes."
+      "night_empty": "La nuit doit commencer et se terminer à des heures différentes.",
+      "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce."
     }
   },
   "selector": {
@@ -274,6 +320,12 @@
         "return": "Limite de retour (chauffage urbain directement raccordé)",
         "supply": "Température de départ (mélangeur, échangeur, chaudière, pompe à chaleur)",
         "none": "Rien: seulement surveiller et conseiller sur les abaissements"
+      }
+    },
+    "recovery_mode": {
+      "options": {
+        "steps": "Par paliers de 0,5 °C à mesure que les pièces suivent",
+        "direct": "Directement à la température de jour"
       }
     }
   },
@@ -319,11 +371,155 @@
       },
       "learning_days": {
         "name": "Jours appris"
+      },
+      "problems": {
+        "name": "Problèmes de chauffage"
       }
     },
     "switch": {
       "explore_setback": {
         "name": "Tester les abaissements"
+      },
+      "control_thermostats": {
+        "name": "Commander les thermostats"
+      },
+      "room_regulation": {
+        "name": "Régulation de la pièce"
+      },
+      "room_control": {
+        "name": "{room}: Commander les thermostats"
+      },
+      "exclude_from_supply": {
+        "name": "{room}: Exclure de la recommandation"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "{room}",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "plan": "Programme",
+              "manual": "Manuel"
+            }
+          }
+        }
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "name": "Fin des vacances"
+      }
+    },
+    "number": {
+      "day_temperature": {
+        "name": "{room} température de jour"
+      },
+      "reduced_temperature": {
+        "name": "{room} température réduite"
+      },
+      "away_temperature": {
+        "name": "Température d’absence"
+      },
+      "holiday_temperature": {
+        "name": "Température de vacances"
+      },
+      "min_saving": {
+        "name": "Économie minimale"
+      },
+      "min_room_temperature": {
+        "name": "Température de pièce minimale"
+      },
+      "max_setback": {
+        "name": "Abaissement maximal"
+      },
+      "heat_price": {
+        "name": "Prix de la chaleur par kWh"
+      },
+      "return_penalty": {
+        "name": "Tarif de température de retour"
+      },
+      "recovery_return_rise": {
+        "name": "Hausse du retour pendant la remontée en température"
+      },
+      "surface_temperature_factor": {
+        "name": "Facteur de température de la surface la plus froide"
+      },
+      "manual_heat_loss_coefficient": {
+        "name": "Coefficient de perte thermique (W/K)"
+      },
+      "setpoint_margin": {
+        "name": "Marge de consigne"
+      },
+      "aconto_per_month": {
+        "name": "Acompte mensuel"
+      },
+      "fixed_charges_per_year": {
+        "name": "Frais fixes par an"
+      },
+      "return_limit_min_temperature": {
+        "name": "Limite de retour minimale"
+      },
+      "return_limit_max_temperature": {
+        "name": "Limite de retour maximale"
+      },
+      "supply_min_temperature": {
+        "name": "Température de départ minimale"
+      },
+      "supply_max_temperature": {
+        "name": "Température de départ maximale"
+      },
+      "meter_lag_days": {
+        "name": "Retard des données du compteur"
+      },
+      "target_return_temperature": {
+        "name": "Objectif de température de retour"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "name": "Mode de la maison",
+        "state": {
+          "auto": "Automatique",
+          "home": "À la maison",
+          "away": "Absent",
+          "holiday": "Vacances"
+        }
+      },
+      "recovery_mode": {
+        "name": "Remontée après la nuit",
+        "state": {
+          "steps": "Par paliers de 0,5 °C à mesure que les pièces suivent",
+          "direct": "Directement à la température de jour"
+        }
+      },
+      "control_mode": {
+        "name": "Ce que la régulation peut commander",
+        "state": {
+          "return": "Limite de retour (chauffage urbain directement raccordé)",
+          "supply": "Température de départ (mélangeur, échangeur, chaudière, pompe à chaleur)",
+          "none": "Rien: seulement surveiller et conseiller sur les abaissements"
+        }
+      },
+      "presence_entity_id": {
+        "name": "Présence",
+        "state": {
+          "none": "Aucun"
+        }
+      },
+      "schedule_entity_id": {
+        "name": "{room}: Programme hebdomadaire",
+        "state": {
+          "none": "Aucun"
+        }
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "La nuit commence"
+      },
+      "night_end": {
+        "name": "La nuit se termine"
       }
     }
   },
@@ -331,6 +527,45 @@
     "dashboard_saved_copy_old": {
       "title": "Le tableau de bord Degree Dealer enregistré utilise d'anciennes cartes",
       "description": "Le tableau de bord Degree Dealer utilise désormais ses propres cartes. Le tableau de bord que vous avez enregistré dans Home Assistant utilise toujours les anciennes cartes intégrées, et cette copie enregistrée est affichée à la place du nouveau tableau de bord. Pour obtenir le nouveau : ouvrez le tableau de bord Degree Dealer, choisissez **Modifier**, puis les trois points (⋮) et **Éditeur de configuration brute**. Supprimez tout et enregistrez : le tableau de bord généré s'affiche à nouveau. La réparation disparaît lorsque la copie enregistrée utilise les nouvelles cartes."
+    },
+    "thermostat_not_accepting": {
+      "title": "Un thermostat n’accepte pas sa consigne",
+      "description": "Degree Dealer a envoyé une consigne trois fois sans que le thermostat l’affiche: {thermostats}. Vérifiez qu’il est en ligne, que sa pile est bonne et qu’il autorise cette température. Degree Dealer réessaie toutes les heures; ce message disparaît dès que cela fonctionne."
+    },
+    "cold_radiator": {
+      "title": "Un radiateur ne chauffe pas",
+      "description": "{rooms} : la vanne est ouverte depuis des heures et le départ est chaud, mais le radiateur reste froid. Purgez-le et vérifiez que la tige de la vanne n’est pas bloquée et que le té de réglage est ouvert. Si la plupart des radiateurs sont froids, vérifiez plutôt la pompe et le départ."
+    },
+    "leaking_valve": {
+      "title": "Une vanne de radiateur ne se ferme pas",
+      "description": "{rooms} : la vanne est fermée depuis des heures, mais le radiateur est encore chaud. Vérifiez que le thermostat est bien monté et calibré et que la vanne n’est ni sale ni bloquée."
+    },
+    "offline": {
+      "title": "Un thermostat ne répond pas",
+      "description": "{rooms} : pas de réponse depuis au moins une heure. Vérifiez la pile et la connexion."
+    },
+    "silent": {
+      "title": "Un thermostat est devenu silencieux",
+      "description": "{rooms} : rien signalé depuis un jour, les valeurs peuvent être anciennes. Vérifiez la pile et la connexion."
+    },
+    "battery": {
+      "title": "La pile d’un thermostat est faible",
+      "description": "{rooms} : changez la pile avant que le thermostat ne s’arrête."
+    },
+    "slower": {
+      "title": "Une pièce chauffe plus lentement qu’avant",
+      "description": "{rooms} : les montées en température des deux dernières semaines sont au moins 25 % plus lentes qu’avant à une température extérieure proche. Vérifiez l’air dans le radiateur, un radiateur couvert, la pompe et la température de départ."
+    }
+  },
+  "exceptions": {
+    "control_off": {
+      "message": "Activez d’abord Commander les thermostats: Degree Dealer ne commande pas les thermostats actuellement."
+    },
+    "night_empty": {
+      "message": "La nuit doit commencer et se terminer à des heures différentes."
+    },
+    "limits_reversed": {
+      "message": "La limite la plus basse doit être inférieure à la plus haute."
     }
   }
 }

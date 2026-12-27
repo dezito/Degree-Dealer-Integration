@@ -88,6 +88,9 @@ class _Coordinator:
     def meter_is_per_day(self) -> bool:
         return False
 
+    def room_climates(self) -> dict[str, str]:
+        return {}
+
     def snapshot(self, get, moment: datetime):
         return moment
 

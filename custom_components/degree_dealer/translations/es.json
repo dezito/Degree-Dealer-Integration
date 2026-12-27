@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Añadir Degree Dealer",
-        "description": "Degree Dealer aprende cómo usa tu casa la calefacción urbana y aconseja una temperatura de impulsión, un objetivo de temperatura de retorno y una reducción nocturna que compense.\n\nEsta versión solo calcula y aconseja; todavía no controla nada.",
+        "description": "Degree Dealer aprende cómo usa tu casa la calefacción urbana y aconseja una temperatura de impulsión, un objetivo de temperatura de retorno y una reducción nocturna que compense.\n\nTambién puede controlar los termostatos, pero no les escribe nada hasta que actives **Controlar los termostatos**.",
         "data": {
           "name": "Nombre"
         }
@@ -57,7 +57,9 @@
           "opening_entity_ids": "Ventanas y puertas",
           "motion_entity_ids": "Movimiento y presencia",
           "humidity_entity_ids": "Sensores de humedad",
-          "exclude_from_supply": "Excluir de los consejos"
+          "exclude_from_supply": "Excluir de los consejos",
+          "control_thermostats": "Controlar los termostatos",
+          "schedule_entity_id": "Horario semanal"
         },
         "data_description": {
           "climate_entity_ids": "Termostatos de radiador u otras entidades de clima de la habitación.",
@@ -66,7 +68,9 @@
           "opening_entity_ids": "Cuando una lleva 3 minutos abierta, la habitación pausa el aprendizaje y no decide la temperatura de impulsión. Una puerta abierta solo un momento no cuenta.",
           "motion_entity_ids": "Indica si la habitación está en uso (se usará más adelante para los rebajes por habitación).",
           "humidity_entity_ids": "Se muestra con la habitación (se usará más adelante para la protección contra moho).",
-          "exclude_from_supply": "Actívalo en las habitaciones que no deben decidir el consejo (límite de impulsión o de retorno), por ejemplo un baño con suelo radiante o una habitación que siempre está fría."
+          "exclude_from_supply": "Actívalo en las habitaciones que no deben decidir el consejo (límite de impulsión o de retorno), por ejemplo un baño con suelo radiante o una habitación que siempre está fría.",
+          "control_thermostats": "Degree Dealer controla los termostatos de esta habitación cuando el interruptor Controlar los termostatos está activado. Desactiva antes tus propias automatizaciones y el horario propio de los termostatos.",
+          "schedule_entity_id": "Un ayudante de horario (Ajustes → Dispositivos y servicios → Ayudantes). Activo: temperatura de día, o la de los datos adicionales del bloque (temperature: 22). Inactivo: temperatura reducida. Sin horario, la habitación mantiene la temperatura de día fuera de la noche."
         }
       },
       "meter": {
@@ -120,6 +124,24 @@
           "fixed_charges_per_year": "Cuota fija, cargo por potencia y otros cargos fijos al año que cubre el pago a cuenta. Se suman al coste previsto del año. 0 si no hay ninguno."
         }
       },
+      "control": {
+        "title": "Control de los termostatos",
+        "description": "Cómo controla Degree Dealer los termostatos. No se les escribe nada hasta que actives el interruptor **Controlar los termostatos**.",
+        "data": {
+          "recovery_mode": "Calentamiento tras la noche",
+          "room_regulation": "Regulación de la habitación",
+          "presence_entity_id": "Presencia",
+          "away_temperature": "Temperatura de ausencia",
+          "holiday_temperature": "Temperatura de vacaciones"
+        },
+        "data_description": {
+          "recovery_mode": "Por pasos, las válvulas no se abren del todo a la vez y el retorno se mantiene más bajo, pero el calentamiento tarda más y empieza antes.",
+          "room_regulation": "Mueve la consigna de los termostatos hasta 3 K para que el sensor de la habitación alcance el objetivo. Solo en habitaciones con un sensor además de los termostatos.",
+          "presence_entity_id": "Cuando no ha habido nadie en casa durante 30 minutos, las habitaciones pasan a la temperatura de ausencia.",
+          "away_temperature": "Se usa mientras no hay nadie en casa. Una habitación se mantiene más caliente donde crecería moho.",
+          "holiday_temperature": "Se usa en el modo Vacaciones. La calefacción empieza con tiempo suficiente para el final de las vacaciones."
+        }
+      },
       "dashboard": {
         "title": "Panel",
         "description": "Degree Dealer puede añadir un panel a la barra lateral con el consejo, la impulsión y el retorno, la reducción nocturna, el modelo de la casa y una sección por habitación. Puedes editarlo en la interfaz.",
@@ -134,7 +156,8 @@
       "no_areas": "Elige al menos una zona.",
       "room_empty": "Elige al menos un termostato o sensor de temperatura.",
       "limits_reversed": "El límite inferior debe estar por debajo del superior.",
-      "night_empty": "La noche debe empezar y terminar a horas distintas."
+      "night_empty": "La noche debe empezar y terminar a horas distintas.",
+      "thermostat_twice": "Uno de los termostatos ya está elegido para otra habitación."
     }
   },
   "options": {
@@ -188,7 +211,9 @@
           "opening_entity_ids": "Ventanas y puertas",
           "motion_entity_ids": "Movimiento y presencia",
           "humidity_entity_ids": "Sensores de humedad",
-          "exclude_from_supply": "Excluir de los consejos"
+          "exclude_from_supply": "Excluir de los consejos",
+          "control_thermostats": "Controlar los termostatos",
+          "schedule_entity_id": "Horario semanal"
         },
         "data_description": {
           "climate_entity_ids": "Termostatos de radiador u otras entidades de clima de la habitación.",
@@ -197,7 +222,9 @@
           "opening_entity_ids": "Cuando una lleva 3 minutos abierta, la habitación pausa el aprendizaje y no decide la temperatura de impulsión. Una puerta abierta solo un momento no cuenta.",
           "motion_entity_ids": "Indica si la habitación está en uso (se usará más adelante para los rebajes por habitación).",
           "humidity_entity_ids": "Se muestra con la habitación (se usará más adelante para la protección contra moho).",
-          "exclude_from_supply": "Actívalo en las habitaciones que no deben decidir el consejo (límite de impulsión o de retorno), por ejemplo un baño con suelo radiante o una habitación que siempre está fría."
+          "exclude_from_supply": "Actívalo en las habitaciones que no deben decidir el consejo (límite de impulsión o de retorno), por ejemplo un baño con suelo radiante o una habitación que siempre está fría.",
+          "control_thermostats": "Degree Dealer controla los termostatos de esta habitación cuando el interruptor Controlar los termostatos está activado. Desactiva antes tus propias automatizaciones y el horario propio de los termostatos.",
+          "schedule_entity_id": "Un ayudante de horario (Ajustes → Dispositivos y servicios → Ayudantes). Activo: temperatura de día, o la de los datos adicionales del bloque (temperature: 22). Inactivo: temperatura reducida. Sin horario, la habitación mantiene la temperatura de día fuera de la noche."
         }
       },
       "meter": {
@@ -251,6 +278,24 @@
           "fixed_charges_per_year": "Cuota fija, cargo por potencia y otros cargos fijos al año que cubre el pago a cuenta. Se suman al coste previsto del año. 0 si no hay ninguno."
         }
       },
+      "control": {
+        "title": "Control de los termostatos",
+        "description": "Cómo controla Degree Dealer los termostatos. No se les escribe nada hasta que actives el interruptor **Controlar los termostatos**.",
+        "data": {
+          "recovery_mode": "Calentamiento tras la noche",
+          "room_regulation": "Regulación de la habitación",
+          "presence_entity_id": "Presencia",
+          "away_temperature": "Temperatura de ausencia",
+          "holiday_temperature": "Temperatura de vacaciones"
+        },
+        "data_description": {
+          "recovery_mode": "Por pasos, las válvulas no se abren del todo a la vez y el retorno se mantiene más bajo, pero el calentamiento tarda más y empieza antes.",
+          "room_regulation": "Mueve la consigna de los termostatos hasta 3 K para que el sensor de la habitación alcance el objetivo. Solo en habitaciones con un sensor además de los termostatos.",
+          "presence_entity_id": "Cuando no ha habido nadie en casa durante 30 minutos, las habitaciones pasan a la temperatura de ausencia.",
+          "away_temperature": "Se usa mientras no hay nadie en casa. Una habitación se mantiene más caliente donde crecería moho.",
+          "holiday_temperature": "Se usa en el modo Vacaciones. La calefacción empieza con tiempo suficiente para el final de las vacaciones."
+        }
+      },
       "dashboard": {
         "title": "Panel",
         "description": "Degree Dealer puede añadir un panel a la barra lateral con el consejo, la impulsión y el retorno, la reducción nocturna, el modelo de la casa y una sección por habitación. Puedes editarlo en la interfaz.",
@@ -265,7 +310,8 @@
       "no_areas": "Elige al menos una zona.",
       "room_empty": "Elige al menos un termostato o sensor de temperatura.",
       "limits_reversed": "El límite inferior debe estar por debajo del superior.",
-      "night_empty": "La noche debe empezar y terminar a horas distintas."
+      "night_empty": "La noche debe empezar y terminar a horas distintas.",
+      "thermostat_twice": "Uno de los termostatos ya está elegido para otra habitación."
     }
   },
   "selector": {
@@ -274,6 +320,12 @@
         "return": "Límite de temperatura de retorno (calefacción de distrito conectada directamente)",
         "supply": "Temperatura de impulsión (mezcla, intercambiador, caldera, bomba de calor)",
         "none": "Nada: solo supervisar y recomendar reducciones"
+      }
+    },
+    "recovery_mode": {
+      "options": {
+        "steps": "En pasos de 0,5 °C a medida que las habitaciones responden",
+        "direct": "Directamente a la temperatura de día"
       }
     }
   },
@@ -319,11 +371,155 @@
       },
       "learning_days": {
         "name": "Días aprendidos"
+      },
+      "problems": {
+        "name": "Problemas de calefacción"
       }
     },
     "switch": {
       "explore_setback": {
         "name": "Probar reducciones"
+      },
+      "control_thermostats": {
+        "name": "Controlar los termostatos"
+      },
+      "room_regulation": {
+        "name": "Regulación de la habitación"
+      },
+      "room_control": {
+        "name": "{room}: Controlar los termostatos"
+      },
+      "exclude_from_supply": {
+        "name": "{room}: Excluir de los consejos"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "{room}",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "plan": "Plan",
+              "manual": "Manual"
+            }
+          }
+        }
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "name": "Fin de las vacaciones"
+      }
+    },
+    "number": {
+      "day_temperature": {
+        "name": "{room} temperatura de día"
+      },
+      "reduced_temperature": {
+        "name": "{room} temperatura reducida"
+      },
+      "away_temperature": {
+        "name": "Temperatura de ausencia"
+      },
+      "holiday_temperature": {
+        "name": "Temperatura de vacaciones"
+      },
+      "min_saving": {
+        "name": "Ahorro mínimo"
+      },
+      "min_room_temperature": {
+        "name": "Temperatura más baja de la habitación"
+      },
+      "max_setback": {
+        "name": "Mayor reducción"
+      },
+      "heat_price": {
+        "name": "Precio del calor por kWh"
+      },
+      "return_penalty": {
+        "name": "Tarifa de temperatura de retorno"
+      },
+      "recovery_return_rise": {
+        "name": "Subida del retorno durante la recuperación"
+      },
+      "surface_temperature_factor": {
+        "name": "Factor de temperatura de la superficie más fría"
+      },
+      "manual_heat_loss_coefficient": {
+        "name": "Coeficiente de pérdida de calor (W/K)"
+      },
+      "setpoint_margin": {
+        "name": "Margen del punto de consigna"
+      },
+      "aconto_per_month": {
+        "name": "Pago a cuenta al mes"
+      },
+      "fixed_charges_per_year": {
+        "name": "Cargos fijos al año"
+      },
+      "return_limit_min_temperature": {
+        "name": "Límite de retorno mínimo"
+      },
+      "return_limit_max_temperature": {
+        "name": "Límite de retorno máximo"
+      },
+      "supply_min_temperature": {
+        "name": "Temperatura de impulsión mínima"
+      },
+      "supply_max_temperature": {
+        "name": "Temperatura de impulsión máxima"
+      },
+      "meter_lag_days": {
+        "name": "Retraso de datos del contador"
+      },
+      "target_return_temperature": {
+        "name": "Objetivo de temperatura de retorno"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "name": "Modo de la casa",
+        "state": {
+          "auto": "Automático",
+          "home": "En casa",
+          "away": "Ausente",
+          "holiday": "Vacaciones"
+        }
+      },
+      "recovery_mode": {
+        "name": "Calentamiento tras la noche",
+        "state": {
+          "steps": "En pasos de 0,5 °C a medida que las habitaciones responden",
+          "direct": "Directamente a la temperatura de día"
+        }
+      },
+      "control_mode": {
+        "name": "Lo que puede controlar el regulador",
+        "state": {
+          "return": "Límite de temperatura de retorno (calefacción de distrito conectada directamente)",
+          "supply": "Temperatura de impulsión (mezcla, intercambiador, caldera, bomba de calor)",
+          "none": "Nada: solo supervisar y recomendar reducciones"
+        }
+      },
+      "presence_entity_id": {
+        "name": "Presencia",
+        "state": {
+          "none": "Ninguno"
+        }
+      },
+      "schedule_entity_id": {
+        "name": "{room}: Horario semanal",
+        "state": {
+          "none": "Ninguno"
+        }
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "La noche empieza"
+      },
+      "night_end": {
+        "name": "La noche termina"
       }
     }
   },
@@ -331,6 +527,45 @@
     "dashboard_saved_copy_old": {
       "title": "El panel de Degree Dealer guardado usa tarjetas antiguas",
       "description": "El panel de Degree Dealer ahora usa sus propias tarjetas. El panel que guardaste en Home Assistant sigue usando las tarjetas integradas antiguas, y esa copia guardada se muestra en lugar del nuevo panel. Para obtener el nuevo panel: abre el panel de Degree Dealer, elige **Editar**, luego los tres puntos (⋮) y **Editor de configuración sin procesar**. Borra todo y guarda: se vuelve a mostrar el panel generado. La reparación desaparece cuando la copia guardada usa las nuevas tarjetas."
+    },
+    "thermostat_not_accepting": {
+      "title": "Un termostato no acepta su consigna",
+      "description": "Degree Dealer ha enviado una consigna tres veces sin que el termostato la muestre: {thermostats}. Comprueba que está en línea, tiene batería y permite la temperatura. Degree Dealer lo intenta de nuevo cada hora y este aviso desaparece cuando funciona."
+    },
+    "cold_radiator": {
+      "title": "Un radiador no se calienta",
+      "description": "{rooms}: la válvula lleva horas abierta y la ida está caliente, pero el radiador sigue frío. Púrgalo y comprueba que el vástago de la válvula no esté atascado y que el detentor esté abierto. Si la mayoría de los radiadores están fríos, revisa en su lugar la bomba y la ida."
+    },
+    "leaking_valve": {
+      "title": "Una válvula de radiador no se cierra",
+      "description": "{rooms}: la válvula lleva horas cerrada, pero el radiador sigue caliente. Comprueba que el termostato esté bien montado y calibrado y que la válvula no esté sucia ni atascada."
+    },
+    "offline": {
+      "title": "Un termostato no responde",
+      "description": "{rooms}: sin respuesta desde hace al menos una hora. Comprueba la pila y la conexión."
+    },
+    "silent": {
+      "title": "Un termostato ha dejado de comunicar",
+      "description": "{rooms}: sin comunicar nada desde hace un día, así que los valores pueden ser antiguos. Comprueba la pila y la conexión."
+    },
+    "battery": {
+      "title": "La pila de un termostato está baja",
+      "description": "{rooms}: cambia la pila antes de que el termostato se pare."
+    },
+    "slower": {
+      "title": "Una habitación se calienta más despacio que antes",
+      "description": "{rooms}: los calentamientos de las dos últimas semanas son al menos un 25 % más lentos que antes con una temperatura exterior parecida. Comprueba si hay aire en el radiador, si está tapado, la bomba y la temperatura de ida."
+    }
+  },
+  "exceptions": {
+    "control_off": {
+      "message": "Activa primero Controlar los termostatos: Degree Dealer no controla ahora los termostatos."
+    },
+    "night_empty": {
+      "message": "La noche debe empezar y terminar a horas distintas."
+    },
+    "limits_reversed": {
+      "message": "El límite inferior debe estar por debajo del superior."
     }
   }
 }

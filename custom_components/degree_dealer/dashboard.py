@@ -40,12 +40,16 @@ from .const import (
     DOMAIN,
     ROOM_AREA,
     ROOM_CLIMATES,
+    ROOM_CONTROL,
+    ROOM_EXCLUDE,
+    ROOM_SCHEDULE,
     ROOM_HUMIDITY,
     ROOM_MOTION,
     ROOM_OPENINGS,
     ROOM_TEMPERATURES,
     ROOM_VALVES,
 )
+from .controller import room_unique_id
 from .dashboard_repair import async_check_saved_copy, async_clear_saved_copy_issue
 from .learning import OFFSET_MIN_SAMPLES
 
@@ -66,6 +70,7 @@ SENSOR_KEYS = (
     "heat_up_rate",
     "night_setback",
     "mould_risk",
+    "problems",
     "learning_days",
 )
 _TEXT = re.compile(r"\[\[(\w+)\]\]")
@@ -404,7 +409,32 @@ MODEL = """\
 {% if status == 'done' %}| [[history_first_day]] | {{ state_attr(h, 'history_first_day') or '-' }} |
 | [[history_statistics_days]] | {{ state_attr(h, 'history_statistics_days') }} |
 | [[history_state_days]] | {{ state_attr(h, 'history_state_days') }} |
-{% endif %}"""
+{% endif %}{% set months = state_attr(e, 'degree_months') or [] %}{% if months %}
+**[[degree_months]]**
+
+| [[degree_month]] | [[days_used]] | kWh | [[degree_days]] | [[kwh_per_degree_day]] | [[degree_change]] |
+|---|---|---|---|---|---|
+{% for m in months %}| {{ m.month }} | {{ m.days }} | {{ m.kwh }} | {{ m.degree_days }} | {% if m.per_degree_day is not none %}{{ m.per_degree_day }} kWh{% else %}-{% endif %} | {% if m.change is not none %}{{ '%+d' | format(m.change) }} %{% else %}-{% endif %} |
+{% endfor %}{% endif %}"""
+
+HEALTH = (
+    """{% set e = '<<problems>>' %}{% set f = is_state_attr('<<indoor>>', 'unit_of_measurement', '°F') %}"""
+    + UNITS.partition("%}")[2]
+    + """
+{% set items = state_attr(e, 'problems') %}{% if items %}
+{% for p in items %}- **{{ p.room }}**{% if p.entity_id %} ({{ p.entity_id }}){% endif %}: {% if p.kind == 'cold_radiator' %}[[problem_cold_radiator]]{% elif p.kind == 'leaking_valve' %}[[problem_leaking_valve]]{% elif p.kind == 'no_progress' %}[[problem_no_progress]]{% elif p.kind == 'slower' %}[[problem_slower]]{% elif p.kind == 'offline' %}[[problem_offline]]{% elif p.kind == 'silent' %}[[problem_silent]]{% elif p.kind == 'battery' %}[[problem_battery]]{% endif %}{% if p.percent is not none %} ({{ p.percent }} %){% endif %}
+
+{% endfor %}{% elif items is not none %}[[health_ok]]{% endif %}
+{% set un = state_attr(e, 'unchecked') or [] %}{% if un %}
+[[health_unchecked]] {{ un | join(', ') }}
+{% endif %}
+{% set hints = state_attr(e, 'suggestions') or [] %}{% if hints %}
+**[[suggestion_title]]**
+
+{% for s in hints %}- **{{ s.room }}**: {% if s.weekend %}[[suggestion_weekend]]{% else %}[[suggestion_weekdays]]{% endif %} {{ s.time }}, {{ dc(s.temperature, f) }} ({{ s.count }} [[suggestion_count]])
+
+{% endfor %}{% endif %}"""
+)
 
 ROOM = """\
 {% set r = (state_attr('<<indoor>>', 'rooms') or []) | selectattr('area_id', 'eq', '<<area>>') | list | first %}
@@ -426,6 +456,7 @@ ROOM = """\
 | [[fast_drop]] | {{ r.fast_drop if r.fast_drop is not none else '-' }} K / {{ r.fast_time_constant if r.fast_time_constant is not none else '-' }} h |
 | [[slow_time_constant]] | {{ r.slow_time_constant if r.slow_time_constant is not none else '-' }} h |
 | [[room_heat_up_rate]] | {{ r.heat_up_rate if r.heat_up_rate is not none else '-' }} K/h |
+| [[room_learning]] | {% set l = r.learning %}{% if l == 'no_temperature' %}[[learning_no_temperature]]{% elif l == 'window' %}[[learning_window]]{% elif l == 'extra_heat' %}[[learning_extra_heat]]{% elif l == 'measuring_heating' %}[[learning_measuring_heating]]{% elif l == 'measuring_cooling' %}[[learning_measuring_cooling]]{% elif l == 'warmed_up' %}[[learning_warmed_up]]{% elif l == 'no_setpoint' %}[[learning_no_setpoint]]{% elif l == 'no_demand' %}[[learning_no_demand]]{% elif l == 'no_outdoor' %}[[learning_no_outdoor]]{% elif l == 'night' %}[[learning_night]]{% elif l == 'setpoint' %}[[learning_setpoint]]{% elif l == 'valve' %}[[learning_valve]]{% else %}-{% endif %} |
 | [[room_supply]] | {% if r.exclude_from_supply %}[[ignored]]{% else %}[[used]]{% endif %} |
 {% else %}[[no_data]]{% endif %}"""
 # a room counted from its typical level shows the hourly samples it has of those it needs
@@ -462,7 +493,61 @@ RETURN = (
 
 MOULD = """\
 {% set e = '<<mould>>' %}{% set level = state_attr(e, 'level') %}
-{% if level == 'high' %}**[[mould_status_high]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_high]]{% elif level == 'elevated' %}**[[mould_status_elevated]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_elevated]]{% elif level == 'ok' %}[[mould_status_ok]]{% else %}[[mould_status_unknown]]{% endif %}"""
+{% if level == 'high' %}**[[mould_status_high]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_high]]{% elif level == 'elevated' %}**[[mould_status_elevated]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_elevated]]{% elif level == 'ok' %}[[mould_status_ok]]{% else %}[[mould_status_unknown]]{% endif %}
+{% for a in state_attr('<<problems>>', 'airing') or [] %}
+- **{{ a.room }}**: {% if a.helps %}[[airing_helps]]{% else %}[[airing_no_help]]{% endif %}
+{% endfor %}"""
+
+
+# the entities of the control and the settings, by the section that shows them
+CONTROL_ENTITIES = (
+    ("switch", "control_thermostats"),
+    ("select", "house_mode"),
+    ("datetime", "holiday_end"),
+    ("number", "away_temperature"),
+    ("number", "holiday_temperature"),
+    ("select", "recovery_mode"),
+    ("switch", "room_regulation"),
+)
+SETBACK_ENTITIES = (("number", "min_saving"), ("number", "max_setback"), ("number", "min_room_temperature"))
+# the Settings view: the heading's text, its icon and the entities
+SETTINGS_SECTIONS = (
+    ("section_control", "mdi:thermostat-auto", (*CONTROL_ENTITIES, ("select", "presence_entity_id"))),
+    (
+        "section_economy",
+        "mdi:cash",
+        (
+            ("switch", "explore_setback"),
+            ("time", "night_start"),
+            ("time", "night_end"),
+            *SETBACK_ENTITIES,
+            ("number", "setpoint_margin"),
+            ("number", "surface_temperature_factor"),
+            ("number", "recovery_return_rise"),
+            ("number", "heat_price"),
+            ("number", "return_penalty"),
+            ("number", "aconto_per_month"),
+            ("number", "fixed_charges_per_year"),
+        ),
+    ),
+    (
+        "section_plant",
+        "mdi:radiator",
+        (
+            ("select", "control_mode"),
+            ("number", "return_limit_min_temperature"),
+            ("number", "return_limit_max_temperature"),
+            ("number", "supply_min_temperature"),
+            ("number", "supply_max_temperature"),
+            ("number", "target_return_temperature"),
+            ("number", "meter_lag_days"),
+            ("number", "manual_heat_loss_coefficient"),
+        ),
+    ),
+)
+SETTINGS_ENTITIES = tuple(dict.fromkeys(item for _, _, items in SETTINGS_SECTIONS for item in items))
+ROOM_ENTITIES = (("climate", "room"), ("number", "day_temperature"), ("number", "reduced_temperature"))
+ROOM_SETTINGS = (("select", ROOM_SCHEDULE), ("switch", ROOM_CONTROL), ("switch", ROOM_EXCLUDE))
 
 
 def build_dashboard(
@@ -496,25 +581,33 @@ def build_dashboard(
         "indoor": sensors.get("indoor_temperature") or "",
         "mould": sensors.get("mould_risk") or "",
         "return_excess": sensors.get("return_excess") or "",
+        "problems": sensors.get("problems") or "",
         "currency": currency,
     }
+    control = _status([sensors.get(key) for _, key in CONTROL_ENTITIES], own=True)
+    # every controlled room's target (its climate entity) in one place
+    control += _status([room["control"][0] for room in rooms if room.get("control")], own=True)
     status = [
         _heading(texts["section_status"], "mdi:radiator"),
         _read_more(texts, "help_status"),
         *_status([sensors.get("indoor_temperature"), advice, sensors.get("heat_demand"), sensors.get("return_excess"), sensors.get("supply_return_difference"), sensors.get("night_setback")], own=True, insights=True),
         *_status([plant.get("supply"), plant.get("return"), plant.get("outdoor")]),
     ]
+    if sensors.get("problems"):
+        status += [*_status([sensors["problems"]], own=True), _markdown(_fill(HEALTH, texts, **values))]
     if advice:
         status.append(_markdown(_fill(ADVICE, texts, **values)))
     if sensors.get("return_excess"):
         status += [_markdown(_fill(RETURN, texts, **values)), _year_return_chart(texts, sensors["return_excess"], temperature_unit)]
+    if control:
+        status += [_heading(texts["section_control"], "mdi:thermostat-auto"), _read_more(texts, "help_control"), *control]
     house = [_heading(texts["section_supply_return"], "mdi:chart-line"), _read_more(texts, "help_supply_return")]
     if chart := _house_chart(texts, sensors, plant, advice, controlled, control_mode, temperature_unit):
         house.append(chart)
     setback = [
         _heading(texts["section_setback"], "mdi:weather-night"),
         _read_more(texts, "help_setback"),
-        *_status([sensors.get("night_setback"), sensors.get("explore_setback")], own=True),
+        *_status([sensors.get("night_setback"), sensors.get("explore_setback"), *(sensors.get(key) for _, key in SETBACK_ENTITIES)], own=True),
         _markdown(_fill(SETBACK, texts, **values)),
     ]
     if chart := _night_chart(texts, sensors, temperature_unit):
@@ -546,6 +639,7 @@ def build_dashboard(
         cards = [_heading(room["name"], "mdi:door"), _markdown(_fill(ROOM, texts, **values, area=room[ROOM_AREA]))]
         if chart := _room_chart(texts, room, temperature_unit):
             cards.append(chart)
+        cards += _status(room.get("control", []), own=True)
         cards += _status([*room.get(ROOM_CLIMATES, []), *room.get(ROOM_TEMPERATURES, []), *room.get(ROOM_OPENINGS, []), *room.get(ROOM_MOTION, [])])
         room_sections.append({"type": "grid", "cards": cards})
     rooms_view = {
@@ -557,6 +651,20 @@ def build_dashboard(
         "sections": room_sections,
     }
     views = [overview, rooms_view]
+    settings = [
+        {"type": "grid", "cards": [_heading(texts[title], icon), *cards]}
+        for title, icon, items in SETTINGS_SECTIONS
+        if (cards := _status([sensors.get(key) for _, key in items], own=True))
+    ]
+    settings += [
+        {"type": "grid", "cards": [_heading(room["name"], "mdi:door"), *cards]}
+        for room in rooms
+        # the day and reduced temperature, then the room's settings
+        if (cards := _status([*room.get("control", [])[1:], *room.get("settings", [])], own=True))
+    ]
+    if settings:
+        settings[0]["cards"].insert(1, _read_more(texts, "help_settings"))
+        views.append({"type": "sections", "title": texts["view_settings"], "path": "settings", "icon": "mdi:cog", "max_columns": 4, "sections": settings})
     if debug:
         views.append(dict(DEBUG_VIEW))
     return {"views": views}
@@ -640,6 +748,8 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
     sensors = {key: registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}") for key in SENSOR_KEYS}
     sensors["learn_from_history"] = registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_learn_from_history")
     sensors["explore_setback"] = registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_explore_setback")
+    for platform, key in SETTINGS_ENTITIES:
+        sensors[key] = registry.async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}")
     plant = {
         "supply": options.get(CONF_SUPPLY),
         "return": options.get(CONF_RETURN),
@@ -652,7 +762,15 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
     rooms = []
     for room in options.get(CONF_ROOMS, []):
         area = areas.async_get_area(room[ROOM_AREA])
-        rooms.append({**room, "name": area.name if area else room[ROOM_AREA]})
+        own, settings = (
+            [
+                entity_id
+                for platform, key in items
+                if (entity_id := registry.async_get_entity_id(platform, DOMAIN, room_unique_id(entry.entry_id, room[ROOM_AREA], key)))
+            ]
+            for items in (ROOM_ENTITIES, ROOM_SETTINGS)
+        )
+        rooms.append({**room, "name": area.name if area else room[ROOM_AREA], "control": own, "settings": settings})
     texts = await hass.async_add_executor_job(load_texts, dashboard_language(hass.config.language))
     debug = hass.states.get(DEBUG_BUTTON_SWITCH) is not None
     generated = build_dashboard(texts, sensors, plant, rooms, hass.config.currency, options[CONF_CONTROL_MODE], debug, hass.config.units.temperature_unit)

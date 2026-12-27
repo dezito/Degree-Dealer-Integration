@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Dodaj Degree Dealer",
-        "description": "Degree Dealer uczy się, jak twój dom zużywa ciepło sieciowe, i zaleca temperaturę zasilania, cel temperatury powrotu oraz nocne obniżenie, które się opłaca.\n\nTa wersja tylko oblicza i doradza; jeszcze niczym nie steruje.",
+        "description": "Degree Dealer uczy się, jak twój dom zużywa ciepło sieciowe, i zaleca temperaturę zasilania, cel temperatury powrotu oraz nocne obniżenie, które się opłaca.\n\nMoże też sterować termostatami, ale niczego do nich nie zapisuje, dopóki nie włączysz **Steruj termostatami**.",
         "data": {
           "name": "Nazwa"
         }
@@ -57,7 +57,9 @@
           "opening_entity_ids": "Okna i drzwi",
           "motion_entity_ids": "Ruch i obecność",
           "humidity_entity_ids": "Czujniki wilgotności",
-          "exclude_from_supply": "Pomiń w zaleceniu"
+          "exclude_from_supply": "Pomiń w zaleceniu",
+          "control_thermostats": "Steruj termostatami",
+          "schedule_entity_id": "Harmonogram tygodniowy"
         },
         "data_description": {
           "climate_entity_ids": "Termostaty grzejnikowe lub inne encje climate w pomieszczeniu.",
@@ -66,7 +68,9 @@
           "opening_entity_ids": "Gdy któreś jest otwarte od 3 minut, pomieszczenie wstrzymuje naukę i nie decyduje o temperaturze zasilania. Drzwi otwarte tylko na chwilę się nie liczą.",
           "motion_entity_ids": "Pokazuje, czy pomieszczenie jest używane (później do obniżenia w pomieszczeniu).",
           "humidity_entity_ids": "Pokazywane przy pomieszczeniu (później do ochrony przed pleśnią).",
-          "exclude_from_supply": "Włącz dla pomieszczeń, które nie powinny decydować o zaleceniu (zasilanie lub limit powrotu), np. łazienki z ogrzewaniem podłogowym lub pomieszczenia, które zawsze jest zimne."
+          "exclude_from_supply": "Włącz dla pomieszczeń, które nie powinny decydować o zaleceniu (zasilanie lub limit powrotu), np. łazienki z ogrzewaniem podłogowym lub pomieszczenia, które zawsze jest zimne.",
+          "control_thermostats": "Degree Dealer steruje termostatami tego pomieszczenia, gdy przełącznik Steruj termostatami jest włączony. Najpierw wyłącz dla nich własne automatyzacje i własny harmonogram termostatów.",
+          "schedule_entity_id": "Pomocnik harmonogramu (Ustawienia → Urządzenia i usługi → Pomocnicy). Włączony: temperatura dzienna lub temperatura z dodatkowych danych bloku (temperature: 22). Wyłączony: temperatura obniżona. Bez harmonogramu pomieszczenie poza nocą utrzymuje temperaturę dzienną."
         }
       },
       "meter": {
@@ -120,6 +124,24 @@
           "fixed_charges_per_year": "Abonament, opłata mocowa i inne opłaty stałe w roku, które pokrywa zaliczka. Dolicza się je do przewidywanego kosztu roku. 0, jeśli nie ma żadnych."
         }
       },
+      "control": {
+        "title": "Sterowanie termostatami",
+        "description": "Jak Degree Dealer steruje termostatami. Nic nie jest do nich zapisywane, dopóki nie włączysz przełącznika **Steruj termostatami**.",
+        "data": {
+          "recovery_mode": "Nagrzewanie po nocy",
+          "room_regulation": "Regulacja pomieszczenia",
+          "presence_entity_id": "Obecność",
+          "away_temperature": "Temperatura nieobecności",
+          "holiday_temperature": "Temperatura urlopowa"
+        },
+        "data_description": {
+          "recovery_mode": "Stopniowo zawory nie otwierają się wszystkie naraz do końca, więc powrót jest chłodniejszy, ale nagrzewanie trwa dłużej i zaczyna się wcześniej.",
+          "room_regulation": "Przesuwa nastawę termostatów o maksymalnie 3 K, aby własny czujnik pomieszczenia osiągnął cel. Tylko w pomieszczeniach z czujnikiem oprócz termostatów.",
+          "presence_entity_id": "Gdy przez 30 minut nikogo nie ma w domu, pomieszczenia przechodzą na temperaturę nieobecności.",
+          "away_temperature": "Używana, gdy nikogo nie ma w domu. Pomieszczenie jest cieplejsze tam, gdzie rosłaby pleśń.",
+          "holiday_temperature": "Używana w trybie domu Urlop. Ogrzewanie zaczyna się odpowiednio wcześnie przed końcem urlopu."
+        }
+      },
       "dashboard": {
         "title": "Panel",
         "description": "Degree Dealer może dodać panel na pasku bocznym z zaleceniem, zasilaniem i powrotem, nocnym obniżeniem, modelem domu i jedną sekcją na pomieszczenie. Możesz go edytować w interfejsie.",
@@ -134,7 +156,8 @@
       "no_areas": "Wybierz co najmniej jeden obszar.",
       "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury.",
       "limits_reversed": "Dolny limit musi być niższy od górnego.",
-      "night_empty": "Noc musi zaczynać się i kończyć o różnych porach."
+      "night_empty": "Noc musi zaczynać się i kończyć o różnych porach.",
+      "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia."
     }
   },
   "options": {
@@ -188,7 +211,9 @@
           "opening_entity_ids": "Okna i drzwi",
           "motion_entity_ids": "Ruch i obecność",
           "humidity_entity_ids": "Czujniki wilgotności",
-          "exclude_from_supply": "Pomiń w zaleceniu"
+          "exclude_from_supply": "Pomiń w zaleceniu",
+          "control_thermostats": "Steruj termostatami",
+          "schedule_entity_id": "Harmonogram tygodniowy"
         },
         "data_description": {
           "climate_entity_ids": "Termostaty grzejnikowe lub inne encje climate w pomieszczeniu.",
@@ -197,7 +222,9 @@
           "opening_entity_ids": "Gdy któreś jest otwarte od 3 minut, pomieszczenie wstrzymuje naukę i nie decyduje o temperaturze zasilania. Drzwi otwarte tylko na chwilę się nie liczą.",
           "motion_entity_ids": "Pokazuje, czy pomieszczenie jest używane (później do obniżenia w pomieszczeniu).",
           "humidity_entity_ids": "Pokazywane przy pomieszczeniu (później do ochrony przed pleśnią).",
-          "exclude_from_supply": "Włącz dla pomieszczeń, które nie powinny decydować o zaleceniu (zasilanie lub limit powrotu), np. łazienki z ogrzewaniem podłogowym lub pomieszczenia, które zawsze jest zimne."
+          "exclude_from_supply": "Włącz dla pomieszczeń, które nie powinny decydować o zaleceniu (zasilanie lub limit powrotu), np. łazienki z ogrzewaniem podłogowym lub pomieszczenia, które zawsze jest zimne.",
+          "control_thermostats": "Degree Dealer steruje termostatami tego pomieszczenia, gdy przełącznik Steruj termostatami jest włączony. Najpierw wyłącz dla nich własne automatyzacje i własny harmonogram termostatów.",
+          "schedule_entity_id": "Pomocnik harmonogramu (Ustawienia → Urządzenia i usługi → Pomocnicy). Włączony: temperatura dzienna lub temperatura z dodatkowych danych bloku (temperature: 22). Wyłączony: temperatura obniżona. Bez harmonogramu pomieszczenie poza nocą utrzymuje temperaturę dzienną."
         }
       },
       "meter": {
@@ -251,6 +278,24 @@
           "fixed_charges_per_year": "Abonament, opłata mocowa i inne opłaty stałe w roku, które pokrywa zaliczka. Dolicza się je do przewidywanego kosztu roku. 0, jeśli nie ma żadnych."
         }
       },
+      "control": {
+        "title": "Sterowanie termostatami",
+        "description": "Jak Degree Dealer steruje termostatami. Nic nie jest do nich zapisywane, dopóki nie włączysz przełącznika **Steruj termostatami**.",
+        "data": {
+          "recovery_mode": "Nagrzewanie po nocy",
+          "room_regulation": "Regulacja pomieszczenia",
+          "presence_entity_id": "Obecność",
+          "away_temperature": "Temperatura nieobecności",
+          "holiday_temperature": "Temperatura urlopowa"
+        },
+        "data_description": {
+          "recovery_mode": "Stopniowo zawory nie otwierają się wszystkie naraz do końca, więc powrót jest chłodniejszy, ale nagrzewanie trwa dłużej i zaczyna się wcześniej.",
+          "room_regulation": "Przesuwa nastawę termostatów o maksymalnie 3 K, aby własny czujnik pomieszczenia osiągnął cel. Tylko w pomieszczeniach z czujnikiem oprócz termostatów.",
+          "presence_entity_id": "Gdy przez 30 minut nikogo nie ma w domu, pomieszczenia przechodzą na temperaturę nieobecności.",
+          "away_temperature": "Używana, gdy nikogo nie ma w domu. Pomieszczenie jest cieplejsze tam, gdzie rosłaby pleśń.",
+          "holiday_temperature": "Używana w trybie domu Urlop. Ogrzewanie zaczyna się odpowiednio wcześnie przed końcem urlopu."
+        }
+      },
       "dashboard": {
         "title": "Panel",
         "description": "Degree Dealer może dodać panel na pasku bocznym z zaleceniem, zasilaniem i powrotem, nocnym obniżeniem, modelem domu i jedną sekcją na pomieszczenie. Możesz go edytować w interfejsie.",
@@ -265,7 +310,8 @@
       "no_areas": "Wybierz co najmniej jeden obszar.",
       "room_empty": "Wybierz co najmniej jeden termostat lub czujnik temperatury.",
       "limits_reversed": "Dolny limit musi być niższy od górnego.",
-      "night_empty": "Noc musi zaczynać się i kończyć o różnych porach."
+      "night_empty": "Noc musi zaczynać się i kończyć o różnych porach.",
+      "thermostat_twice": "Jeden z termostatów jest już wybrany dla innego pomieszczenia."
     }
   },
   "selector": {
@@ -274,6 +320,12 @@
         "return": "Limit temperatury powrotu (ciepło sieciowe podłączone bezpośrednio)",
         "supply": "Temperatura zasilania (obieg mieszający, wymiennik ciepła, kocioł, pompa ciepła)",
         "none": "Nic: tylko monitorowanie i porady dotyczące obniżenia"
+      }
+    },
+    "recovery_mode": {
+      "options": {
+        "steps": "Krokami co 0,5 °C, gdy pomieszczenia nadążają",
+        "direct": "Od razu do temperatury dziennej"
       }
     }
   },
@@ -319,11 +371,155 @@
       },
       "learning_days": {
         "name": "Dni nauki"
+      },
+      "problems": {
+        "name": "Problemy z ogrzewaniem"
       }
     },
     "switch": {
       "explore_setback": {
         "name": "Próbuj obniżeń"
+      },
+      "control_thermostats": {
+        "name": "Steruj termostatami"
+      },
+      "room_regulation": {
+        "name": "Regulacja pomieszczenia"
+      },
+      "room_control": {
+        "name": "{room}: Steruj termostatami"
+      },
+      "exclude_from_supply": {
+        "name": "{room}: Pomiń w zaleceniu"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "{room}",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "plan": "Plan",
+              "manual": "Ręcznie"
+            }
+          }
+        }
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "name": "Koniec urlopu"
+      }
+    },
+    "number": {
+      "day_temperature": {
+        "name": "{room} temperatura dzienna"
+      },
+      "reduced_temperature": {
+        "name": "{room} temperatura obniżona"
+      },
+      "away_temperature": {
+        "name": "Temperatura nieobecności"
+      },
+      "holiday_temperature": {
+        "name": "Temperatura urlopowa"
+      },
+      "min_saving": {
+        "name": "Minimalna oszczędność"
+      },
+      "min_room_temperature": {
+        "name": "Najniższa temperatura pomieszczenia"
+      },
+      "max_setback": {
+        "name": "Największe obniżenie"
+      },
+      "heat_price": {
+        "name": "Cena ciepła za kWh"
+      },
+      "return_penalty": {
+        "name": "Taryfa za temperaturę powrotu"
+      },
+      "recovery_return_rise": {
+        "name": "Wzrost powrotu podczas dogrzewania"
+      },
+      "surface_temperature_factor": {
+        "name": "Współczynnik temperaturowy najzimniejszej powierzchni"
+      },
+      "manual_heat_loss_coefficient": {
+        "name": "Współczynnik strat ciepła (W/K)"
+      },
+      "setpoint_margin": {
+        "name": "Margines wartości zadanej"
+      },
+      "aconto_per_month": {
+        "name": "Zaliczka miesięczna"
+      },
+      "fixed_charges_per_year": {
+        "name": "Opłaty stałe w roku"
+      },
+      "return_limit_min_temperature": {
+        "name": "Najniższy limit powrotu"
+      },
+      "return_limit_max_temperature": {
+        "name": "Najwyższy limit powrotu"
+      },
+      "supply_min_temperature": {
+        "name": "Najniższa temperatura zasilania"
+      },
+      "supply_max_temperature": {
+        "name": "Najwyższa temperatura zasilania"
+      },
+      "meter_lag_days": {
+        "name": "Opóźnienie danych licznika"
+      },
+      "target_return_temperature": {
+        "name": "Cel temperatury powrotu"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "name": "Tryb domu",
+        "state": {
+          "auto": "Automatyczny",
+          "home": "W domu",
+          "away": "Poza domem",
+          "holiday": "Urlop"
+        }
+      },
+      "recovery_mode": {
+        "name": "Nagrzewanie po nocy",
+        "state": {
+          "steps": "Krokami co 0,5 °C, gdy pomieszczenia nadążają",
+          "direct": "Od razu do temperatury dziennej"
+        }
+      },
+      "control_mode": {
+        "name": "Czym może sterować regulator",
+        "state": {
+          "return": "Limit temperatury powrotu (ciepło sieciowe podłączone bezpośrednio)",
+          "supply": "Temperatura zasilania (obieg mieszający, wymiennik ciepła, kocioł, pompa ciepła)",
+          "none": "Nic: tylko monitorowanie i porady dotyczące obniżenia"
+        }
+      },
+      "presence_entity_id": {
+        "name": "Obecność",
+        "state": {
+          "none": "Brak"
+        }
+      },
+      "schedule_entity_id": {
+        "name": "{room}: Harmonogram tygodniowy",
+        "state": {
+          "none": "Brak"
+        }
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Początek nocy"
+      },
+      "night_end": {
+        "name": "Koniec nocy"
       }
     }
   },
@@ -331,6 +527,45 @@
     "dashboard_saved_copy_old": {
       "title": "Zapisany pulpit Degree Dealer używa starych kart",
       "description": "Pulpit Degree Dealer używa teraz własnych kart. Pulpit zapisany w Home Assistant nadal używa starych wbudowanych kart i ta zapisana kopia jest pokazywana zamiast nowego pulpitu. Aby otrzymać nowy pulpit: otwórz pulpit Degree Dealer, wybierz **Edytuj**, następnie trzy kropki (⋮) i **Edytor surowej konfiguracji**. Usuń wszystko i zapisz: ponownie pokaże się wygenerowany pulpit. Naprawa zniknie, gdy zapisana kopia będzie używać nowych kart."
+    },
+    "thermostat_not_accepting": {
+      "title": "Termostat nie przyjmuje nastawy",
+      "description": "Degree Dealer trzy razy wysłał nastawę, a termostat jej nie pokazuje: {thermostats}. Sprawdź, czy jest online, ma baterię i dopuszcza tę temperaturę. Degree Dealer próbuje ponownie co godzinę, a komunikat zniknie, gdy się uda."
+    },
+    "cold_radiator": {
+      "title": "Grzejnik się nie nagrzewa",
+      "description": "{rooms}: zawór jest otwarty od kilku godzin, a zasilanie jest gorące, ale grzejnik pozostaje zimny. Odpowietrz go i sprawdź, czy trzpień zaworu się nie zaciął i czy zawór powrotny jest otwarty. Jeśli większość grzejników jest zimna, sprawdź raczej pompę i zasilanie."
+    },
+    "leaking_valve": {
+      "title": "Zawór grzejnika się nie zamyka",
+      "description": "{rooms}: zawór jest zamknięty od kilku godzin, ale grzejnik nadal jest ciepły. Sprawdź, czy termostat jest poprawnie zamontowany i skalibrowany oraz czy zawór nie jest brudny lub zacięty."
+    },
+    "offline": {
+      "title": "Termostat nie odpowiada",
+      "description": "{rooms}: brak odpowiedzi od co najmniej godziny. Sprawdź baterię i połączenie."
+    },
+    "silent": {
+      "title": "Termostat zamilkł",
+      "description": "{rooms}: od doby nic nie zgłoszono, więc wartości mogą być stare. Sprawdź baterię i połączenie."
+    },
+    "battery": {
+      "title": "Bateria termostatu jest słaba",
+      "description": "{rooms}: wymień baterię, zanim termostat przestanie działać."
+    },
+    "slower": {
+      "title": "Pomieszczenie nagrzewa się wolniej niż wcześniej",
+      "description": "{rooms}: w ostatnich dwóch tygodniach nagrzewanie jest co najmniej 25 % wolniejsze niż wcześniej przy podobnej temperaturze zewnętrznej. Sprawdź powietrze w grzejniku, zasłonięty grzejnik, pompę i temperaturę zasilania."
+    }
+  },
+  "exceptions": {
+    "control_off": {
+      "message": "Najpierw włącz Steruj termostatami: Degree Dealer nie steruje teraz termostatami."
+    },
+    "night_empty": {
+      "message": "Noc musi zaczynać się i kończyć o różnych porach."
+    },
+    "limits_reversed": {
+      "message": "Dolny limit musi być niższy od górnego."
     }
   }
 }

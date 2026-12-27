@@ -694,6 +694,46 @@ def return_by_month(days: list[tuple[date, float, float]], keep: int = RETURN_MO
     return result[-keep:]
 
 
+DEGREE_MONTHS = 13  # shown: this month and back to the same one last year
+DEGREE_MIN_DAYS = 10
+DEGREE_MIN = 100.0  # degree days a month needs to be compared
+
+
+def heat_by_month(days: list[tuple[date, float, float]], base_load: float = 0.0) -> list[dict[str, Any]]:
+    """The heat per degree day by month, oldest first, so a mild and a cold month can be compared.
+
+    days: (day, indoor - outdoor K, kWh) of the heat loss fit (HouseLearner.heat_loss_days: full days below
+    HEATING_LIMIT outdoors). A degree day counts from the room temperature, as the fit does: with a fixed base
+    of 17 °C an unchanged house would look worse in a mild month. base_load: kWh a day that does not follow
+    the weather (from the same fit), left out. change: % against the same month last year; None while one of the
+    two has too few days or degree days."""
+    months: dict[tuple[int, int], list[float]] = {}
+    for day, difference, kwh in days:
+        sums = months.setdefault((day.year, day.month), [0.0, 0.0, 0.0])
+        sums[0] += 1
+        sums[1] += kwh
+        sums[2] += max(difference, 0.0)
+    rates = {
+        key: max(kwh - base_load * count, 0.0) / degrees
+        for key, (count, kwh, degrees) in months.items()
+        if count >= DEGREE_MIN_DAYS and degrees >= DEGREE_MIN
+    }
+    result = []
+    for (year, month), (count, kwh, degrees) in sorted(months.items()):
+        rate, before = rates.get((year, month)), rates.get((year - 1, month))
+        result.append(
+            {
+                "month": f"{year}-{month:02d}",
+                "days": round(count),
+                "kwh": round(kwh),
+                "degree_days": round(degrees),
+                "per_degree_day": None if rate is None else round(rate, 2),
+                "change": round((rate / before - 1) * 100) if rate is not None and before else None,
+            }
+        )
+    return result[-DEGREE_MONTHS:]
+
+
 def recovery_lead(dead_time: float | None) -> float:
     """Hours heating starts earlier than depth / heat-up rate: the learnt dead time plus some
     slack, or the fixed margin while the dead time is not learnt."""

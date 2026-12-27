@@ -1,20 +1,122 @@
 {
   "entity": {
     "button": {
-      "learn_from_history": { "default": "mdi:history" }
+      "learn_from_history": {
+        "default": "mdi:history"
+      }
+    },
+    "climate": {
+      "room": {
+        "default": "mdi:thermostat"
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "default": "mdi:home-clock"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "default": "mdi:home-switch"
+      },
+      "recovery_mode": {
+        "default": "mdi:stairs-up"
+      },
+      "control_mode": {
+        "default": "mdi:radiator"
+      },
+      "presence_entity_id": {
+        "default": "mdi:home-account"
+      },
+      "schedule_entity_id": {
+        "default": "mdi:calendar-clock"
+      }
+    },
+    "number": {
+      "min_saving": {
+        "default": "mdi:piggy-bank-outline"
+      },
+      "heat_price": {
+        "default": "mdi:cash"
+      },
+      "return_penalty": {
+        "default": "mdi:cash-minus"
+      },
+      "aconto_per_month": {
+        "default": "mdi:cash-clock"
+      },
+      "fixed_charges_per_year": {
+        "default": "mdi:cash-lock"
+      },
+      "surface_temperature_factor": {
+        "default": "mdi:wall"
+      },
+      "manual_heat_loss_coefficient": {
+        "default": "mdi:home-export-outline"
+      },
+      "meter_lag_days": {
+        "default": "mdi:calendar-arrow-right"
+      }
+    },
+    "time": {
+      "night_start": {
+        "default": "mdi:weather-night"
+      },
+      "night_end": {
+        "default": "mdi:weather-sunset-up"
+      }
+    },
+    "switch": {
+      "control_thermostats": {
+        "default": "mdi:thermostat-auto"
+      },
+      "room_regulation": {
+        "default": "mdi:tune-vertical"
+      },
+      "room_control": {
+        "default": "mdi:thermostat-cog"
+      },
+      "exclude_from_supply": {
+        "default": "mdi:eye-off-outline"
+      }
     },
     "sensor": {
-      "indoor_temperature": { "default": "mdi:home-thermometer" },
-      "heat_demand": { "default": "mdi:valve" },
-      "supply_advice": { "default": "mdi:thermometer-chevron-up" },
-      "return_limit_advice": { "default": "mdi:thermometer-water" },
-      "supply_return_difference": { "default": "mdi:thermometer-minus" },
-      "return_excess": { "default": "mdi:thermometer-alert" },
-      "heat_loss_coefficient": { "default": "mdi:home-export-outline" },
-      "time_constant": { "default": "mdi:timer-sand" },
-      "heat_up_rate": { "default": "mdi:trending-up" },
-      "night_setback": { "default": "mdi:weather-night" },
-      "learning_days": { "default": "mdi:school-outline" }
+      "indoor_temperature": {
+        "default": "mdi:home-thermometer"
+      },
+      "heat_demand": {
+        "default": "mdi:valve"
+      },
+      "supply_advice": {
+        "default": "mdi:thermometer-chevron-up"
+      },
+      "return_limit_advice": {
+        "default": "mdi:thermometer-water"
+      },
+      "supply_return_difference": {
+        "default": "mdi:thermometer-minus"
+      },
+      "return_excess": {
+        "default": "mdi:thermometer-alert"
+      },
+      "heat_loss_coefficient": {
+        "default": "mdi:home-export-outline"
+      },
+      "time_constant": {
+        "default": "mdi:timer-sand"
+      },
+      "heat_up_rate": {
+        "default": "mdi:trending-up"
+      },
+      "night_setback": {
+        "default": "mdi:weather-night"
+      },
+      "learning_days": {
+        "default": "mdi:school-outline"
+      },
+      "problems": {
+        "default": "mdi:radiator-disabled"
+      }
     }
   }
 }

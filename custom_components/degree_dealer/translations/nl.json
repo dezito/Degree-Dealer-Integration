@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Degree Dealer toevoegen",
-        "description": "Degree Dealer leert hoe je huis stadsverwarming gebruikt en adviseert een aanvoertemperatuur, een doel voor de retourtemperatuur en een nachtverlaging die loont.\n\nDeze versie berekent alleen en adviseert; er wordt nog niets bestuurd.",
+        "description": "Degree Dealer leert hoe je huis stadsverwarming gebruikt en adviseert een aanvoertemperatuur, een doel voor de retourtemperatuur en een nachtverlaging die loont.\n\nHet kan ook de thermostaten bedienen, maar schrijft er niets naartoe totdat je **Thermostaten bedienen** aanzet.",
         "data": {
           "name": "Naam"
         }
@@ -57,7 +57,9 @@
           "opening_entity_ids": "Ramen en deuren",
           "motion_entity_ids": "Beweging en aanwezigheid",
           "humidity_entity_ids": "Vochtigheidssensoren",
-          "exclude_from_supply": "Buiten het advies houden"
+          "exclude_from_supply": "Buiten het advies houden",
+          "control_thermostats": "Thermostaten bedienen",
+          "schedule_entity_id": "Weekschema"
         },
         "data_description": {
           "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
@@ -66,7 +68,9 @@
           "opening_entity_ids": "Zodra er één 3 minuten open is, pauzeert de kamer het leren en bepaalt ze de aanvoertemperatuur niet. Een deur die maar even opengaat, telt niet.",
           "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
           "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
-          "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is."
+          "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is.",
+          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit.",
+          "schedule_entity_id": "Een schema-helper (Instellingen → Apparaten en diensten → Helpers). Aan: dagtemperatuur, of de temperatuur in de extra gegevens van het blok (temperature: 22). Uit: verlaagde temperatuur. Zonder schema houdt de kamer buiten de nacht de dagtemperatuur aan."
         }
       },
       "meter": {
@@ -120,6 +124,24 @@
           "fixed_charges_per_year": "Abonnement, vermogensbijdrage en andere vaste kosten per jaar die het voorschot dekt. Ze worden bij de geprojecteerde kosten van het jaar opgeteld. 0 als er geen zijn."
         }
       },
+      "control": {
+        "title": "Thermostaatregeling",
+        "description": "Hoe Degree Dealer de thermostaten bedient. Er wordt niets naar ze geschreven totdat je de schakelaar **Thermostaten bedienen** aanzet.",
+        "data": {
+          "recovery_mode": "Opwarmen na de nacht",
+          "room_regulation": "Kamerregeling",
+          "presence_entity_id": "Aanwezigheid",
+          "away_temperature": "Afwezigheidstemperatuur",
+          "holiday_temperature": "Vakantietemperatuur"
+        },
+        "data_description": {
+          "recovery_mode": "In stappen gaan de kleppen niet allemaal tegelijk helemaal open, zodat de retour lager blijft, maar het opwarmen duurt langer en begint eerder.",
+          "room_regulation": "Verschuift het instelpunt van de thermostaten met maximaal 3 K, zodat de eigen temperatuursensor van de kamer het doel bereikt. Alleen in kamers met een sensor naast de thermostaten.",
+          "presence_entity_id": "Als er 30 minuten niemand thuis is, gaan de kamers naar de afwezigheidstemperatuur.",
+          "away_temperature": "Geldt zolang niemand thuis is. Een kamer blijft warmer waar anders schimmel zou groeien.",
+          "holiday_temperature": "Geldt in de huismodus Vakantie. Het opwarmen begint vroeg genoeg voor het einde van de vakantie."
+        }
+      },
       "dashboard": {
         "title": "Dashboard",
         "description": "Degree Dealer kan een dashboard aan de zijbalk toevoegen met het advies, aanvoer en retour, de nachtverlaging, het huismodel en één sectie per kamer. Je kunt het bewerken in de interface.",
@@ -134,7 +156,8 @@
       "no_areas": "Kies minstens één ruimte.",
       "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
       "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
-      "night_empty": "De nacht moet op verschillende tijdstippen beginnen en eindigen."
+      "night_empty": "De nacht moet op verschillende tijdstippen beginnen en eindigen.",
+      "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer."
     }
   },
   "options": {
@@ -188,7 +211,9 @@
           "opening_entity_ids": "Ramen en deuren",
           "motion_entity_ids": "Beweging en aanwezigheid",
           "humidity_entity_ids": "Vochtigheidssensoren",
-          "exclude_from_supply": "Buiten het advies houden"
+          "exclude_from_supply": "Buiten het advies houden",
+          "control_thermostats": "Thermostaten bedienen",
+          "schedule_entity_id": "Weekschema"
         },
         "data_description": {
           "climate_entity_ids": "Radiatorthermostaten of andere klimaatentiteiten in de kamer.",
@@ -197,7 +222,9 @@
           "opening_entity_ids": "Zodra er één 3 minuten open is, pauzeert de kamer het leren en bepaalt ze de aanvoertemperatuur niet. Een deur die maar even opengaat, telt niet.",
           "motion_entity_ids": "Toont of de kamer in gebruik is (later gebruikt voor nachtverlaging van kamers).",
           "humidity_entity_ids": "Wordt getoond bij de kamer (later gebruikt voor schimmelbescherming).",
-          "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is."
+          "exclude_from_supply": "Zet aan voor kamers die het advies niet mogen bepalen (aanvoer- of retourgrens), bijvoorbeeld een badkamer met vloerverwarming of een kamer die altijd koud is.",
+          "control_thermostats": "Degree Dealer bedient de thermostaten van deze kamer zodra de schakelaar Thermostaten bedienen aanstaat. Zet eerst je eigen automatiseringen en het eigen schema van de thermostaten daarvoor uit.",
+          "schedule_entity_id": "Een schema-helper (Instellingen → Apparaten en diensten → Helpers). Aan: dagtemperatuur, of de temperatuur in de extra gegevens van het blok (temperature: 22). Uit: verlaagde temperatuur. Zonder schema houdt de kamer buiten de nacht de dagtemperatuur aan."
         }
       },
       "meter": {
@@ -251,6 +278,24 @@
           "fixed_charges_per_year": "Abonnement, vermogensbijdrage en andere vaste kosten per jaar die het voorschot dekt. Ze worden bij de geprojecteerde kosten van het jaar opgeteld. 0 als er geen zijn."
         }
       },
+      "control": {
+        "title": "Thermostaatregeling",
+        "description": "Hoe Degree Dealer de thermostaten bedient. Er wordt niets naar ze geschreven totdat je de schakelaar **Thermostaten bedienen** aanzet.",
+        "data": {
+          "recovery_mode": "Opwarmen na de nacht",
+          "room_regulation": "Kamerregeling",
+          "presence_entity_id": "Aanwezigheid",
+          "away_temperature": "Afwezigheidstemperatuur",
+          "holiday_temperature": "Vakantietemperatuur"
+        },
+        "data_description": {
+          "recovery_mode": "In stappen gaan de kleppen niet allemaal tegelijk helemaal open, zodat de retour lager blijft, maar het opwarmen duurt langer en begint eerder.",
+          "room_regulation": "Verschuift het instelpunt van de thermostaten met maximaal 3 K, zodat de eigen temperatuursensor van de kamer het doel bereikt. Alleen in kamers met een sensor naast de thermostaten.",
+          "presence_entity_id": "Als er 30 minuten niemand thuis is, gaan de kamers naar de afwezigheidstemperatuur.",
+          "away_temperature": "Geldt zolang niemand thuis is. Een kamer blijft warmer waar anders schimmel zou groeien.",
+          "holiday_temperature": "Geldt in de huismodus Vakantie. Het opwarmen begint vroeg genoeg voor het einde van de vakantie."
+        }
+      },
       "dashboard": {
         "title": "Dashboard",
         "description": "Degree Dealer kan een dashboard aan de zijbalk toevoegen met het advies, aanvoer en retour, de nachtverlaging, het huismodel en één sectie per kamer. Je kunt het bewerken in de interface.",
@@ -265,7 +310,8 @@
       "no_areas": "Kies minstens één ruimte.",
       "room_empty": "Kies minstens één thermostaat of temperatuursensor.",
       "limits_reversed": "De laagste grens moet lager zijn dan de hoogste.",
-      "night_empty": "De nacht moet op verschillende tijdstippen beginnen en eindigen."
+      "night_empty": "De nacht moet op verschillende tijdstippen beginnen en eindigen.",
+      "thermostat_twice": "Een van de thermostaten is al gekozen voor een andere kamer."
     }
   },
   "selector": {
@@ -274,6 +320,12 @@
         "return": "Limiet retourtemperatuur (rechtstreeks aangesloten stadsverwarming)",
         "supply": "Aanvoertemperatuur (mengcircuit, warmtewisselaar, ketel, warmtepomp)",
         "none": "Niets: alleen bewaken en adviseren over verlagingen"
+      }
+    },
+    "recovery_mode": {
+      "options": {
+        "steps": "In stappen van 0,5 °C zodra de kamers volgen",
+        "direct": "Direct naar de dagtemperatuur"
       }
     }
   },
@@ -319,11 +371,155 @@
       },
       "learning_days": {
         "name": "Geleerde dagen"
+      },
+      "problems": {
+        "name": "Verwarmingsproblemen"
       }
     },
     "switch": {
       "explore_setback": {
         "name": "Verlagingen proberen"
+      },
+      "control_thermostats": {
+        "name": "Thermostaten bedienen"
+      },
+      "room_regulation": {
+        "name": "Kamerregeling"
+      },
+      "room_control": {
+        "name": "{room}: Thermostaten bedienen"
+      },
+      "exclude_from_supply": {
+        "name": "{room}: Buiten het advies houden"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "{room}",
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "plan": "Plan",
+              "manual": "Handmatig"
+            }
+          }
+        }
+      }
+    },
+    "datetime": {
+      "holiday_end": {
+        "name": "Einde vakantie"
+      }
+    },
+    "number": {
+      "day_temperature": {
+        "name": "{room} dagtemperatuur"
+      },
+      "reduced_temperature": {
+        "name": "{room} verlaagde temperatuur"
+      },
+      "away_temperature": {
+        "name": "Afwezigheidstemperatuur"
+      },
+      "holiday_temperature": {
+        "name": "Vakantietemperatuur"
+      },
+      "min_saving": {
+        "name": "Minimale besparing"
+      },
+      "min_room_temperature": {
+        "name": "Laagste kamertemperatuur"
+      },
+      "max_setback": {
+        "name": "Grootste verlaging"
+      },
+      "heat_price": {
+        "name": "Warmteprijs per kWh"
+      },
+      "return_penalty": {
+        "name": "Retourtemperatuurtarief"
+      },
+      "recovery_return_rise": {
+        "name": "Stijging retour tijdens herstel"
+      },
+      "surface_temperature_factor": {
+        "name": "Temperatuurfactor van het koudste oppervlak"
+      },
+      "manual_heat_loss_coefficient": {
+        "name": "Warmteverliescoëfficiënt (W/K)"
+      },
+      "setpoint_margin": {
+        "name": "Marge gewenste temperatuur"
+      },
+      "aconto_per_month": {
+        "name": "Voorschot per maand"
+      },
+      "fixed_charges_per_year": {
+        "name": "Vaste kosten per jaar"
+      },
+      "return_limit_min_temperature": {
+        "name": "Laagste retourlimiet"
+      },
+      "return_limit_max_temperature": {
+        "name": "Hoogste retourlimiet"
+      },
+      "supply_min_temperature": {
+        "name": "Laagste aanvoertemperatuur"
+      },
+      "supply_max_temperature": {
+        "name": "Hoogste aanvoertemperatuur"
+      },
+      "meter_lag_days": {
+        "name": "Vertraging meterdata"
+      },
+      "target_return_temperature": {
+        "name": "Doel retourtemperatuur"
+      }
+    },
+    "select": {
+      "house_mode": {
+        "name": "Huismodus",
+        "state": {
+          "auto": "Automatisch",
+          "home": "Thuis",
+          "away": "Afwezig",
+          "holiday": "Vakantie"
+        }
+      },
+      "recovery_mode": {
+        "name": "Opwarmen na de nacht",
+        "state": {
+          "steps": "In stappen van 0,5 °C zodra de kamers volgen",
+          "direct": "Direct naar de dagtemperatuur"
+        }
+      },
+      "control_mode": {
+        "name": "Wat de regelaar kan regelen",
+        "state": {
+          "return": "Limiet retourtemperatuur (rechtstreeks aangesloten stadsverwarming)",
+          "supply": "Aanvoertemperatuur (mengcircuit, warmtewisselaar, ketel, warmtepomp)",
+          "none": "Niets: alleen bewaken en adviseren over verlagingen"
+        }
+      },
+      "presence_entity_id": {
+        "name": "Aanwezigheid",
+        "state": {
+          "none": "Geen"
+        }
+      },
+      "schedule_entity_id": {
+        "name": "{room}: Weekschema",
+        "state": {
+          "none": "Geen"
+        }
+      }
+    },
+    "time": {
+      "night_start": {
+        "name": "Nacht begint"
+      },
+      "night_end": {
+        "name": "Nacht eindigt"
       }
     }
   },
@@ -331,6 +527,45 @@
     "dashboard_saved_copy_old": {
       "title": "Het opgeslagen Degree Dealer-dashboard gebruikt oude kaarten",
       "description": "Het Degree Dealer-dashboard gebruikt nu eigen kaarten. Het dashboard dat je in Home Assistant hebt opgeslagen, gebruikt nog de oude ingebouwde kaarten, en die opgeslagen kopie wordt getoond in plaats van het nieuwe dashboard. Om het nieuwe dashboard te krijgen: open het Degree Dealer-dashboard, kies **Bewerken**, dan de drie puntjes (⋮) en **Editor voor ruwe configuratie**. Verwijder alles en sla op: het gegenereerde dashboard wordt weer getoond. Deze melding verdwijnt zodra de opgeslagen kopie de nieuwe kaarten gebruikt."
+    },
+    "thermostat_not_accepting": {
+      "title": "Een thermostaat neemt zijn instelpunt niet over",
+      "description": "Degree Dealer heeft drie keer een instelpunt gestuurd zonder dat de thermostaat het toont: {thermostats}. Controleer of hij online is, batterij heeft en de temperatuur toestaat. Degree Dealer probeert het elk uur opnieuw; deze melding verdwijnt zodra het lukt."
+    },
+    "cold_radiator": {
+      "title": "Een radiator wordt niet warm",
+      "description": "{rooms}: de klep staat al uren open en de aanvoer is heet, maar de radiator blijft koud. Ontlucht hem en controleer of de klepstift niet vastzit en het voetventiel open is. Zijn de meeste radiatoren koud, kijk dan naar de pomp en de aanvoer."
+    },
+    "leaking_valve": {
+      "title": "Een radiatorklep sluit niet",
+      "description": "{rooms}: de klep is al uren dicht, maar de radiator is nog warm. Controleer of de thermostaat goed gemonteerd en gekalibreerd is en of de klep niet vuil is of vastzit."
+    },
+    "offline": {
+      "title": "Een thermostaat antwoordt niet",
+      "description": "{rooms}: al minstens een uur geen antwoord. Controleer de batterij en de verbinding."
+    },
+    "silent": {
+      "title": "Een thermostaat meldt niets meer",
+      "description": "{rooms}: al een dag niets gemeld, dus de waarden kunnen oud zijn. Controleer de batterij en de verbinding."
+    },
+    "battery": {
+      "title": "De batterij van een thermostaat is bijna leeg",
+      "description": "{rooms}: vervang de batterij voordat de thermostaat stopt."
+    },
+    "slower": {
+      "title": "Een kamer warmt langzamer op dan eerst",
+      "description": "{rooms}: het opwarmen van de laatste twee weken is minstens 25 % langzamer dan ervoor bij ongeveer dezelfde buitentemperatuur. Controleer op lucht in de radiator, een afgedekte radiator, de pomp en de aanvoertemperatuur."
+    }
+  },
+  "exceptions": {
+    "control_off": {
+      "message": "Zet eerst Thermostaten bedienen aan: Degree Dealer bedient de thermostaten nu niet."
+    },
+    "night_empty": {
+      "message": "De nacht moet op verschillende tijdstippen beginnen en eindigen."
+    },
+    "limits_reversed": {
+      "message": "De laagste grens moet lager zijn dan de hoogste."
     }
   }
 }

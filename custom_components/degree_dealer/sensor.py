@@ -153,6 +153,8 @@ def _heat_loss(data: DegreeDealerData) -> dict[str, Any]:
         "energy_days": _energy_days(data),
         # the heat per degree day of the coefficient in use (kWh per K·day); None without one
         "kwh_per_degree_day": _round(data.ua * 24 / 1000, 2) if data.ua else None,
+        # by month: [{month, days, kwh, degree_days, per_degree_day, change (% against the same month last year)}]
+        "degree_months": data.degree_months,
         # the fit with the sun (model.fit_heat_loss_sun), in shadow mode until in_use; sun_gain is
         # the window facing the sun in m² (sun_kind cloud or irradiance), or kWh of heat per kWh the
         # solar panels produce (power)
@@ -372,6 +374,18 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
         coordinator_attrs_fn=_mould,
     ),
     DegreeDealerSensorDescription(
+        key="problems",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: len(data.problems),
+        attrs_fn=lambda data: {
+            "problems": data.problems,
+            "airing": [{"room": room.name, **room.airing} for room in data.rooms if room.airing],
+            "suggestions": data.suggestions,
+            # rooms where a cold radiator or a valve that does not close cannot be found
+            "unchecked": data.unchecked,
+        },
+    ),
+    DegreeDealerSensorDescription(
         key="learning_days",
         native_unit_of_measurement=UnitOfTime.DAYS,
         value_fn=lambda data: data.learning_days,
@@ -399,7 +413,7 @@ class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
     # recorder need not store them for each state change. Named, not MATCH_ALL, so that
     # unit_of_measurement and state_class are still recorded for the statistics.
     _unrecorded_attributes = frozenset(
-        {"rooms", "options", "last_night", "nights", "energy_days", "months", "plan_curve", "last_night_curve"}
+        {"problems", "airing", "suggestions", "unchecked", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "months", "plan_curve", "last_night_curve"}
     )
 
     def __init__(self, coordinator: DegreeDealerCoordinator, description: DegreeDealerSensorDescription) -> None:

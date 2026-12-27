@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 from statistics import median, quantiles
 from typing import Any
 
+from .health import PROGRESS_RISE, PROGRESS_WAIT, SAMPLE_GAP, VALVE_CLOSED, add_heat_up, extra_heat, parse, watch_valve
 from .model import cooling_time_constant, fit_cooling_curve
 from .mould import MAX_AGE_HOURS, MEAN_HOURS, MIN_HOURS, plausible_humidity, vapour_pressure
 from .nights import (
@@ -206,6 +207,37 @@ class RoomLearner:
     # the thermostat's last setpoint of at least DROP_SETPOINT_MIN outside the night and when
     day_setpoint: float | None = None
     day_setpoint_at: str | None = None
+    # health.py: the radiators and valves (watch_valve), a stove or a shower heating the room
+    # (extra_heat), and the last heat-ups (add_heat_up)
+    valve: dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
+    heat_ups: list[list[Any]] = field(default_factory=list)
+
+    def track_valve(self, now: datetime, *args: Any) -> None:
+        self.valve = watch_valve(self.valve if isinstance(self.valve, dict) else {}, now, *args)
+
+    def track_extra_heat(self, now: datetime, temperature: float | None, humidity: float | None, demand: float | None, window_open: bool, sources: list[str]) -> bool:
+        self.extra = extra_heat(
+            self.extra if isinstance(self.extra, dict) else {},
+            now,
+            temperature,
+            humidity,
+            demand is not None and demand <= VALVE_CLOSED,
+            _time(self.valve_open_at),
+            window_open,
+            sources,
+        )
+        return self.extra_heated
+
+    @property
+    def extra_heated(self) -> bool:
+        return bool(self.extra.get("since"))
+
+    def no_progress(self, now: datetime) -> bool:
+        """The room has been heated for PROGRESS_WAIT without getting warmer."""
+        heating = self.heating or {}
+        since, seen = parse(heating.get("mark_at")), parse(heating.get("seen"))
+        return since is not None and seen is not None and now - seen <= SAMPLE_GAP and now - since >= PROGRESS_WAIT
 
     def track_day_setpoint(self, now: datetime, setpoint: float | None, night: bool, heating_off: bool = False) -> None:
         """The last setpoint of at least DROP_SETPOINT_MIN outside the night (day_value). A room
@@ -451,8 +483,13 @@ class RoomLearner:
         night: bool,
         paused: bool = False,
         margin: float = DEFAULT_SETPOINT_MARGIN,
+        extra: bool = False,
+        how: str = "own",
     ) -> None:
         """paused: a window or door is open, so nothing the room does now says anything about the house.
+
+        extra: a stove or a shower heats the room: its temperature says nothing about the heating or the
+        house. how: who heats it up (add_heat_up).
 
         margin: within this many K below the setpoint the room has reached it.
         """
@@ -473,8 +510,11 @@ class RoomLearner:
             self.cold_since = None
         elif self.cold_since is None:
             self.cold_since = now.isoformat()
+        if extra:
+            self.cooling = self.heating = None
+            return
         self._update_cooling(now, temperature, setpoint, raw_demand, outdoor, night, margin)
-        self._update_heating(now, temperature, setpoint, raw_demand, margin)
+        self._update_heating(now, temperature, setpoint, raw_demand, margin, outdoor, how)
 
     def update_humidity(
         self,
@@ -644,6 +684,8 @@ class RoomLearner:
         setpoint: float | None,
         raw_demand: float | None,
         margin: float = DEFAULT_SETPOINT_MARGIN,
+        outdoor: float | None = None,
+        how: str = "own",
     ) -> None:
         heating = (
             raw_demand is not None
@@ -654,6 +696,12 @@ class RoomLearner:
         if heating:
             if self.heating is None:
                 self.heating = {"start": now.isoformat(), "temp0": temperature}
+            seen = parse(self.heating.get("seen"))
+            if seen is None or now - seen > SAMPLE_GAP:
+                self.heating.pop("mark", None)  # what the room did meanwhile is not known
+            self.heating["seen"] = now.isoformat()
+            if temperature >= self.heating.get("mark", float("-inf")) + PROGRESS_RISE:
+                self.heating.update(mark=temperature, mark_at=now.isoformat())
             return
         episode, self.heating = self.heating, None
         if not episode:
@@ -667,6 +715,7 @@ class RoomLearner:
         if HEAT_UP_RATE_RANGE[0] <= rate <= HEAT_UP_RATE_RANGE[1]:
             self.heat_up_rate = _blend(self.heat_up_rate, rate, LEARN_SMOOTHING)
             self.heat_up_rate_samples += 1
+            self.heat_ups = add_heat_up(self.heat_ups, now, rate, outdoor, how)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -702,6 +751,9 @@ class RoomLearner:
             "unheated_since": self.unheated_since,
             "day_setpoint": self.day_setpoint,
             "day_setpoint_at": self.day_setpoint_at,
+            "valve": self.valve,
+            "extra": self.extra,
+            "heat_ups": self.heat_ups,
         }
 
     @classmethod

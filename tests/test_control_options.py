@@ -16,7 +16,7 @@ from custom_components.degree_dealer.automation import SummerStop
 from custom_components.degree_dealer.const import DOMAIN
 from custom_components.degree_dealer.diagnostics import async_get_config_entry_diagnostics
 
-from .conftest import mock_options, set_climate
+from .conftest import mock_options, set_climate, set_plant
 from .test_controller import BATH, LIVING, ROOM, _number, _setup, _switch, _tick
 
 pytestmark = pytest.mark.usefixtures("noon")
@@ -454,3 +454,21 @@ async def test_a_house_without_thermostats_has_a_plan_too(hass: HomeAssistant, a
     await _setup(hass, entry)
     assert hass.states.get(PLAN).state == "day"
     assert hass.states.get("time.degree_dealer_monday_night_starts").state == "22:00:00"
+
+
+@pytest.mark.parametrize(("cold", "early", "away"), [(False, "early_stop", 18.0), (True, "day", 20.0)])
+async def test_a_cold_spell_keeps_an_away_period_warmer_and_begins_no_early_stop(hass: HomeAssistant, entry, freezer, cold, early, away) -> None:  # type: ignore[no-untyped-def]
+    _options(hass, entry, early_stop=True, away_periods={"saturday": [["13:00", "17:00"]]}, cold_snap=cold, cold_snap_temperature=5.0)
+    thermostats = await _setup(hass, entry)
+    set_plant(hass, outdoor=0)
+    for room in entry.runtime_data.learner.rooms.values():
+        room.time_constant = 200.0
+    await _switch(hass)
+    await _tick(entry, freezer, 0)
+    thermostats.take()
+    freezer.move_to("2026-01-10 11:40:00+00:00")
+    await _tick(entry, freezer, 0)
+    assert hass.states.get(ROOM).attributes["reason"] == early
+    freezer.move_to("2026-01-10 12:05:00+00:00")
+    await _tick(entry, freezer, 0)
+    assert hass.states.get(LIVING).attributes["temperature"] == away or dict(thermostats.take())[LIVING] == away

@@ -86,6 +86,18 @@
       },
       "summer_temperature": {
         "default": "mdi:weather-sunny"
+      },
+      "heater_margin": {
+        "default": "mdi:percent"
+      },
+      "heater_run_minutes": {
+        "default": "mdi:timer-play-outline"
+      },
+      "heater_pause_minutes": {
+        "default": "mdi:timer-pause-outline"
+      },
+      "heater_max_temperature": {
+        "default": "mdi:thermometer-high"
       }
     },
     "time": {
@@ -168,6 +180,15 @@
       },
       "weekly_report": {
         "default": "mdi:file-chart-outline"
+      },
+      "extra_heater": {
+        "default": "mdi:heat-wave"
+      },
+      "heater_hold_battery": {
+        "default": "mdi:home-battery"
+      },
+      "cold_snap": {
+        "default": "mdi:snowflake-alert"
       }
     },
     "sensor": {
@@ -215,6 +236,12 @@
       },
       "weekly_plan": {
         "default": "mdi:calendar-week"
+      },
+      "heater": {
+        "default": "mdi:heat-wave"
+      },
+      "comfort": {
+        "default": "mdi:sofa"
       }
     }
   },

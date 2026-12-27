@@ -10,7 +10,7 @@ from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
-from homeassistant.helpers import area_registry as ar, selector
+from homeassistant.helpers import area_registry as ar, entity_registry as er, selector
 
 from .const import (
     CONF_ACONTO_PER_MONTH,
@@ -21,6 +21,7 @@ from .const import (
     CONF_FIXED_CHARGES_PER_YEAR,
     CONF_HEAT_ENERGY,
     CONF_HEAT_PRICE,
+    CONF_HEATERS,
     CONF_MANUAL_UA,
     CONF_MAX_SETBACK,
     CONF_METER_LAG,
@@ -28,6 +29,7 @@ from .const import (
     CONF_SURFACE_FACTOR,
     CONF_MIN_SAVING,
     CONF_OUTDOOR,
+    CONF_POWER_PRICE,
     CONF_PRESENCE,
     CONF_RECOVERY_RETURN_RISE,
     CONF_RETURN,
@@ -57,9 +59,15 @@ from .const import (
     ROOM_CONTROL,
     ROOM_ENTITY_KEYS,
     ROOM_EXCLUDE,
+    ROOM_HEATER,
+    ROOM_HEATER_EFFICIENCY,
+    ROOM_HEATER_KEYS,
+    ROOM_HEATER_METER,
+    ROOM_HEATER_POWER,
     ROOM_HUMIDITY,
     ROOM_MOTION,
     ROOM_OPENINGS,
+    ROOM_PRESENCE,
     ROOM_TEMPERATURES,
     ROOM_VALVES,
     default_options,
@@ -201,16 +209,26 @@ class _HeatingSteps:
                 errors["base"] = "room_empty"
             elif {item for room in self._rooms for item in room.get(ROOM_CLIMATES, [])} & set(user_input.get(ROOM_CLIMATES) or []):
                 errors["base"] = "thermostat_twice"
+            elif (heater := user_input.get(ROOM_HEATER)) and (
+                # a radiator thermostat cannot be the extra heat source too, and one source belongs to one room
+                heater in {item for room in self._rooms for item in (*room.get(ROOM_CLIMATES, []), room.get(ROOM_HEATER))}
+                or heater in (user_input.get(ROOM_CLIMATES) or [])
+                or ((known := er.async_get(self.hass).async_get(heater)) is not None and known.platform == DOMAIN)  # type: ignore[attr-defined]
+            ):
+                errors["base"] = "heater_taken"
+            elif set(user_input.get(ROOM_CLIMATES) or []) & {room.get(ROOM_HEATER) for room in self._rooms}:
+                errors["base"] = "heater_taken"
             else:
                 room = {ROOM_AREA: area_id, ROOM_EXCLUDE: bool(user_input.get(ROOM_EXCLUDE, False))}
                 room.update({key: list(user_input.get(key) or []) for key in ROOM_ENTITY_KEYS})
                 room[ROOM_CONTROL] = bool(user_input.get(ROOM_CONTROL, True))
+                if heater:
+                    before = next((item for item in self._options.get(CONF_ROOMS, []) if item[ROOM_AREA] == area_id), {})
+                    if before.get(ROOM_HEATER) == heater:
+                        room.update({key: before[key] for key in ROOM_HEATER_KEYS if key in before})
+                    room[ROOM_HEATER] = heater
                 self._rooms.append(room)
-                self._room_queue.pop(0)
-                if self._room_queue:
-                    return await self.async_step_room()
-                self._options[CONF_ROOMS] = self._rooms
-                return await self.async_step_meter()
+                return await (self.async_step_heater() if heater else self._async_next_room())
         previous = next((room for room in self._options.get(CONF_ROOMS, []) if room[ROOM_AREA] == area_id), None)
         values = user_input or previous or discover_room(self.hass, area_id)  # type: ignore[attr-defined]
         domains = {
@@ -220,15 +238,47 @@ class _HeatingSteps:
             ROOM_OPENINGS: "binary_sensor",
             ROOM_MOTION: "binary_sensor",
             ROOM_HUMIDITY: "sensor",
+            # the same kinds as the house's presence (async_step_control)
+            ROOM_PRESENCE: ["person", "group", "zone", "device_tracker", "binary_sensor", "input_boolean"],
         }
         fields: dict[Any, Any] = {
             vol.Optional(key, description={"suggested_value": values.get(key) or None}): _entity(domain, True)
             for key, domain in domains.items()
         }
+        fields[vol.Optional(ROOM_HEATER, description=_suggested(values, ROOM_HEATER))] = _entity(["switch", "input_boolean", "climate"])
         fields[vol.Required(ROOM_EXCLUDE, default=bool(values.get(ROOM_EXCLUDE, False)))] = selector.BooleanSelector()
         fields[vol.Required(ROOM_CONTROL, default=bool(values.get(ROOM_CONTROL, True)))] = selector.BooleanSelector()
         return self.async_show_form(  # type: ignore[attr-defined]
             step_id="room", data_schema=vol.Schema(fields), errors=errors, description_placeholders={"room": name}
+        )
+
+    async def _async_next_room(self) -> ConfigFlowResult:
+        self._room_queue.pop(0)
+        if self._room_queue:
+            return await self.async_step_room()
+        self._options[CONF_ROOMS] = self._rooms
+        return await self.async_step_meter()
+
+    async def async_step_heater(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The extra heat source chosen on the room's page."""
+        room = self._rooms[-1]
+        if user_input is not None:
+            for key in ROOM_HEATER_KEYS[1:]:
+                room.pop(key, None)
+            room.update(user_input)
+            return await self._async_next_room()
+        area = ar.async_get(self.hass).async_get_area(room[ROOM_AREA])  # type: ignore[attr-defined]
+        schema = vol.Schema(
+            {
+                vol.Required(ROOM_HEATER_EFFICIENCY, default=room.get(ROOM_HEATER_EFFICIENCY, 1.0)): _number(0.5, 6, 0.1),
+                vol.Required(ROOM_HEATER_POWER, default=room.get(ROOM_HEATER_POWER, 0)): _number(0, 20000, 10, "W"),
+                vol.Optional(ROOM_HEATER_METER, description=_suggested(room, ROOM_HEATER_METER)): selector.EntitySelector(
+                    selector.EntitySelectorConfig(domain="sensor", device_class=[SensorDeviceClass.ENERGY, SensorDeviceClass.POWER])
+                ),
+            }
+        )
+        return self.async_show_form(  # type: ignore[attr-defined]
+            step_id="heater", data_schema=schema, description_placeholders={"room": area.name if area else room[ROOM_AREA]}
         )
 
     async def async_step_meter(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -250,9 +300,14 @@ class _HeatingSteps:
         )
         return self.async_show_form(step_id="meter", data_schema=schema)  # type: ignore[attr-defined]
 
+    @property
+    def _has_heater(self) -> bool:
+        return any(room.get(ROOM_HEATER) for room in self._options.get(CONF_ROOMS, []))
+
     async def async_step_economy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
-            _replace(self._options, ECONOMY_KEYS, user_input)
+            # the price of power is only asked for with an extra heat source; else it keeps its value
+            _replace(self._options, (*ECONOMY_KEYS, CONF_POWER_PRICE) if self._has_heater else ECONOMY_KEYS, user_input)
             return await self.async_step_control()
         options = self._options
         schema = vol.Schema(
@@ -274,6 +329,13 @@ class _HeatingSteps:
                 ),
             }
         )
+        if self._has_heater:
+            schema = vol.Schema(
+                {
+                    vol.Optional(CONF_POWER_PRICE, description=_suggested(options, CONF_POWER_PRICE)): _entity(["sensor", "number", "input_number"]),
+                    **schema.schema,
+                }
+            )
         return self.async_show_form(step_id="economy", data_schema=schema)  # type: ignore[attr-defined]
 
     async def async_step_control(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -367,4 +429,6 @@ class DegreeDealerOptionsFlow(_HeatingSteps, OptionsFlow):
                 data[key] = self._options[key]
             else:
                 data.pop(key, None)
+        if not any(room.get(ROOM_HEATER) for room in data[CONF_ROOMS]):
+            data[CONF_HEATERS] = False  # one chosen later is not switched on before that is turned on again
         return self.async_create_entry(data=data)

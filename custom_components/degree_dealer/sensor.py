@@ -22,11 +22,14 @@ from .const import (
     CONTROL_RETURN,
     CONTROL_SUPPLY,
     DOMAIN,
+    ROOM_AREA,
     WEEK_KEYS,
     night_times,
 )
 from .coordinator import DegreeDealerCoordinator, DegreeDealerData
-from .entity import DegreeDealerAdminEntity, DegreeDealerEntity
+from .entity import DegreeDealerAdminEntity, DegreeDealerEntity, DegreeDealerRoomEntity
+from .heat_source import REASONS
+from .heater_control import heater_rooms
 from .model import in_window, night_times_error
 from .mould import MOULD_LIMIT, MOULD_WATCH
 from .nights import TEST_NIGHTS
@@ -46,6 +49,21 @@ def _difference(first: float | None, second: float | None) -> float | None:
 
 def _rooms(data: DegreeDealerData) -> dict[str, Any]:
     return {"rooms": [room.as_dict() for room in data.rooms]}
+
+
+def _comfort_house(data: DegreeDealerData, span: int) -> dict[str, Any]:
+    return ((data.room_comfort or {}).get("house") or {}).get(str(span)) or {}
+
+
+def _comfort_value(data: DegreeDealerData) -> float | None:
+    # the share of the house's counted time the rooms held their target, the last 7 days (None: too little counted)
+    return _comfort_house(data, 7).get("ok")
+
+
+def _comfort_attrs(data: DegreeDealerData) -> dict[str, Any]:
+    measure = data.room_comfort or {}
+    # the shares over 7 and 30 days, the rooms' shares and the prediction check (comfort.summary); large ones are unrecorded
+    return {"house": measure.get("house") or {}, "rooms": measure.get("rooms") or [], "predictions": measure.get("predictions") or {}}
 
 
 # the dashboard's table and chart of the nights, and of the energy check's days (both recorded
@@ -223,6 +241,9 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
         "decided_at": plan["decided_at"] if plan else None,
         "model_best": data.model_best,
         "depth_cap": data.depth_cap,
+        # the cold spell that held the depth back (cold.py): its reason and the deepest setback it allows
+        "cap_reason": night.get("cap_reason") if night else None,
+        "cold_setback": night.get("cold_setback") if night else None,
         "exploring": data.exploring,
         "test_nights": {f"{depth:g}": count for depth, count in data.test_counts.items()},
         "test_nights_wanted": TEST_NIGHTS,
@@ -423,6 +444,14 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
         },
     ),
     DegreeDealerSensorDescription(
+        key="comfort",
+        native_unit_of_measurement="%",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        value_fn=_comfort_value,
+        attrs_fn=_comfort_attrs,
+    ),
+    DegreeDealerSensorDescription(
         key="learning_days",
         native_unit_of_measurement=UnitOfTime.DAYS,
         value_fn=lambda data: data.learning_days,
@@ -442,6 +471,7 @@ async def async_setup_entry(
         if description.control_modes is None or mode in description.control_modes
     )
     async_add_entities([WeeklyPlanSensor(coordinator)])
+    async_add_entities(HeaterSensor(coordinator, room) for room in heater_rooms(coordinator.options))
 
 
 class WeeklyPlanSensor(DegreeDealerAdminEntity, SensorEntity):
@@ -485,6 +515,29 @@ class WeeklyPlanSensor(DegreeDealerAdminEntity, SensorEntity):
         self.hass.config_entries.async_update_entry(entry, options={**entry.options, **changed})
 
 
+class HeaterSensor(DegreeDealerRoomEntity, SensorEntity):
+    """What the room's extra heat source does and why, the prices behind it and what it has saved."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(REASONS)
+    _unrecorded_attributes = frozenset({"next_start", "next_end", "next_price", "until", "limit"})
+
+    def __init__(self, coordinator: DegreeDealerCoordinator, config: dict[str, Any]) -> None:
+        super().__init__(coordinator, config[ROOM_AREA], "heater")
+        self._config = config
+
+    @property
+    def native_value(self) -> str:
+        state = self.controller.heaters.rooms.get(self.area_id)
+        if not self.controller.enabled:
+            return "control_off"
+        return state.reason if state is not None and state.reason in REASONS else "no_temperature"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.controller.heaters.view(self._config, dt_util.now())
+
+
 class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
     entity_description: DegreeDealerSensorDescription
 
@@ -492,7 +545,7 @@ class DegreeDealerSensor(DegreeDealerEntity, SensorEntity):
     # recorder need not store them for each state change. Named, not MATCH_ALL, so that
     # unit_of_measurement and state_class are still recorded for the statistics.
     _unrecorded_attributes = frozenset(
-        {"problems", "airing", "suggestions", "unchecked", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "history", "total", "months", "plan_curve", "last_night_curve"}
+        {"problems", "airing", "suggestions", "unchecked", "degree_months", "rooms", "options", "last_night", "nights", "energy_days", "history", "total", "months", "plan_curve", "last_night_curve", "house", "predictions"}
     )
 
     def __init__(self, coordinator: DegreeDealerCoordinator, description: DegreeDealerSensorDescription) -> None:

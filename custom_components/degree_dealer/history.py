@@ -31,11 +31,13 @@ from .const import (
     CONF_SUN,
     CONF_WEATHER,
     ROOM_ENTITY_KEYS,
+    ROOM_HEATER,
     ROOM_TEMPERATURES,
 )
 from .learning import MAX_DAYS, HouseLearner
 from .meters import day_energy_kwh
 from .nights import merge_nights
+from .openings import OpeningMemory
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator
@@ -164,6 +166,7 @@ def _entity_ids(options: dict[str, Any]) -> list[str]:
     for room in options.get(CONF_ROOMS, []):
         for key in ROOM_ENTITY_KEYS:
             ids.extend(room.get(key) or [])
+        ids.append(room.get(ROOM_HEATER))
     return sorted({entity_id for entity_id in ids if entity_id})
 
 
@@ -248,6 +251,8 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
     first_day: date | None = date.fromisoformat(learner.days[0]["date"]) if learner.days else None
     moment = states_start
     previous: dict[str, State] = {}
+    # the contacts' memory runs through the whole replay, as it did live (openings.py), not the learner's
+    openings = OpeningMemory()
     while moment < started and entity_ids:
         chunk_end = min(moment + CHUNK, started)
         states = await instance.async_add_executor_job(
@@ -265,7 +270,7 @@ async def async_learn_from_history(hass: HomeAssistant, coordinator: DegreeDeale
             reader = HistoryReader(carry_over(states, previous, moment))  # type: ignore[arg-type]
             for step in replay_moments(moment, chunk_end):
                 reader.advance(step)
-                coordinator.learn(learner, step, coordinator.snapshot(reader.get, step))
+                coordinator.learn(learner, step, coordinator.snapshot(reader.get, step, openings=openings))
             previous = reader.latest()
             state_days += 1
             first_day = first_day or moment.date()

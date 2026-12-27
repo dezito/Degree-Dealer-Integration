@@ -10,9 +10,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import DegreeDealerConfigEntry
 from .const import (
+    CONF_COLD_SNAP,
     CONF_DROP_LOWERS,
     CONF_EARLY_STOP,
     CONF_EXERCISE,
+    CONF_HEATER_HOLD,
+    CONF_HEATERS,
     CONF_NOTIFY_PROBLEMS,
     CONF_PREHEAT,
     CONF_REGULATION,
@@ -26,6 +29,7 @@ from .const import (
     ROOM_EXCLUDE,
 )
 from .controller import controlled_rooms, has_thermostats
+from .heater_control import heater_rooms
 from .entity import DegreeDealerAdminEntity, DegreeDealerRoomEntity, DegreeDealerRoomSettingEntity, DegreeDealerSettingEntity
 
 # the options that are on or off, for the control and for the messages
@@ -40,7 +44,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DegreeDealerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities([ExploreSetbackSwitch(coordinator), *(SettingSwitch(coordinator, key) for key in MESSAGE_SWITCHES)])
+    async_add_entities([ExploreSetbackSwitch(coordinator), SettingSwitch(coordinator, CONF_COLD_SNAP), *(SettingSwitch(coordinator, key) for key in MESSAGE_SWITCHES)])
     async_add_entities(
         RoomSettingSwitch(coordinator, room[ROOM_AREA], key, default)
         for room in coordinator.options[CONF_ROOMS]
@@ -49,6 +53,8 @@ async def async_setup_entry(
     )
     if has_thermostats(coordinator.options):
         async_add_entities([ControlThermostatsSwitch(coordinator), *(SettingSwitch(coordinator, key) for key in CONTROL_SWITCHES)])
+    if heater_rooms(coordinator.options):
+        async_add_entities(SettingSwitch(coordinator, key) for key in (CONF_HEATERS, CONF_HEATER_HOLD))
     async_add_entities(
         BoostSwitch(coordinator, room[ROOM_AREA]) for room in controlled_rooms(coordinator.options)
     )

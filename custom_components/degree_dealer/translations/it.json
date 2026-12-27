@@ -58,17 +58,21 @@
           "motion_entity_ids": "Movimento e presenza",
           "humidity_entity_ids": "Sensori di umidità",
           "exclude_from_supply": "Tieni fuori dal consiglio",
-          "control_thermostats": "Controlla i termostati"
+          "control_thermostats": "Controlla i termostati",
+          "heater_entity_id": "Fonte di calore extra (facoltativa)",
+          "presence_entity_ids": "Presenza (chi usa la stanza)"
         },
         "data_description": {
           "climate_entity_ids": "Termostati dei radiatori o altre entità climate nella stanza.",
           "temperature_entity_ids": "La media viene usata come temperatura della stanza. Senza di essi viene usata la temperatura dei termostati stessi.",
           "valve_entity_ids": "Sensori con l’apertura della valvola o la richiesta di riscaldamento in percentuale (0-100 %). Viene usato il valore più alto. Senza di essi viene usato lo stato riscaldamento/inattivo dei termostati.",
-          "opening_entity_ids": "Quando una è aperta da 3 minuti, la stanza mette in pausa l’apprendimento e non determina la temperatura di mandata. Una porta aperta solo per un attimo non conta.",
+          "opening_entity_ids": "Quando un'apertura dura da 3 minuti, la stanza sospende l'apprendimento e non decide la temperatura di mandata. Una porta aperta solo per poco non conta. Se il contatto smette di rispondere, il suo ultimo stato viene mantenuto per 6 ore.",
           "motion_entity_ids": "Mostra se la stanza è in uso (verrà usato in seguito per l’abbassamento per stanza).",
           "humidity_entity_ids": "Mostrato insieme alla stanza (verrà usato in seguito per la protezione dalla muffa).",
           "exclude_from_supply": "Attiva per le stanze che non devono decidere il consiglio (mandata o limite di ritorno), ad esempio un bagno con riscaldamento a pavimento o una stanza sempre fredda.",
-          "control_thermostats": "Degree Dealer controlla i termostati di questa stanza quando l’interruttore Controlla i termostati è attivo. Disattiva prima le tue automazioni e il programma proprio dei termostati."
+          "control_thermostats": "Degree Dealer controlla i termostati di questa stanza quando l’interruttore Controlla i termostati è attivo. Disattiva prima le tue automazioni e il programma proprio dei termostati.",
+          "heater_entity_id": "Un interruttore per un termoconvettore elettrico, o l’entità climate di una pompa di calore. Degree Dealer può usarla quando il suo calore costa meno di quello della casa. La stanza ha bisogno di un proprio sensore di temperatura.",
+          "presence_entity_ids": "Persone, tracker di dispositivi, zone o gruppi che indicano chi usa la stanza. Quando tutti quelli scelti sono fuori da 30 minuti, la stanza riceve la temperatura di assenza, anche se la casa è occupata. Vuoto: la stanza è riscaldata come prima."
         }
       },
       "meter": {
@@ -103,7 +107,8 @@
           "manual_heat_loss_coefficient": "Coefficiente di dispersione termica (W/K)",
           "setpoint_margin": "Margine del setpoint",
           "aconto_per_month": "Acconto mensile",
-          "fixed_charges_per_year": "Costi fissi annui"
+          "fixed_charges_per_year": "Costi fissi annui",
+          "power_price_entity_id": "Prezzo dell’energia (facoltativo)"
         },
         "data_description": {
           "heat_price": "Il tuo prezzo variabile per kWh di calore incl. tasse.",
@@ -116,7 +121,8 @@
           "manual_heat_loss_coefficient": "0 per apprenderlo dai dati del contatore. Impostalo se non hai dati del contatore o conosci il valore.",
           "setpoint_margin": "Una stanza al massimo questi K sotto il suo setpoint ha raggiunto il setpoint; più sotto viene considerata fredda.",
           "aconto_per_month": "Quanto paghi ogni mese al fornitore come acconto per il calore dell'anno. 0 se non paghi acconti; allora non viene mostrato il conguaglio.",
-          "fixed_charges_per_year": "Canone, quota di potenza e altri costi fissi annui coperti dall'acconto. Si aggiungono al costo previsto dell'anno. 0 se non ce ne sono."
+          "fixed_charges_per_year": "Canone, quota di potenza e altri costi fissi annui coperti dall'acconto. Si aggiungono al costo previsto dell'anno. 0 se non ce ne sono.",
+          "power_price_entity_id": "Il prezzo di un kWh di energia adesso, con tasse e trasporto, per le fonti di calore extra. Senza di esso si usano i prezzi di BattMind, se hai BattMind. Per un prezzo fisso, scegli un helper numerico con il prezzo per kWh."
         }
       },
       "control": {
@@ -135,6 +141,20 @@
         "data": {
           "dashboard": "Mostra il dashboard nella barra laterale"
         }
+      },
+      "heater": {
+        "title": "Fonte di calore extra: {room}",
+        "description": "La fonte di calore extra in **{room}**. Non si accende nulla finché non attivi **Usa fonti di calore extra** sulla dashboard.\n\nSe Home Assistant perde l’alimentazione o la connessione, non può spegnere la fonte di calore. Usa solo un termoconvettore con termostato proprio e protezione dal surriscaldamento, e una presa adatta al carico.",
+        "data": {
+          "heater_efficiency": "Calore per kWh di energia",
+          "heater_power": "Potenza",
+          "heater_meter_entity_id": "Contatore proprio (facoltativo)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 per un termoconvettore elettrico. Una pompa di calore dà più calore di quanta energia consuma, spesso circa 3; usa il suo valore in una giornata fredda.",
+          "heater_power": "Quanto consuma quando funziona, dalla sua targhetta. Serve a stimare la sua energia quando non ha un contatore. 0: sconosciuta, e allora non si mostra nessun risparmio. Non usato per una pompa di calore: le serve un contatore.",
+          "heater_meter_entity_id": "Un sensore con la potenza o l’energia della fonte di calore, per esempio dalla sua presa."
+        }
       }
     },
     "error": {
@@ -143,7 +163,8 @@
       "no_areas": "Scegli almeno un’area.",
       "room_empty": "Scegli almeno un termostato o un sensore di temperatura.",
       "limits_reversed": "Il limite più basso deve essere inferiore al più alto.",
-      "thermostat_twice": "Uno dei termostati è già scelto per un’altra stanza."
+      "thermostat_twice": "Uno dei termostati è già scelto per un’altra stanza.",
+      "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza."
     }
   },
   "options": {
@@ -198,17 +219,21 @@
           "motion_entity_ids": "Movimento e presenza",
           "humidity_entity_ids": "Sensori di umidità",
           "exclude_from_supply": "Tieni fuori dal consiglio",
-          "control_thermostats": "Controlla i termostati"
+          "control_thermostats": "Controlla i termostati",
+          "heater_entity_id": "Fonte di calore extra (facoltativa)",
+          "presence_entity_ids": "Presenza (chi usa la stanza)"
         },
         "data_description": {
           "climate_entity_ids": "Termostati dei radiatori o altre entità climate nella stanza.",
           "temperature_entity_ids": "La media viene usata come temperatura della stanza. Senza di essi viene usata la temperatura dei termostati stessi.",
           "valve_entity_ids": "Sensori con l’apertura della valvola o la richiesta di riscaldamento in percentuale (0-100 %). Viene usato il valore più alto. Senza di essi viene usato lo stato riscaldamento/inattivo dei termostati.",
-          "opening_entity_ids": "Quando una è aperta da 3 minuti, la stanza mette in pausa l’apprendimento e non determina la temperatura di mandata. Una porta aperta solo per un attimo non conta.",
+          "opening_entity_ids": "Quando un'apertura dura da 3 minuti, la stanza sospende l'apprendimento e non decide la temperatura di mandata. Una porta aperta solo per poco non conta. Se il contatto smette di rispondere, il suo ultimo stato viene mantenuto per 6 ore.",
           "motion_entity_ids": "Mostra se la stanza è in uso (verrà usato in seguito per l’abbassamento per stanza).",
           "humidity_entity_ids": "Mostrato insieme alla stanza (verrà usato in seguito per la protezione dalla muffa).",
           "exclude_from_supply": "Attiva per le stanze che non devono decidere il consiglio (mandata o limite di ritorno), ad esempio un bagno con riscaldamento a pavimento o una stanza sempre fredda.",
-          "control_thermostats": "Degree Dealer controlla i termostati di questa stanza quando l’interruttore Controlla i termostati è attivo. Disattiva prima le tue automazioni e il programma proprio dei termostati."
+          "control_thermostats": "Degree Dealer controlla i termostati di questa stanza quando l’interruttore Controlla i termostati è attivo. Disattiva prima le tue automazioni e il programma proprio dei termostati.",
+          "heater_entity_id": "Un interruttore per un termoconvettore elettrico, o l’entità climate di una pompa di calore. Degree Dealer può usarla quando il suo calore costa meno di quello della casa. La stanza ha bisogno di un proprio sensore di temperatura.",
+          "presence_entity_ids": "Persone, tracker di dispositivi, zone o gruppi che indicano chi usa la stanza. Quando tutti quelli scelti sono fuori da 30 minuti, la stanza riceve la temperatura di assenza, anche se la casa è occupata. Vuoto: la stanza è riscaldata come prima."
         }
       },
       "meter": {
@@ -243,7 +268,8 @@
           "manual_heat_loss_coefficient": "Coefficiente di dispersione termica (W/K)",
           "setpoint_margin": "Margine del setpoint",
           "aconto_per_month": "Acconto mensile",
-          "fixed_charges_per_year": "Costi fissi annui"
+          "fixed_charges_per_year": "Costi fissi annui",
+          "power_price_entity_id": "Prezzo dell’energia (facoltativo)"
         },
         "data_description": {
           "heat_price": "Il tuo prezzo variabile per kWh di calore incl. tasse.",
@@ -256,7 +282,8 @@
           "manual_heat_loss_coefficient": "0 per apprenderlo dai dati del contatore. Impostalo se non hai dati del contatore o conosci il valore.",
           "setpoint_margin": "Una stanza al massimo questi K sotto il suo setpoint ha raggiunto il setpoint; più sotto viene considerata fredda.",
           "aconto_per_month": "Quanto paghi ogni mese al fornitore come acconto per il calore dell'anno. 0 se non paghi acconti; allora non viene mostrato il conguaglio.",
-          "fixed_charges_per_year": "Canone, quota di potenza e altri costi fissi annui coperti dall'acconto. Si aggiungono al costo previsto dell'anno. 0 se non ce ne sono."
+          "fixed_charges_per_year": "Canone, quota di potenza e altri costi fissi annui coperti dall'acconto. Si aggiungono al costo previsto dell'anno. 0 se non ce ne sono.",
+          "power_price_entity_id": "Il prezzo di un kWh di energia adesso, con tasse e trasporto, per le fonti di calore extra. Senza di esso si usano i prezzi di BattMind, se hai BattMind. Per un prezzo fisso, scegli un helper numerico con il prezzo per kWh."
         }
       },
       "control": {
@@ -275,6 +302,20 @@
         "data": {
           "dashboard": "Mostra il dashboard nella barra laterale"
         }
+      },
+      "heater": {
+        "title": "Fonte di calore extra: {room}",
+        "description": "La fonte di calore extra in **{room}**. Non si accende nulla finché non attivi **Usa fonti di calore extra** sulla dashboard.\n\nSe Home Assistant perde l’alimentazione o la connessione, non può spegnere la fonte di calore. Usa solo un termoconvettore con termostato proprio e protezione dal surriscaldamento, e una presa adatta al carico.",
+        "data": {
+          "heater_efficiency": "Calore per kWh di energia",
+          "heater_power": "Potenza",
+          "heater_meter_entity_id": "Contatore proprio (facoltativo)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 per un termoconvettore elettrico. Una pompa di calore dà più calore di quanta energia consuma, spesso circa 3; usa il suo valore in una giornata fredda.",
+          "heater_power": "Quanto consuma quando funziona, dalla sua targhetta. Serve a stimare la sua energia quando non ha un contatore. 0: sconosciuta, e allora non si mostra nessun risparmio. Non usato per una pompa di calore: le serve un contatore.",
+          "heater_meter_entity_id": "Un sensore con la potenza o l’energia della fonte di calore, per esempio dalla sua presa."
+        }
       }
     },
     "error": {
@@ -283,7 +324,8 @@
       "no_areas": "Scegli almeno un’area.",
       "room_empty": "Scegli almeno un termostato o un sensore di temperatura.",
       "limits_reversed": "Il limite più basso deve essere inferiore al più alto.",
-      "thermostat_twice": "Uno dei termostati è già scelto per un’altra stanza."
+      "thermostat_twice": "Uno dei termostati è già scelto per un’altra stanza.",
+      "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza."
     }
   },
   "selector": {
@@ -354,6 +396,35 @@
       },
       "cost_without_lowering": {
         "name": "Costo senza abbassamento"
+      },
+      "heater": {
+        "name": "{room} calore extra",
+        "state": {
+          "cheaper": "Acceso: più economico del calore della casa",
+          "finishing": "Acceso: sta finendo il ciclo",
+          "too_expensive": "Spento: energia più cara del calore della casa",
+          "no_price": "Spento: prezzo dell’energia sconosciuto",
+          "warm_enough": "Spento: la stanza è abbastanza calda",
+          "too_warm": "Spento: temperatura massima raggiunta",
+          "pause": "Spento: pausa",
+          "window": "Spento: finestra o porta aperta",
+          "no_temperature": "Spento: nessuna temperatura recente",
+          "other_heat": "Spento: stufa, sole o doccia scaldano la stanza",
+          "nobody_home": "Spento: non c’è nessuno in casa",
+          "summer": "Spento: riscaldamento fermo per l’estate",
+          "room_off": "Spento: riscaldamento della stanza disattivato",
+          "control_off": "Spento: termostati non gestiti",
+          "option_off": "Spento: fonti di calore extra non usate",
+          "unavailable": "La fonte di calore non risponde",
+          "not_answering": "Spento: non si è acceso",
+          "by_hand": "Spento a mano",
+          "manual": "Acceso a mano",
+          "battery": "Spento: batteria di casa non risparmiabile",
+          "stopping": "Si sta spegnendo"
+        }
+      },
+      "comfort": {
+        "name": "Comfort"
       }
     },
     "switch": {
@@ -395,6 +466,15 @@
       },
       "weekly_report": {
         "name": "Rapporto settimanale"
+      },
+      "extra_heater": {
+        "name": "Usa fonti di calore extra"
+      },
+      "heater_hold_battery": {
+        "name": "Risparmia la batteria di casa mentre funzionano"
+      },
+      "cold_snap": {
+        "name": "Ondata di freddo"
       }
     },
     "climate": {
@@ -550,6 +630,24 @@
       },
       "away_temperature_sunday": {
         "name": "Domenica: temperatura di assenza"
+      },
+      "heater_margin": {
+        "name": "Il calore extra deve costare meno di"
+      },
+      "heater_run_minutes": {
+        "name": "Funzionamento più lungo"
+      },
+      "heater_pause_minutes": {
+        "name": "Pausa dopo il funzionamento più lungo"
+      },
+      "heater_max_temperature": {
+        "name": "Il calore extra si ferma a"
+      },
+      "cold_snap_temperature": {
+        "name": "Temperatura ondata di freddo"
+      },
+      "cold_snap_setback": {
+        "name": "Abbassamento durante l'ondata di freddo"
       }
     },
     "select": {
@@ -695,6 +793,10 @@
     "slower": {
       "title": "Una stanza si riscalda più lentamente di prima",
       "description": "{rooms}: i riscaldamenti delle ultime due settimane sono almeno il 25 % più lenti di prima a una temperatura esterna simile. Controlla l’aria nel radiatore, un radiatore coperto, la pompa e la temperatura di mandata."
+    },
+    "heater_stuck_on": {
+      "title": "Una fonte di calore extra non si spegne",
+      "description": "Degree Dealer ha provato più volte a spegnerla, ma risulta ancora accesa: {heaters}. Controllala ora e spegnila a mano. Degree Dealer continua a provare, e questo avviso scompare quando è spenta."
     }
   },
   "exceptions": {

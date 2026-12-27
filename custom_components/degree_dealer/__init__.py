@@ -7,7 +7,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_CORE_CONFIG_UPDATE, Platform
-from homeassistant.core import Event, HomeAssistant, ServiceCall, callback
+from homeassistant.core import Event, HassJob, HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.entity import Entity
@@ -26,6 +26,7 @@ from .const import (
     CONF_REGULATION,
     CONF_ROOMS,
     DOMAIN,
+    HEATER_KEYS,
     LIMIT_MODES,
     LIVE_KEYS,
     PLATFORMS,
@@ -33,12 +34,14 @@ from .const import (
     ROOM_CLIMATES,
     ROOM_CONTROL,
     ROOM_EXCLUDE,
+    ROOM_HEATER,
     WEEKDAYS,
 )
 from .controller import ISSUE, control_store, controlled_rooms, room_unique_id
 from .coordinator import PROBLEM_ISSUES, DegreeDealerCoordinator
 from .dashboard import async_remove_dashboard, async_setup_dashboard
 from .dashboard_repair import async_clear_saved_copy_issue
+from .heater_control import ISSUE_STUCK, heater_rooms
 from .notifier import notify_store
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -91,6 +94,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry)
     coordinator.control.ready = True
     entry.async_on_unload(coordinator.control.async_track())
 
+    # before the stop event: on that one the integrations of the plugs and heat pumps close too
+    entry.async_on_unload(hass.async_add_shutdown_job(HassJob(coordinator.control.async_stop_heaters)))
+
     @callback
     def _config_updated(event: Event) -> None:
         # the moment the unit system changed (a thermostat may write its state in the new unit in
@@ -116,9 +122,13 @@ def _remove_old_rooms(hass: HomeAssistant, entry: DegreeDealerConfigEntry, optio
             keys.append(ROOM_CONTROL)
         if room[ROOM_AREA] in controlled:
             keys += ["room", "offset", "boost"]
+            if room.get(ROOM_HEATER):
+                keys.append("heater")
         wanted |= {room_unique_id(entry.entry_id, room[ROOM_AREA], key) for key in keys}
     unwanted = {f"{entry.entry_id}_{key}" for key, mode in LIMIT_MODES.items() if mode != options[CONF_CONTROL_MODE]}
     unwanted |= {f"{entry.entry_id}_{key}" for key in (CONF_NIGHT_START, CONF_NIGHT_END, CONF_PRESENCE, CONF_AWAY_TEMPERATURE)}
+    if not heater_rooms(options):
+        unwanted |= {f"{entry.entry_id}_{key}" for key in HEATER_KEYS}
     registry = er.async_get(hass)
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
         if item.unique_id in unwanted or (item.unique_id.startswith(f"{entry.entry_id}_room_") and item.unique_id not in wanted):
@@ -138,12 +148,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
     """Delete what was learnt about the house and the edited dashboard together with the entry."""
     coordinator = DegreeDealerCoordinator(hass, entry)
     await coordinator.control.async_load()
-    if coordinator.control.enabled or coordinator.control.handing:
+    if coordinator.control.enabled or coordinator.control.handing or any(state.on for state in coordinator.control.heaters.rooms.values()):
         await coordinator.control.async_release()
     await coordinator.async_remove_store()
     await control_store(hass, entry.entry_id).async_remove()
     await notify_store(hass, entry.entry_id).async_remove()
-    for key in (ISSUE, *PROBLEM_ISSUES):
+    for key in (ISSUE, ISSUE_STUCK, *PROBLEM_ISSUES):
         async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
     await async_remove_dashboard(hass, entry.entry_id)
 

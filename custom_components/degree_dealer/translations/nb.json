@@ -58,17 +58,21 @@
           "motion_entity_ids": "Bevegelse og tilstedeværelse",
           "humidity_entity_ids": "Fuktighetssensorer",
           "exclude_from_supply": "Hold utenfor anbefalingen",
-          "control_thermostats": "Styr termostatene"
+          "control_thermostats": "Styr termostatene",
+          "heater_entity_id": "Ekstra varmekilde (valgfri)",
+          "presence_entity_ids": "Tilstedeværelse (hvem som bruker rommet)"
         },
         "data_description": {
           "climate_entity_ids": "Radiatortermostater eller andre klimaentiteter i rommet.",
           "temperature_entity_ids": "Gjennomsnittet brukes som romtemperatur. Uten dem brukes termostatenes egen temperatur.",
           "valve_entity_ids": "Sensorer med ventilåpning eller varmebehov i prosent (0–100 %). Den høyeste brukes. Uten dem brukes termostatenes varme/hvile-tilstand.",
-          "opening_entity_ids": "Når en av dem har vært åpen i 3 minutter, pauser læringen for rommet, og den bestemmer ikke turtemperaturen. En dør som bare åpnes kort, teller ikke.",
+          "opening_entity_ids": "Når en har vært åpen i 3 minutter, pauser rommet læringen og bestemmer ikke framløpstemperaturen. En dør som bare har vært åpen kort, teller ikke. Svarer kontakten ikke lenger, beholdes den siste tilstanden i 6 timer.",
           "motion_entity_ids": "Viser om rommet er i bruk (brukes senere til senking av rom).",
           "humidity_entity_ids": "Vises sammen med rommet (brukes senere til muggbeskyttelse).",
           "exclude_from_supply": "Slå på for rom som ikke skal avgjøre anbefalingen (tur- eller returgrense), f.eks. et bad med gulvvarme eller et rom som alltid er kaldt.",
-          "control_thermostats": "Degree Dealer styrer rommets termostater når bryteren Styr termostatene er på. Slå først av dine egne automasjoner og termostatenes egen tidsplan for dem."
+          "control_thermostats": "Degree Dealer styrer rommets termostater når bryteren Styr termostatene er på. Slå først av dine egne automasjoner og termostatenes egen tidsplan for dem.",
+          "heater_entity_id": "En bryter til en elradiator, eller climate-entiteten til en varmepumpe. Degree Dealer kan bruke den når varmen er billigere enn husets. Rommet trenger en egen temperatursensor.",
+          "presence_entity_ids": "Personer, enhetssporere, soner eller grupper som viser hvem som bruker rommet. Når alle som er valgt har vært borte i 30 minutter, får rommet bortetemperaturen, selv når huset er hjemme. Tomt: rommet varmes som før."
         }
       },
       "meter": {
@@ -103,7 +107,8 @@
           "manual_heat_loss_coefficient": "Varmetapskoeffisient (W/K)",
           "setpoint_margin": "Settpunktmargin",
           "aconto_per_month": "Forskuddsbetaling per måned",
-          "fixed_charges_per_year": "Faste avgifter per år"
+          "fixed_charges_per_year": "Faste avgifter per år",
+          "power_price_entity_id": "Strømpris (valgfri)"
         },
         "data_description": {
           "heat_price": "Din variable pris per kWh varme inkl. avgifter.",
@@ -116,7 +121,8 @@
           "manual_heat_loss_coefficient": "0 for å lære den fra målerdataene. Sett den hvis du ikke har målerdata eller kjenner verdien.",
           "setpoint_margin": "Et rom som er høyst så mange K under settpunktet sitt, har nådd det; lenger under telles som kaldt.",
           "aconto_per_month": "Det du betaler til leverandøren hver måned som forskudd på årets varme. 0 hvis du ikke betaler forskudd; da vises ingen oppgjør.",
-          "fixed_charges_per_year": "Abonnement, effektavgift og andre faste avgifter per år som forskuddet dekker. De legges til årets beregnede kostnad. 0 hvis det ikke finnes noen."
+          "fixed_charges_per_year": "Abonnement, effektavgift og andre faste avgifter per år som forskuddet dekker. De legges til årets beregnede kostnad. 0 hvis det ikke finnes noen.",
+          "power_price_entity_id": "Prisen på en kWh strøm akkurat nå, inkludert avgifter og transport, for de ekstra varmekildene. Uten den brukes BattMinds priser, hvis du har BattMind. For en fast pris, velg en tallhjelper med prisen per kWh."
         }
       },
       "control": {
@@ -135,6 +141,20 @@
         "data": {
           "dashboard": "Vis dashbordet i sidepanelet"
         }
+      },
+      "heater": {
+        "title": "Ekstra varmekilde: {room}",
+        "description": "Den ekstra varmekilden i **{room}**. Ingenting slås på før du slår på **Bruk ekstra varmekilder** på dashbordet.\n\nHvis Home Assistant mister strøm eller forbindelse, kan det ikke slå av varmekilden. Bruk bare en varmeovn med egen termostat og overopphetingsvern, og en kontakt laget for belastningen.",
+        "data": {
+          "heater_efficiency": "Varme per kWh strøm",
+          "heater_power": "Effekt",
+          "heater_meter_entity_id": "Egen måler (valgfri)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 for en elradiator. En varmepumpe gir mer varme enn strømmen den bruker, ofte rundt 3; bruk verdien for en kald dag.",
+          "heater_power": "Hva den bruker når den går, fra typeskiltet. Brukes til å anslå energien når den ikke har måler. 0: ukjent, og da vises ingen besparelse. Brukes ikke for en varmepumpe: den må ha en måler.",
+          "heater_meter_entity_id": "En sensor med effekten eller energien til varmekilden, for eksempel fra kontakten."
+        }
       }
     },
     "error": {
@@ -143,7 +163,8 @@
       "no_areas": "Velg minst ett område.",
       "room_empty": "Velg minst én termostat eller temperatursensor.",
       "limits_reversed": "Den laveste grensen må være under den høyeste.",
-      "thermostat_twice": "En av termostatene er allerede valgt for et annet rom."
+      "thermostat_twice": "En av termostatene er allerede valgt for et annet rom.",
+      "heater_taken": "Den ekstra varmekilden brukes allerede som termostat eller i et annet rom."
     }
   },
   "options": {
@@ -198,17 +219,21 @@
           "motion_entity_ids": "Bevegelse og tilstedeværelse",
           "humidity_entity_ids": "Fuktighetssensorer",
           "exclude_from_supply": "Hold utenfor anbefalingen",
-          "control_thermostats": "Styr termostatene"
+          "control_thermostats": "Styr termostatene",
+          "heater_entity_id": "Ekstra varmekilde (valgfri)",
+          "presence_entity_ids": "Tilstedeværelse (hvem som bruker rommet)"
         },
         "data_description": {
           "climate_entity_ids": "Radiatortermostater eller andre klimaentiteter i rommet.",
           "temperature_entity_ids": "Gjennomsnittet brukes som romtemperatur. Uten dem brukes termostatenes egen temperatur.",
           "valve_entity_ids": "Sensorer med ventilåpning eller varmebehov i prosent (0–100 %). Den høyeste brukes. Uten dem brukes termostatenes varme/hvile-tilstand.",
-          "opening_entity_ids": "Når en av dem har vært åpen i 3 minutter, pauser læringen for rommet, og den bestemmer ikke turtemperaturen. En dør som bare åpnes kort, teller ikke.",
+          "opening_entity_ids": "Når en har vært åpen i 3 minutter, pauser rommet læringen og bestemmer ikke framløpstemperaturen. En dør som bare har vært åpen kort, teller ikke. Svarer kontakten ikke lenger, beholdes den siste tilstanden i 6 timer.",
           "motion_entity_ids": "Viser om rommet er i bruk (brukes senere til senking av rom).",
           "humidity_entity_ids": "Vises sammen med rommet (brukes senere til muggbeskyttelse).",
           "exclude_from_supply": "Slå på for rom som ikke skal avgjøre anbefalingen (tur- eller returgrense), f.eks. et bad med gulvvarme eller et rom som alltid er kaldt.",
-          "control_thermostats": "Degree Dealer styrer rommets termostater når bryteren Styr termostatene er på. Slå først av dine egne automasjoner og termostatenes egen tidsplan for dem."
+          "control_thermostats": "Degree Dealer styrer rommets termostater når bryteren Styr termostatene er på. Slå først av dine egne automasjoner og termostatenes egen tidsplan for dem.",
+          "heater_entity_id": "En bryter til en elradiator, eller climate-entiteten til en varmepumpe. Degree Dealer kan bruke den når varmen er billigere enn husets. Rommet trenger en egen temperatursensor.",
+          "presence_entity_ids": "Personer, enhetssporere, soner eller grupper som viser hvem som bruker rommet. Når alle som er valgt har vært borte i 30 minutter, får rommet bortetemperaturen, selv når huset er hjemme. Tomt: rommet varmes som før."
         }
       },
       "meter": {
@@ -243,7 +268,8 @@
           "manual_heat_loss_coefficient": "Varmetapskoeffisient (W/K)",
           "setpoint_margin": "Settpunktmargin",
           "aconto_per_month": "Forskuddsbetaling per måned",
-          "fixed_charges_per_year": "Faste avgifter per år"
+          "fixed_charges_per_year": "Faste avgifter per år",
+          "power_price_entity_id": "Strømpris (valgfri)"
         },
         "data_description": {
           "heat_price": "Din variable pris per kWh varme inkl. avgifter.",
@@ -256,7 +282,8 @@
           "manual_heat_loss_coefficient": "0 for å lære den fra målerdataene. Sett den hvis du ikke har målerdata eller kjenner verdien.",
           "setpoint_margin": "Et rom som er høyst så mange K under settpunktet sitt, har nådd det; lenger under telles som kaldt.",
           "aconto_per_month": "Det du betaler til leverandøren hver måned som forskudd på årets varme. 0 hvis du ikke betaler forskudd; da vises ingen oppgjør.",
-          "fixed_charges_per_year": "Abonnement, effektavgift og andre faste avgifter per år som forskuddet dekker. De legges til årets beregnede kostnad. 0 hvis det ikke finnes noen."
+          "fixed_charges_per_year": "Abonnement, effektavgift og andre faste avgifter per år som forskuddet dekker. De legges til årets beregnede kostnad. 0 hvis det ikke finnes noen.",
+          "power_price_entity_id": "Prisen på en kWh strøm akkurat nå, inkludert avgifter og transport, for de ekstra varmekildene. Uten den brukes BattMinds priser, hvis du har BattMind. For en fast pris, velg en tallhjelper med prisen per kWh."
         }
       },
       "control": {
@@ -275,6 +302,20 @@
         "data": {
           "dashboard": "Vis dashbordet i sidepanelet"
         }
+      },
+      "heater": {
+        "title": "Ekstra varmekilde: {room}",
+        "description": "Den ekstra varmekilden i **{room}**. Ingenting slås på før du slår på **Bruk ekstra varmekilder** på dashbordet.\n\nHvis Home Assistant mister strøm eller forbindelse, kan det ikke slå av varmekilden. Bruk bare en varmeovn med egen termostat og overopphetingsvern, og en kontakt laget for belastningen.",
+        "data": {
+          "heater_efficiency": "Varme per kWh strøm",
+          "heater_power": "Effekt",
+          "heater_meter_entity_id": "Egen måler (valgfri)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 for en elradiator. En varmepumpe gir mer varme enn strømmen den bruker, ofte rundt 3; bruk verdien for en kald dag.",
+          "heater_power": "Hva den bruker når den går, fra typeskiltet. Brukes til å anslå energien når den ikke har måler. 0: ukjent, og da vises ingen besparelse. Brukes ikke for en varmepumpe: den må ha en måler.",
+          "heater_meter_entity_id": "En sensor med effekten eller energien til varmekilden, for eksempel fra kontakten."
+        }
       }
     },
     "error": {
@@ -283,7 +324,8 @@
       "no_areas": "Velg minst ett område.",
       "room_empty": "Velg minst én termostat eller temperatursensor.",
       "limits_reversed": "Den laveste grensen må være under den høyeste.",
-      "thermostat_twice": "En av termostatene er allerede valgt for et annet rom."
+      "thermostat_twice": "En av termostatene er allerede valgt for et annet rom.",
+      "heater_taken": "Den ekstra varmekilden brukes allerede som termostat eller i et annet rom."
     }
   },
   "selector": {
@@ -354,6 +396,35 @@
       },
       "cost_without_lowering": {
         "name": "Kostnad uten senking"
+      },
+      "heater": {
+        "name": "{room} ekstra varme",
+        "state": {
+          "cheaper": "På: billigere enn husets varme",
+          "finishing": "På: går ferdig",
+          "too_expensive": "Av: strømmen koster mer enn husets varme",
+          "no_price": "Av: strømprisen er ukjent",
+          "warm_enough": "Av: rommet er varmt nok",
+          "too_warm": "Av: rommet har nådd høyeste temperatur",
+          "pause": "Av: pause",
+          "window": "Av: et vindu eller en dør er åpen",
+          "no_temperature": "Av: ingen fersk romtemperatur",
+          "other_heat": "Av: peis, sol eller dusj varmer rommet",
+          "nobody_home": "Av: ingen er hjemme",
+          "summer": "Av: varmen er stoppet for sommeren",
+          "room_off": "Av: rommets varme er av",
+          "control_off": "Av: termostatene styres ikke",
+          "option_off": "Av: ekstra varmekilder brukes ikke",
+          "unavailable": "Varmekilden svarer ikke",
+          "not_answering": "Av: den slo seg ikke på",
+          "by_hand": "Av: slått av for hånd",
+          "manual": "På: slått på for hånd",
+          "battery": "Av: husbatteriet kan ikke spares",
+          "stopping": "Slår seg av"
+        }
+      },
+      "comfort": {
+        "name": "Komfort"
       }
     },
     "switch": {
@@ -395,6 +466,15 @@
       },
       "weekly_report": {
         "name": "Ukerapport"
+      },
+      "extra_heater": {
+        "name": "Bruk ekstra varmekilder"
+      },
+      "heater_hold_battery": {
+        "name": "Spar husbatteriet mens de går"
+      },
+      "cold_snap": {
+        "name": "Kuldeperiode"
       }
     },
     "climate": {
@@ -550,6 +630,24 @@
       },
       "away_temperature_sunday": {
         "name": "Søndag: bortetemperatur"
+      },
+      "heater_margin": {
+        "name": "Ekstra varme må være billigere med"
+      },
+      "heater_run_minutes": {
+        "name": "Lengste kjøring"
+      },
+      "heater_pause_minutes": {
+        "name": "Pause etter lengste kjøring"
+      },
+      "heater_max_temperature": {
+        "name": "Ekstra varme stopper ved"
+      },
+      "cold_snap_temperature": {
+        "name": "Temperatur kuldeperiode"
+      },
+      "cold_snap_setback": {
+        "name": "Senking ved kuldeperiode"
       }
     },
     "select": {
@@ -695,6 +793,10 @@
     "slower": {
       "title": "Et rom varmes opp langsommere enn før",
       "description": "{rooms}: de siste to ukenes oppvarminger er minst 25 % langsommere enn før ved omtrent samme utetemperatur. Sjekk luft i radiatoren, en tildekket radiator, pumpen og turtemperaturen."
+    },
+    "heater_stuck_on": {
+      "title": "En ekstra varmekilde slår seg ikke av",
+      "description": "Degree Dealer har prøvd flere ganger å slå av denne, men den viser fortsatt at den er på: {heaters}. Sjekk den nå og slå den av for hånd. Degree Dealer fortsetter å prøve, og denne reparasjonen forsvinner når den er av."
     }
   },
   "exceptions": {

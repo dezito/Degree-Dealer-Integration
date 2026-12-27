@@ -58,17 +58,21 @@
           "motion_entity_ids": "Liike ja läsnäolo",
           "humidity_entity_ids": "Kosteusanturit",
           "exclude_from_supply": "Pidä pois neuvosta",
-          "control_thermostats": "Ohjaa termostaatteja"
+          "control_thermostats": "Ohjaa termostaatteja",
+          "heater_entity_id": "Lisälämmönlähde (valinnainen)",
+          "presence_entity_ids": "Läsnäolo (kuka huonetta käyttää)"
         },
         "data_description": {
           "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
           "temperature_entity_ids": "Keskiarvoa käytetään huoneen lämpötilana. Ilman niitä käytetään termostaattien omaa lämpötilaa.",
           "valve_entity_ids": "Anturit, joilla on venttiilin aukeama tai lämmitystarve prosentteina (0–100 %). Käytetään suurinta. Ilman niitä käytetään termostaattien lämmitys-/lepotilaa.",
-          "opening_entity_ids": "Kun jokin niistä on ollut auki 3 minuuttia, huone pitää oppimisessa tauon eikä päätä menoveden lämpötilaa. Vain hetkeksi avattua ovea ei lasketa.",
+          "opening_entity_ids": "Kun yksi on ollut auki 3 minuuttia, huone keskeyttää oppimisen eikä päätä syöttölämpötilasta. Lyhyesti auki ollut ovi ei lasketa. Jos kontakti lakkaa vastaamasta, sen viimeinen tila säilytetään 6 tuntia.",
           "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
           "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
           "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä.",
-          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu."
+          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu.",
+          "heater_entity_id": "Kytkin sähköpatterille tai lämpöpumpun climate-kohde. Degree Dealer voi käyttää sitä, kun sen lämpö on halvempaa kuin talon oma. Huoneessa on oltava oma lämpötila-anturi.",
+          "presence_entity_ids": "Henkilöt, laitteenseurantat, vyöhykkeet tai ryhmät, jotka kertovat kuka huonetta käyttää. Kun kaikki valitut ovat olleet poissa 30 minuuttia, huone saa poissaololämpötilan, vaikka talossa olisi väkeä. Tyhjä: huone lämmitetään kuten ennen."
         }
       },
       "meter": {
@@ -103,7 +107,8 @@
           "manual_heat_loss_coefficient": "Lämpöhäviökerroin (W/K)",
           "setpoint_margin": "Asetusarvon marginaali",
           "aconto_per_month": "Ennakkomaksu kuukaudessa",
-          "fixed_charges_per_year": "Kiinteät maksut vuodessa"
+          "fixed_charges_per_year": "Kiinteät maksut vuodessa",
+          "power_price_entity_id": "Sähkön hinta (valinnainen)"
         },
         "data_description": {
           "heat_price": "Oma muuttuva hinta per kWh lämmölle veroineen.",
@@ -116,7 +121,8 @@
           "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
           "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi.",
           "aconto_per_month": "Se, mitä maksat toimittajalle kuukausittain vuoden lämmön ennakkona. 0, jos et maksa ennakkoa; silloin tasausta ei näytetä.",
-          "fixed_charges_per_year": "Perusmaksu, tehomaksu ja muut kiinteät maksut vuodessa, jotka ennakko kattaa. Ne lisätään vuoden arvioituun kustannukseen. 0, jos niitä ei ole."
+          "fixed_charges_per_year": "Perusmaksu, tehomaksu ja muut kiinteät maksut vuodessa, jotka ennakko kattaa. Ne lisätään vuoden arvioituun kustannukseen. 0, jos niitä ei ole.",
+          "power_price_entity_id": "Kilowattitunnin sähkön hinta juuri nyt, verot ja siirto mukaan lukien, lisälämmönlähteille. Ilman sitä käytetään BattMindin hintoja, jos sinulla on BattMind. Kiinteälle hinnalle valitse numeroapuri, jossa on hinta per kWh."
         }
       },
       "control": {
@@ -135,6 +141,20 @@
         "data": {
           "dashboard": "Näytä koontinäkymä sivupalkissa"
         }
+      },
+      "heater": {
+        "title": "Lisälämmönlähde: {room}",
+        "description": "Lisälämmönlähde kohteessa **{room}**. Mitään ei kytketä päälle ennen kuin kytket päälle **Käytä lisälämmönlähteitä** kojelaudalta.\n\nJos Home Assistant menettää virran tai yhteyden, se ei voi sammuttaa lämmönlähdettä. Käytä vain lämmitintä, jossa on oma termostaatti ja ylikuumenemissuoja, sekä pistoketta, joka kestää kuormituksen.",
+        "data": {
+          "heater_efficiency": "Lämpöä kWh:ta sähköä kohden",
+          "heater_power": "Teho",
+          "heater_meter_entity_id": "Oma mittari (valinnainen)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 sähköpatterille. Lämpöpumppu antaa enemmän lämpöä kuin sen käyttämä sähkö, usein noin 3; käytä sen arvoa kylmänä päivänä.",
+          "heater_power": "Mitä se käyttää käydessään, tyyppikilvestä. Käytetään arvioimaan sen energiaa, kun sillä ei ole mittaria. 0: tuntematon, eikä silloin näytetä säästöä. Ei käytetä lämpöpumpulle: se tarvitsee mittarin.",
+          "heater_meter_entity_id": "Anturi lämmönlähteen teholle tai energialle, esimerkiksi sen pistokkeesta."
+        }
       }
     },
     "error": {
@@ -143,7 +163,8 @@
       "no_areas": "Valitse vähintään yksi alue.",
       "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
       "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
-      "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen."
+      "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen.",
+      "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa."
     }
   },
   "options": {
@@ -198,17 +219,21 @@
           "motion_entity_ids": "Liike ja läsnäolo",
           "humidity_entity_ids": "Kosteusanturit",
           "exclude_from_supply": "Pidä pois neuvosta",
-          "control_thermostats": "Ohjaa termostaatteja"
+          "control_thermostats": "Ohjaa termostaatteja",
+          "heater_entity_id": "Lisälämmönlähde (valinnainen)",
+          "presence_entity_ids": "Läsnäolo (kuka huonetta käyttää)"
         },
         "data_description": {
           "climate_entity_ids": "Patteritermostaatit tai muut climate-entiteetit huoneessa.",
           "temperature_entity_ids": "Keskiarvoa käytetään huoneen lämpötilana. Ilman niitä käytetään termostaattien omaa lämpötilaa.",
           "valve_entity_ids": "Anturit, joilla on venttiilin aukeama tai lämmitystarve prosentteina (0–100 %). Käytetään suurinta. Ilman niitä käytetään termostaattien lämmitys-/lepotilaa.",
-          "opening_entity_ids": "Kun jokin niistä on ollut auki 3 minuuttia, huone pitää oppimisessa tauon eikä päätä menoveden lämpötilaa. Vain hetkeksi avattua ovea ei lasketa.",
+          "opening_entity_ids": "Kun yksi on ollut auki 3 minuuttia, huone keskeyttää oppimisen eikä päätä syöttölämpötilasta. Lyhyesti auki ollut ovi ei lasketa. Jos kontakti lakkaa vastaamasta, sen viimeinen tila säilytetään 6 tuntia.",
           "motion_entity_ids": "Näyttää, onko huone käytössä (käytetään myöhemmin huonekohtaiseen alennukseen).",
           "humidity_entity_ids": "Näytetään huoneen yhteydessä (käytetään myöhemmin homeen estoon).",
           "exclude_from_supply": "Kytke päälle huoneille, joiden ei pitäisi ratkaista neuvoa (menon tai paluun rajoitus), esim. lattialämmitteinen kylpyhuone tai huone, joka on aina kylmä.",
-          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu."
+          "control_thermostats": "Degree Dealer ohjaa tämän huoneen termostaatteja, kun kytkin Ohjaa termostaatteja on päällä. Poista ensin käytöstä omat automaatiosi ja termostaattien oma aikataulu.",
+          "heater_entity_id": "Kytkin sähköpatterille tai lämpöpumpun climate-kohde. Degree Dealer voi käyttää sitä, kun sen lämpö on halvempaa kuin talon oma. Huoneessa on oltava oma lämpötila-anturi.",
+          "presence_entity_ids": "Henkilöt, laitteenseurantat, vyöhykkeet tai ryhmät, jotka kertovat kuka huonetta käyttää. Kun kaikki valitut ovat olleet poissa 30 minuuttia, huone saa poissaololämpötilan, vaikka talossa olisi väkeä. Tyhjä: huone lämmitetään kuten ennen."
         }
       },
       "meter": {
@@ -243,7 +268,8 @@
           "manual_heat_loss_coefficient": "Lämpöhäviökerroin (W/K)",
           "setpoint_margin": "Asetusarvon marginaali",
           "aconto_per_month": "Ennakkomaksu kuukaudessa",
-          "fixed_charges_per_year": "Kiinteät maksut vuodessa"
+          "fixed_charges_per_year": "Kiinteät maksut vuodessa",
+          "power_price_entity_id": "Sähkön hinta (valinnainen)"
         },
         "data_description": {
           "heat_price": "Oma muuttuva hinta per kWh lämmölle veroineen.",
@@ -256,7 +282,8 @@
           "manual_heat_loss_coefficient": "0, jolloin se opitaan mittaritiedoista. Aseta arvo, jos sinulla ei ole mittaritietoja tai tiedät arvon.",
           "setpoint_margin": "Huone, joka on enintään näin monta K asetusarvonsa alapuolella, on saavuttanut sen; sen alapuolella olevat lasketaan kylmiksi.",
           "aconto_per_month": "Se, mitä maksat toimittajalle kuukausittain vuoden lämmön ennakkona. 0, jos et maksa ennakkoa; silloin tasausta ei näytetä.",
-          "fixed_charges_per_year": "Perusmaksu, tehomaksu ja muut kiinteät maksut vuodessa, jotka ennakko kattaa. Ne lisätään vuoden arvioituun kustannukseen. 0, jos niitä ei ole."
+          "fixed_charges_per_year": "Perusmaksu, tehomaksu ja muut kiinteät maksut vuodessa, jotka ennakko kattaa. Ne lisätään vuoden arvioituun kustannukseen. 0, jos niitä ei ole.",
+          "power_price_entity_id": "Kilowattitunnin sähkön hinta juuri nyt, verot ja siirto mukaan lukien, lisälämmönlähteille. Ilman sitä käytetään BattMindin hintoja, jos sinulla on BattMind. Kiinteälle hinnalle valitse numeroapuri, jossa on hinta per kWh."
         }
       },
       "control": {
@@ -275,6 +302,20 @@
         "data": {
           "dashboard": "Näytä koontinäkymä sivupalkissa"
         }
+      },
+      "heater": {
+        "title": "Lisälämmönlähde: {room}",
+        "description": "Lisälämmönlähde kohteessa **{room}**. Mitään ei kytketä päälle ennen kuin kytket päälle **Käytä lisälämmönlähteitä** kojelaudalta.\n\nJos Home Assistant menettää virran tai yhteyden, se ei voi sammuttaa lämmönlähdettä. Käytä vain lämmitintä, jossa on oma termostaatti ja ylikuumenemissuoja, sekä pistoketta, joka kestää kuormituksen.",
+        "data": {
+          "heater_efficiency": "Lämpöä kWh:ta sähköä kohden",
+          "heater_power": "Teho",
+          "heater_meter_entity_id": "Oma mittari (valinnainen)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 sähköpatterille. Lämpöpumppu antaa enemmän lämpöä kuin sen käyttämä sähkö, usein noin 3; käytä sen arvoa kylmänä päivänä.",
+          "heater_power": "Mitä se käyttää käydessään, tyyppikilvestä. Käytetään arvioimaan sen energiaa, kun sillä ei ole mittaria. 0: tuntematon, eikä silloin näytetä säästöä. Ei käytetä lämpöpumpulle: se tarvitsee mittarin.",
+          "heater_meter_entity_id": "Anturi lämmönlähteen teholle tai energialle, esimerkiksi sen pistokkeesta."
+        }
       }
     },
     "error": {
@@ -283,7 +324,8 @@
       "no_areas": "Valitse vähintään yksi alue.",
       "room_empty": "Valitse vähintään yksi termostaatti tai lämpötila-anturi.",
       "limits_reversed": "Alimman rajan on oltava ylimmän alapuolella.",
-      "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen."
+      "thermostat_twice": "Yksi termostaateista on jo valittu toiseen huoneeseen.",
+      "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa."
     }
   },
   "selector": {
@@ -354,6 +396,35 @@
       },
       "cost_without_lowering": {
         "name": "Kustannus ilman alennusta"
+      },
+      "heater": {
+        "name": "{room} lisälämpö",
+        "state": {
+          "cheaper": "Päällä: halvempi kuin talon lämpö",
+          "finishing": "Päällä: viimeistelee jaksoa",
+          "too_expensive": "Pois: sähkö kalliimpaa kuin talon lämpö",
+          "no_price": "Pois: sähkön hinta tuntematon",
+          "warm_enough": "Pois: huone on tarpeeksi lämmin",
+          "too_warm": "Pois: huone on saavuttanut ylimmän lämpötilan",
+          "pause": "Pois: tauko",
+          "window": "Pois: ikkuna tai ovi on auki",
+          "no_temperature": "Pois: ei tuoretta huonelämpötilaa",
+          "other_heat": "Pois: takka, aurinko tai suihku lämmittää",
+          "nobody_home": "Pois: kukaan ei ole kotona",
+          "summer": "Pois: lämmitys pysäytetty kesäksi",
+          "room_off": "Pois: huoneen lämmitys on pois päältä",
+          "control_off": "Pois: termostaatteja ei ohjata",
+          "option_off": "Pois: lisälämmönlähteitä ei käytetä",
+          "unavailable": "Lämmönlähde ei vastaa",
+          "not_answering": "Pois: ei käynnistynyt",
+          "by_hand": "Pois: kytketty pois käsin",
+          "manual": "Päällä: kytketty päälle käsin",
+          "battery": "Pois: talon akkua ei voi säästää",
+          "stopping": "Sammuu"
+        }
+      },
+      "comfort": {
+        "name": "Mukavuus"
       }
     },
     "switch": {
@@ -395,6 +466,15 @@
       },
       "weekly_report": {
         "name": "Viikkoraportti"
+      },
+      "extra_heater": {
+        "name": "Käytä lisälämmönlähteitä"
+      },
+      "heater_hold_battery": {
+        "name": "Säästä talon akkua niiden käydessä"
+      },
+      "cold_snap": {
+        "name": "Kylmäjakso"
       }
     },
     "climate": {
@@ -550,6 +630,24 @@
       },
       "away_temperature_sunday": {
         "name": "Sunnuntai: poissaololämpötila"
+      },
+      "heater_margin": {
+        "name": "Lisälämmön on oltava halvempaa vähintään"
+      },
+      "heater_run_minutes": {
+        "name": "Pisin käyntijakso"
+      },
+      "heater_pause_minutes": {
+        "name": "Tauko pisimmän käyntijakson jälkeen"
+      },
+      "heater_max_temperature": {
+        "name": "Lisälämpö pysähtyy kohdassa"
+      },
+      "cold_snap_temperature": {
+        "name": "Kylmäjakson lämpötila"
+      },
+      "cold_snap_setback": {
+        "name": "Lasku kylmäjakson aikana"
       }
     },
     "select": {
@@ -695,6 +793,10 @@
     "slower": {
       "title": "Huone lämpenee hitaammin kuin ennen",
       "description": "{rooms}: kahden viime viikon lämpenemiset ovat vähintään 25 % hitaampia kuin ennen suunnilleen samassa ulkolämpötilassa. Tarkista patterin ilma, peitetty patteri, pumppu ja menoveden lämpötila."
+    },
+    "heater_stuck_on": {
+      "title": "Lisälämmönlähde ei sammu",
+      "description": "Degree Dealer on yrittänyt sammuttaa tämän useaan kertaan, mutta se ilmoittaa yhä olevansa päällä: {heaters}. Tarkista se nyt ja sammuta käsin. Degree Dealer yrittää edelleen, ja tämä korjaus poistuu, kun se on sammutettu."
     }
   },
   "exceptions": {

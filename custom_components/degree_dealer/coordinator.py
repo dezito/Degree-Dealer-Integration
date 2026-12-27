@@ -41,6 +41,9 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .const import (
     CONF_ACONTO_PER_MONTH,
+    CONF_COLD_SNAP,
+    CONF_COLD_SNAP_SETBACK,
+    CONF_COLD_SNAP_TEMPERATURE,
     CONF_CONTROL_MODE,
     CONF_EXPECTED_RETURN,
     CONF_FIXED_CHARGES_PER_YEAR,
@@ -79,11 +82,11 @@ from .const import (
     FORECAST_REFRESH,
     NIGHT_PLAN,
     OCCUPIED_MINUTES,
-    OPENING_MIN_OPEN,
     REPLAY_AGAIN_MAX_DAYS,
     ROOM_AREA,
     ROOM_CLIMATES,
     ROOM_EXCLUDE,
+    ROOM_HEATER,
     ROOM_HUMIDITY,
     ROOM_MOTION,
     ROOM_OPENINGS,
@@ -95,11 +98,15 @@ from .const import (
     default_options,
     night_times,
 )
+from . import comfort as comfort_measure
+from .heater_control import heater_running
 from .health import airing, leak_known, learning_state, parse, slower, suggest, valve_faults, water
+from .cold import cold_spell, coldest_forecast
 from .controller import SENSOR_SILENT, ThermostatController, controlled_rooms, room_unique_id
 from .notifier import Notifier
 from .weekly import house_plan, level_at, night_base
 from .learning import DROP_SETPOINT_MIN, HouseLearner, day_setpoint
+from .openings import OpeningMemory
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, plausible_humidity, room_mould
 from .savings import TYPICAL_TIME_CONSTANT, Lowering, house_lowering, metered, saved_days, summary
 from .solar import (
@@ -318,11 +325,6 @@ def parse_forecast(items: Any, unit: str) -> list[tuple[datetime, float]]:
     return sorted(hours.items())
 
 
-def _opening_open(state: State | None, now: datetime) -> bool:
-    """A window or door that has been open at least OPENING_MIN_OPEN (unavailable counts as closed)."""
-    return state is not None and state.state == STATE_ON and now - state.last_changed >= OPENING_MIN_OPEN
-
-
 @dataclass
 class RoomReading:
     """The current states of one area."""
@@ -332,6 +334,9 @@ class RoomReading:
     setpoint: float | None = None
     demand: float | None = None
     window_open: bool = False
+    # the window is open only from a contact that stopped answering (openings.py): held at the lowest
+    # temperature or the mould limit rather than the frost setpoint
+    window_held: bool = False
     # a window or door contact on now, also one not yet open for OPENING_MIN_OPEN
     opening_on: bool = False
     # the sensors the temperature came from (RoomLearner.detect_drop)
@@ -350,6 +355,8 @@ class RoomReading:
     valve_max: float | None = None
     thermostats: dict[str, float] = field(default_factory=dict)
     controlled: bool = False
+    # the room's extra heat source gives heat now (heater_control.heater_running), whoever switched it on
+    heater_on: bool = False
     # the weekly plan's day temperature in this room now, while Degree Dealer controls it (savings.py)
     day_temperature: float | None = None
 
@@ -559,6 +566,8 @@ class DegreeDealerData:
     night_preview: dict[str, Any] | None = None
     model_best: float | None = None
     depth_cap: float | None = None
+    # during a cold spell (cold.py): the deepest setback it allows, else None
+    cold_setback: float | None = None
     test_counts: dict[float, int] = field(default_factory=dict)
     return_rise: float | None = None
     return_rise_learnt: bool = False
@@ -574,6 +583,8 @@ class DegreeDealerData:
     # what the heat would have cost without the lower temperatures (savings.summary)
     savings: dict[str, Any] | None = None
     learning_days: int = 0
+    # comfort per room and for the house, and the prediction check (comfort.summary); None until calculated
+    room_comfort: dict[str, Any] | None = None
     history: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -616,6 +627,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._energy_check: dict[str, Any] | None = None
         self._clear_days: dict[tuple[date, float, float], float] = {}
         self._sun_kinds: dict[str, str] = {}
+        # whether a cold spell is on (cold.py); in memory, so a restart starts without it
+        self._cold_on = False
 
     @property
     def options(self) -> dict[str, Any]:
@@ -737,6 +750,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         return night_outdoor(self._forecast, start, end, now, outdoor_now)
 
     async def _async_update_data(self) -> DegreeDealerData:
+        try:
+            return await self._async_update_all()
+        except Exception:
+            await self.control.async_fail_safe()
+            raise
+
+    async def _async_update_all(self) -> DegreeDealerData:
         now = dt_util.now()
         options = self.options
         self.note_unit()
@@ -753,6 +773,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 await self.control.async_update(now, data, self._snapshot.rooms)
             except Exception:  # noqa: BLE001 - a failing control must not stop the measuring and the advice
                 _LOGGER.exception("Controlling the thermostats failed")
+                await self.control.async_fail_safe()
         self._store.async_delay_save(self.learner.to_dict, SAVE_DELAY)
         self._update_issues(data)
         if self.options != options:
@@ -832,6 +853,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     or ((known := self.learner.rooms.get(room[ROOM_AREA])) is not None and known.kept_unheated(now))
                 }
                 learner.keep_levels(self.learner, now, levelled)
+                # a contact that does not answer now: its last state is the live one's
+                learner.openings = self.learner.openings
                 # heat-ups older than the recorder's history
                 for area_id, known in self.learner.rooms.items():
                     # which thermostats sit at a radiator; what they usually read above the room is learnt again
@@ -858,7 +881,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 for day in learner.days:
                     if day.get("source") == "statistics" and "sun" not in day and (measured := live_sun.get(day["date"])):
                         day["sun"], day["sun_source"] = measured["sun"], measured["sun_source"]
+                # nor do they say when an extra heat source ran
+                heated = {day["date"]: day["heater"] for day in self.learner.days if day.get("heater") is not None}
+                for day in learner.days:
+                    if day["date"] in heated:
+                        day["heater"] = max(day.get("heater") or 0.0, heated[day["date"]])
                 learner.keep_lowering(self.learner)
+                learner.keep_comfort(self.learner)
                 self.learner = learner
         except Exception:  # noqa: BLE001 - a failing history must not break live learning
             _LOGGER.exception("Learning from the history failed")
@@ -924,7 +953,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         return True, _celsius(get, entity_id, "temperature", self._climate_unit(state))
 
     def _room(
-        self, get: StateGetter, room: dict[str, Any], now: datetime, controlled: bool = False, target: float | None = None
+        self,
+        get: StateGetter,
+        room: dict[str, Any],
+        now: datetime,
+        controlled: bool = False,
+        target: float | None = None,
+        *,
+        openings: OpeningMemory,
     ) -> RoomReading:
         """Everything in one area: mean temperature, mean setpoint, highest valve demand, windows, motion.
 
@@ -979,10 +1015,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             reading.demand = max(known) if known else None
             reading.valve_max = reading.demand if len(known) == len(heating) else None
 
-        reading.window_open = any(_opening_open(get(entity_id), now) for entity_id in room.get(ROOM_OPENINGS, []))
-        reading.opening_on = any(
-            (state := get(entity_id)) is not None and state.state == STATE_ON for entity_id in room.get(ROOM_OPENINGS, [])
-        )
+        # a contact that does not answer keeps its last known state for OPENING_KEEP (openings.py)
+        contacts = []
+        for entity_id in room.get(ROOM_OPENINGS, []):
+            state = get(entity_id)
+            # no state at all: the contact was removed (not unavailable), so it counts as closed
+            contacts.append(
+                openings.read(entity_id, state.state if state is not None else None, state.last_changed if state is not None else None, now)
+            )
+        reading.window_open = any(contact.counted for contact in contacts)
+        reading.window_held = reading.window_open and not any(contact.counted and not contact.remembered for contact in contacts)
+        reading.opening_on = any(contact.on for contact in contacts)
+        reading.heater_on = bool(heater_running(get(room[ROOM_HEATER]))) if room.get(ROOM_HEATER) else False
         motion_states = [state for entity_id in room.get(ROOM_MOTION, []) if (state := get(entity_id))]
         if any(state.state == STATE_ON for state in motion_states):
             reading.last_motion = now
@@ -993,10 +1037,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         )
         return reading
 
-    def snapshot(self, get: StateGetter, now: datetime, live: bool = False) -> Snapshot:
+    def snapshot(self, get: StateGetter, now: datetime, live: bool = False, openings: OpeningMemory | None = None) -> Snapshot:
         """Everything read at a moment. live: the rooms' targets are the controller's own, else they
-        are read from the recorded states of the rooms' climate entities."""
+        are read from the recorded states of the rooms' climate entities. openings: the contacts' memory
+        (openings.py): the learner's when live, else a new one (the history replay passes its own, moment by moment)."""
         options = self.options
+        if openings is None:
+            openings = self.learner.openings if live else OpeningMemory()
         targets = self.control.targets() if live else {}
         climates = {} if live else self.room_climates()
 
@@ -1007,7 +1054,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
         def read(room: dict[str, Any]) -> tuple[dict[str, Any], RoomReading]:
             area_id = room[ROOM_AREA]
-            reading = self._room(get, room, now, *controlled(area_id))
+            reading = self._room(get, room, now, *controlled(area_id), openings=openings)
             if reading.controlled:
                 recorded = None if live else get(climates[area_id])
                 reading.day_temperature = (
@@ -1097,6 +1144,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             learner.add_meter_days(snapshot.meter_days)
             learner.meter_per_day = options.get(CONF_HEAT_ENERGY)
         setpoints: list[float] = []
+        lowered_room = False
         day_values: list[float | None] = []
         lowered: list[tuple[bool, Lowering]] = []
         # a window open by a contact, or by a fall of the room temperature (also a window without a
@@ -1134,12 +1182,16 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             )
             opened[room[ROOM_AREA]] = reading.window_open or dropped[room[ROOM_AREA]]
         house_tau = learner.time_constant() or TYPICAL_TIME_CONSTANT
+        heaters: dict[str, bool] = {}
         for room, reading in snapshot.rooms:
             window_open = opened[room[ROOM_AREA]]
             own_sensor = bool(reading.temperature_sources) and not any(item in reading.thermostats for item in reading.temperature_sources)
+            # the room's own extra heat source, and the warmth it leaves: no stove, but as little about the house
+            heated = learner.room(room[ROOM_AREA]).track_heater(now, reading.heater_on)
+            heaters[room[ROOM_AREA]] = heated
             extra = learner.room(room[ROOM_AREA]).track_extra_heat(
-                now, reading.temperature, reading.humidity, reading.demand, window_open, reading.temperature_sources
-            )
+                now, reading.temperature, reading.humidity, None if heated else reading.demand, window_open, reading.temperature_sources
+            ) or heated
             if learner is self.learner:
                 # live only: a fault is about now, and in the history Home Assistant's own downtime looks
                 # like hours in which nothing moved
@@ -1174,6 +1226,19 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             if unheated[room[ROOM_AREA]] and house_heated:
                 learner.room(room[ROOM_AREA]).track_level(now, reading.temperature, night, paused=window_open or extra)
             learner.room(room[ROOM_AREA]).track_day_setpoint(now, reading.setpoint, night, reading.heating_off)
+            # comfort and the prediction check (comfort.py): shadow mode, judged against the room's target
+            learner.room(room[ROOM_AREA]).track_comfort(
+                now,
+                reading.temperature,
+                reading.setpoint,
+                margin,
+                window=window_open,
+                extra=extra,
+                heating_off=reading.heating_off or (reading.setpoint is not None and reading.setpoint < DROP_SETPOINT_MIN),
+                outdoor=snapshot.outdoor,
+                demand=reading.demand,
+                tau=learner.room(room[ROOM_AREA]).time_constant or learner.time_constant(),
+            )
             # how fast the room cools by itself: a faster fall is a window without a contact, and no saving
             tau = learner.room(room[ROOM_AREA]).time_constant or house_tau
             cooling = max(reading.temperature - snapshot.outdoor, 0.0) / tau if None not in (reading.temperature, snapshot.outdoor) else 0.0
@@ -1182,14 +1247,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             )
             if reading.temperature is not None:
                 lowered.append(sample)
-            day_values.append(learner.room(room[ROOM_AREA]).day_value(now, reading.setpoint, window_open))
+            day_value = learner.room(room[ROOM_AREA]).day_value(now, reading.setpoint, window_open)
+            if learner is self.learner and self.control.room_is_away(room[ROOM_AREA]):
+                # nobody uses the room: its lower temperature is not what the house is meant to have
+                lowered_room, day_value = True, self.control.room(room[ROOM_AREA]).comfort
+            day_values.append(day_value)
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
         setpoint = _mean(setpoints)
         learner.track_setpoint(now, setpoint)
         learner.track_day_setpoint(now, day_setpoint(day_values), night)
         # a gradual heat-up passes lower setpoints on its way up: comfort is learnt once they are steady
-        if setpoint is not None and not night and learner.setpoint_steady(now):
+        if setpoint is not None and not night and not lowered_room and learner.setpoint_steady(now):
             learner.update_comfort(setpoint)
         indoor = _mean([reading.temperature for _, reading in snapshot.rooms if reading.temperature is not None])
         learner.observe_night(
@@ -1199,7 +1268,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             setpoint,
             snapshot.return_temperature,
             snapshot.outdoor,
-            any(opened.values()),
+            any(opened.values()) or any(heaters.values()),
             margin,
             median(setpoints) if setpoints else None,
             {
@@ -1207,7 +1276,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 room[ROOM_AREA]: (
                     reading.temperature,
                     reading.setpoint,
-                    opened[room[ROOM_AREA]],
+                    # one with an extra heat source on is left out of the night, as one with a window open
+                    opened[room[ROOM_AREA]] or heaters[room[ROOM_AREA]],
                     reading.opening_on or dropped[room[ROOM_AREA]],
                 )
                 for room, reading in snapshot.rooms
@@ -1220,6 +1290,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 "lowered": below[0] if below else None,
                 "_regained": below[1] if below else None,
                 "recovering": below[2] if below else None,
+                # the share of the day an extra heat source ran: its heat is not on the meter
+                "heater": float(any(reading.heater_on for _, reading in snapshot.rooms)) if any(room.get(ROOM_HEATER) for room, _ in snapshot.rooms) else None,
                 "indoor": indoor,
                 "outdoor": snapshot.outdoor,
                 "supply": snapshot.supply,
@@ -1420,7 +1492,10 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 temperatures.append(reading.temperature)
             if reading.setpoint is not None:
                 setpoints.append(reading.setpoint)
-            day_values.append(room_learner.day_value(now, reading.setpoint, window_open))
+            day_value = room_learner.day_value(now, reading.setpoint, window_open)
+            if self.control.room_is_away(room[ROOM_AREA]):
+                day_value = self.control.room(room[ROOM_AREA]).comfort  # as in learn()
+            day_values.append(day_value)
             levelled = not room.get(ROOM_CLIMATES) or room_learner.kept_unheated(now)
             occupied = reading.last_motion is not None and (now - reading.last_motion).total_seconds() < OCCUPIED_MINUTES * 60
             data.rooms.append(
@@ -1459,7 +1534,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                         night,
                         float(options[CONF_SETPOINT_MARGIN]),
                         window_open,
-                        room_learner.extra_heated,
+                        room_learner.extra_heated or reading.heater_on,
                         room_learner.cooling,
                         room_learner.heating,
                     ),
@@ -1473,6 +1548,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             heated = bool(room.get(ROOM_CLIMATES)) and not reading.heating_off
             if heated and mould.vapour is not None and mould.day_temperature is not None:
                 humid.append(HumidRoom(data.rooms[-1], mould.vapour, mould.day_temperature, mould.day_outdoor, reading.setpoint))
+        data.room_comfort = comfort_measure.summary([(room.area_id, room.name, learner.room(room.area_id).comfort) for room in data.rooms], now)
         data.indoor = _round(_mean(temperatures), 2)
         worst = max((room for room in data.rooms if room.surface_humidity_mean is not None), key=lambda room: room.surface_humidity_mean, default=None)
         if worst is not None:
@@ -1638,6 +1714,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             if shadow is not None:
                 data.setback_shadow = plan_setback(shadow, max_setback, min_saving)[1]
         self._savings(data, now, tariff, year_kwh)
+        self._cold_snap(data, now)
         self._plan_night(data, now)
         return data
 
@@ -1777,7 +1854,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             limit = night_min_temperature(room.vapour, room.day_temperature, outdoor, hours, factor)
             room.status.mould_min_temperature = round(limit, 1)
             setpoint = room.setpoint if room.setpoint is not None else data.comfort
-            if evening_away:
+            if evening_away or self.control.room_is_away(room.status.area_id):
                 setpoint = self.control.room(room.status.area_id).comfort or setpoint
             # from the comfort depth_cap rounds to 0.01 K: the rounding must not give a room more to spare
             house = limit if data.comfort is None or setpoint is None else round(data.comfort, 2) - (setpoint - limit)
@@ -1831,6 +1908,23 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         areas = [room[ROOM_AREA] for room in self.options[CONF_ROOMS]]
         return day_setpoint([self.control.room(area).comfort if area in controlled else self.learner.room(area).day_setpoint for area in areas])
 
+    def _cold_snap(self, data: DegreeDealerData, now: datetime) -> None:
+        """Whether a cold spell holds the night's setback and the away periods back (cold.py).
+
+        The fresh hourly forecast's next 24 hours, else the outdoor temperature now; a stale forecast
+        is not used. Off: nothing is held back, whatever the weather. Not known: not on.
+        """
+        options = self.options
+        if not options[CONF_COLD_SNAP]:
+            self._cold_on = False
+            data.cold_setback = None
+            return
+        forecast = None
+        if self._forecast_at is not None and now - self._forecast_at <= FORECAST_MAX_AGE:
+            forecast = coldest_forecast(self._forecast, now)
+        self._cold_on = cold_spell(self._cold_on, float(options[CONF_COLD_SNAP_TEMPERATURE]), (forecast, data.outdoor))
+        data.cold_setback = float(options[CONF_COLD_SNAP_SETBACK]) if self._cold_on else None
+
     def _wished_depth(self, start: datetime) -> float | None:
         """How far the weekly plan lowers the coming night; None while the thermostats are the owner's own to set."""
         if not self.control.enabled or not controlled_rooms(self.options):
@@ -1879,10 +1973,20 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         choice = None
         wished = self._wished_depth(window_start)
         fixed = wished is not None and options[CONF_NIGHT_MODE] == NIGHT_PLAN
+        # a cold spell (cold.py) is one more cap: named in the plan when it is the lowest of the caps
+        cold = data.cold_setback
+        cap_reason = None
+        if cold is not None:
+            others = [value for value in (data.depth_cap, wished) if value is not None]
+            cap_reason = "cold_snap" if others and cold < min(others) - 1e-9 else None
+            if wished is not None:
+                wished = min(wished, cold)  # the owner's night temperature, held back in the cold spell
         if data.depth_cap is not None or fixed:
             cap = data.depth_cap or 0.0
             if wished is not None:
                 cap = min(cap, wished)  # never below the weekly plan's night temperature
+            if cold is not None:
+                cap = min(cap, cold)
             mode, depth = None, None
             # a test depth must leave time to cool before heating starts; one that does not is
             # skipped (it would never get a valid night) and the model picks instead
@@ -1940,6 +2044,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     "mode": mode,
                     "recovery_start": recovery.isoformat() if recovery else None,
                     "model_best": data.model_best,
+                    # the cap that held the depth back, when it is a cold spell (cold.py), and the cold spell's deepest setback
+                    "cap_reason": cap_reason,
+                    "cold_setback": cold,
                     # the comfort is judged by it: not of a morning that begins with an away period
                     "rate_learnt": data.heat_up_rate_learnt and not (wished is not None and self._away_morning(window_end)),
                     # the heat-up the recovery start rests on

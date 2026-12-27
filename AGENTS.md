@@ -127,6 +127,18 @@ alongside implementing the request. Point out assumptions that look wrong.
   only once `model.energy_check` shows it predicted the meter's recent days better than the
   fit without the sun (`energy_check.sun.better`); a fit that makes a setback pay more must
   never be used without measured days.
+- Extra heat sources (`heat_source.py`, `heater_control.py`): one per room, off by default, and off whenever something is
+  not known. Every way out switches them off, also a failed update. Whether one is on goes by `switched_on` (a heat pump
+  waiting at its setpoint is on), never by `heater_running` (heat now, for the learning). One the user switched on is never
+  taken over. Predicted prices and prices in another currency are never used, and a saving that is not measured or known is
+  not counted. The room's target is not changed while one runs, only the setpoint sent (`RoomControl.backup`).
+- `battmind.hold_battery` (`config_entry_id`, `minutes`, `source`, answer `held`) is a contract with BattMind: change both.
+- A window contact that does not answer keeps its last state for `OPENING_KEEP`; one with no state at all is closed. The room is
+  then held at its lowest temperature (`ThermostatState.held`), not at frost.
+- A room's presence uses the house's rule (`control.presence_state`). A room that is away must not lower the comfort
+  temperature the night sets back from.
+- Cold snap (off by default) limits the night and the away periods, never a holiday; no early stop runs meanwhile.
+- `comfort.py` only measures: nothing may be controlled by it.
 
 ## Dashboard cards (bundled frontend)
 
@@ -178,6 +190,11 @@ custom_components/degree_dealer/
 ├── controller.py    Thermostat control: reads, writes and stores (behind the Control thermostats switch)
 ├── weekly.py        Pure logic of the house's weekly plan: what it gives now and next, preheat and early stop
 ├── automation.py    Pure logic of the control's options: summer stop, way home, valve exercise
+├── heat_source.py   Pure logic of an extra heat source: prices, when it runs, what it has saved
+├── heater_control.py  Runs the extra heat sources: prices, calls, BattMind's battery hold, repair
+├── cold.py          Pure logic: whether a cold spell is on
+├── openings.py      A window contact's last state while it does not answer
+├── comfort.py       Pure logic, measurement only: time each room held its target, check of 1/3/6 h predictions
 ├── notifier.py      Messages about faults and the weekly report
 ├── services.yaml    The action set_weekly_plan (registered in __init__.async_setup)
 ├── climate.py       One climate entity per controlled room: its target

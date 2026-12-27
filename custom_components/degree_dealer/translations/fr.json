@@ -58,17 +58,21 @@
           "motion_entity_ids": "Mouvement et présence",
           "humidity_entity_ids": "Capteurs d’humidité",
           "exclude_from_supply": "Exclure de la recommandation",
-          "control_thermostats": "Commander les thermostats"
+          "control_thermostats": "Commander les thermostats",
+          "heater_entity_id": "Source de chaleur supplémentaire (facultatif)",
+          "presence_entity_ids": "Présence (qui utilise la pièce)"
         },
         "data_description": {
           "climate_entity_ids": "Thermostats de radiateur ou autres entités climatiques de la pièce.",
           "temperature_entity_ids": "La moyenne sert de température de la pièce. Sans eux, la température propre aux thermostats est utilisée.",
           "valve_entity_ids": "Capteurs de l’ouverture de vanne ou de la demande de chauffage en pourcentage (0-100 %). La plus haute est utilisée. Sans eux, l’état chauffe/repos des thermostats est utilisé.",
-          "opening_entity_ids": "Dès qu’une est ouverte depuis 3 minutes, la pièce met en pause l’apprentissage et ne détermine pas la température de départ. Une porte ouverte un bref instant ne compte pas.",
+          "opening_entity_ids": "Une fois ouvert depuis 3 minutes, la pièce suspend l'apprentissage et ne décide pas de la température de départ. Une porte ouverte brièvement ne compte pas. Si le contact ne répond plus, son dernier état est conservé pendant 6 heures.",
           "motion_entity_ids": "Indique si la pièce est utilisée (servira plus tard aux abaissements par pièce).",
           "humidity_entity_ids": "Affichée avec la pièce (servira plus tard à la protection contre la moisissure).",
           "exclude_from_supply": "Activez pour les pièces qui ne doivent pas décider du conseil (limite de départ ou de retour), par exemple une salle de bain avec chauffage au sol ou une pièce toujours froide.",
-          "control_thermostats": "Degree Dealer commande les thermostats de cette pièce dès que l’interrupteur Commander les thermostats est activé. Désactivez d’abord vos propres automatisations et le programme propre des thermostats."
+          "control_thermostats": "Degree Dealer commande les thermostats de cette pièce dès que l’interrupteur Commander les thermostats est activé. Désactivez d’abord vos propres automatisations et le programme propre des thermostats.",
+          "heater_entity_id": "Un interrupteur pour un radiateur électrique, ou l’entité climate d’une pompe à chaleur. Degree Dealer peut l’utiliser quand sa chaleur coûte moins cher que celle de la maison. La pièce a besoin de son propre capteur de température.",
+          "presence_entity_ids": "Personnes, trackers d'appareils, zones ou groupes qui indiquent qui utilise la pièce. Si toutes les personnes choisies sont absentes depuis 30 minutes, la pièce reçoit la température d'absence, même si la maison est occupée. Vide : la pièce est chauffée comme avant."
         }
       },
       "meter": {
@@ -103,7 +107,8 @@
           "manual_heat_loss_coefficient": "Coefficient de perte thermique (W/K)",
           "setpoint_margin": "Marge de consigne",
           "aconto_per_month": "Acompte mensuel",
-          "fixed_charges_per_year": "Frais fixes par an"
+          "fixed_charges_per_year": "Frais fixes par an",
+          "power_price_entity_id": "Prix de l’électricité (facultatif)"
         },
         "data_description": {
           "heat_price": "Votre prix variable par kWh de chaleur, taxes incluses.",
@@ -116,7 +121,8 @@
           "manual_heat_loss_coefficient": "0 pour l’apprendre à partir des données du compteur. Indiquez-la si vous n’avez pas de données de compteur ou si vous connaissez la valeur.",
           "setpoint_margin": "Une pièce qui est au plus à ce nombre de K sous sa consigne l’a atteinte; plus bas, elle compte comme froide.",
           "aconto_per_month": "Ce que vous versez chaque mois au fournisseur en acompte pour la chaleur de l'année. 0 si vous ne payez pas d'acompte ; aucun décompte n'est alors affiché.",
-          "fixed_charges_per_year": "Abonnement, part puissance et autres frais fixes par an couverts par l'acompte. Ils sont ajoutés au coût prévu de l'année. 0 s'il n'y en a pas."
+          "fixed_charges_per_year": "Abonnement, part puissance et autres frais fixes par an couverts par l'acompte. Ils sont ajoutés au coût prévu de l'année. 0 s'il n'y en a pas.",
+          "power_price_entity_id": "Le prix d’un kWh d’électricité maintenant, taxes et acheminement compris, pour les sources de chaleur supplémentaires. Sans lui, ce sont les prix de BattMind qui sont utilisés, si vous avez BattMind. Pour un prix fixe, choisissez un assistant numérique avec le prix par kWh."
         }
       },
       "control": {
@@ -135,6 +141,20 @@
         "data": {
           "dashboard": "Afficher le tableau de bord dans le panneau latéral"
         }
+      },
+      "heater": {
+        "title": "Source de chaleur supplémentaire : {room}",
+        "description": "La source de chaleur supplémentaire dans **{room}**. Rien ne s’allume avant que vous ayez activé **Utiliser les sources de chaleur supplémentaires** sur le tableau de bord.\n\nSi Home Assistant perd l’alimentation ou la connexion, il ne peut pas éteindre la source de chaleur. Utilisez seulement un radiateur doté de son propre thermostat et d’une protection contre la surchauffe, et une prise prévue pour la charge.",
+        "data": {
+          "heater_efficiency": "Chaleur par kWh d’électricité",
+          "heater_power": "Puissance",
+          "heater_meter_entity_id": "Son propre compteur (facultatif)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 pour un radiateur électrique. Une pompe à chaleur donne plus de chaleur que l’électricité qu’elle consomme, souvent environ 3 ; utilisez sa valeur par jour froid.",
+          "heater_power": "Ce qu’il consomme quand il fonctionne, d’après sa plaque signalétique. Sert à estimer son énergie quand il n’a pas de compteur. 0 : inconnu, et alors aucune économie n’est affichée. Non utilisé pour une pompe à chaleur : il lui faut un compteur.",
+          "heater_meter_entity_id": "Un capteur de la puissance ou de l’énergie de la source de chaleur, par exemple depuis sa prise."
+        }
       }
     },
     "error": {
@@ -143,7 +163,8 @@
       "no_areas": "Choisissez au moins une zone.",
       "room_empty": "Choisissez au moins un thermostat ou un capteur de température.",
       "limits_reversed": "La limite la plus basse doit être inférieure à la plus haute.",
-      "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce."
+      "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce.",
+      "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce."
     }
   },
   "options": {
@@ -198,17 +219,21 @@
           "motion_entity_ids": "Mouvement et présence",
           "humidity_entity_ids": "Capteurs d’humidité",
           "exclude_from_supply": "Exclure de la recommandation",
-          "control_thermostats": "Commander les thermostats"
+          "control_thermostats": "Commander les thermostats",
+          "heater_entity_id": "Source de chaleur supplémentaire (facultatif)",
+          "presence_entity_ids": "Présence (qui utilise la pièce)"
         },
         "data_description": {
           "climate_entity_ids": "Thermostats de radiateur ou autres entités climatiques de la pièce.",
           "temperature_entity_ids": "La moyenne sert de température de la pièce. Sans eux, la température propre aux thermostats est utilisée.",
           "valve_entity_ids": "Capteurs de l’ouverture de vanne ou de la demande de chauffage en pourcentage (0-100 %). La plus haute est utilisée. Sans eux, l’état chauffe/repos des thermostats est utilisé.",
-          "opening_entity_ids": "Dès qu’une est ouverte depuis 3 minutes, la pièce met en pause l’apprentissage et ne détermine pas la température de départ. Une porte ouverte un bref instant ne compte pas.",
+          "opening_entity_ids": "Une fois ouvert depuis 3 minutes, la pièce suspend l'apprentissage et ne décide pas de la température de départ. Une porte ouverte brièvement ne compte pas. Si le contact ne répond plus, son dernier état est conservé pendant 6 heures.",
           "motion_entity_ids": "Indique si la pièce est utilisée (servira plus tard aux abaissements par pièce).",
           "humidity_entity_ids": "Affichée avec la pièce (servira plus tard à la protection contre la moisissure).",
           "exclude_from_supply": "Activez pour les pièces qui ne doivent pas décider du conseil (limite de départ ou de retour), par exemple une salle de bain avec chauffage au sol ou une pièce toujours froide.",
-          "control_thermostats": "Degree Dealer commande les thermostats de cette pièce dès que l’interrupteur Commander les thermostats est activé. Désactivez d’abord vos propres automatisations et le programme propre des thermostats."
+          "control_thermostats": "Degree Dealer commande les thermostats de cette pièce dès que l’interrupteur Commander les thermostats est activé. Désactivez d’abord vos propres automatisations et le programme propre des thermostats.",
+          "heater_entity_id": "Un interrupteur pour un radiateur électrique, ou l’entité climate d’une pompe à chaleur. Degree Dealer peut l’utiliser quand sa chaleur coûte moins cher que celle de la maison. La pièce a besoin de son propre capteur de température.",
+          "presence_entity_ids": "Personnes, trackers d'appareils, zones ou groupes qui indiquent qui utilise la pièce. Si toutes les personnes choisies sont absentes depuis 30 minutes, la pièce reçoit la température d'absence, même si la maison est occupée. Vide : la pièce est chauffée comme avant."
         }
       },
       "meter": {
@@ -243,7 +268,8 @@
           "manual_heat_loss_coefficient": "Coefficient de perte thermique (W/K)",
           "setpoint_margin": "Marge de consigne",
           "aconto_per_month": "Acompte mensuel",
-          "fixed_charges_per_year": "Frais fixes par an"
+          "fixed_charges_per_year": "Frais fixes par an",
+          "power_price_entity_id": "Prix de l’électricité (facultatif)"
         },
         "data_description": {
           "heat_price": "Votre prix variable par kWh de chaleur, taxes incluses.",
@@ -256,7 +282,8 @@
           "manual_heat_loss_coefficient": "0 pour l’apprendre à partir des données du compteur. Indiquez-la si vous n’avez pas de données de compteur ou si vous connaissez la valeur.",
           "setpoint_margin": "Une pièce qui est au plus à ce nombre de K sous sa consigne l’a atteinte; plus bas, elle compte comme froide.",
           "aconto_per_month": "Ce que vous versez chaque mois au fournisseur en acompte pour la chaleur de l'année. 0 si vous ne payez pas d'acompte ; aucun décompte n'est alors affiché.",
-          "fixed_charges_per_year": "Abonnement, part puissance et autres frais fixes par an couverts par l'acompte. Ils sont ajoutés au coût prévu de l'année. 0 s'il n'y en a pas."
+          "fixed_charges_per_year": "Abonnement, part puissance et autres frais fixes par an couverts par l'acompte. Ils sont ajoutés au coût prévu de l'année. 0 s'il n'y en a pas.",
+          "power_price_entity_id": "Le prix d’un kWh d’électricité maintenant, taxes et acheminement compris, pour les sources de chaleur supplémentaires. Sans lui, ce sont les prix de BattMind qui sont utilisés, si vous avez BattMind. Pour un prix fixe, choisissez un assistant numérique avec le prix par kWh."
         }
       },
       "control": {
@@ -275,6 +302,20 @@
         "data": {
           "dashboard": "Afficher le tableau de bord dans le panneau latéral"
         }
+      },
+      "heater": {
+        "title": "Source de chaleur supplémentaire : {room}",
+        "description": "La source de chaleur supplémentaire dans **{room}**. Rien ne s’allume avant que vous ayez activé **Utiliser les sources de chaleur supplémentaires** sur le tableau de bord.\n\nSi Home Assistant perd l’alimentation ou la connexion, il ne peut pas éteindre la source de chaleur. Utilisez seulement un radiateur doté de son propre thermostat et d’une protection contre la surchauffe, et une prise prévue pour la charge.",
+        "data": {
+          "heater_efficiency": "Chaleur par kWh d’électricité",
+          "heater_power": "Puissance",
+          "heater_meter_entity_id": "Son propre compteur (facultatif)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 pour un radiateur électrique. Une pompe à chaleur donne plus de chaleur que l’électricité qu’elle consomme, souvent environ 3 ; utilisez sa valeur par jour froid.",
+          "heater_power": "Ce qu’il consomme quand il fonctionne, d’après sa plaque signalétique. Sert à estimer son énergie quand il n’a pas de compteur. 0 : inconnu, et alors aucune économie n’est affichée. Non utilisé pour une pompe à chaleur : il lui faut un compteur.",
+          "heater_meter_entity_id": "Un capteur de la puissance ou de l’énergie de la source de chaleur, par exemple depuis sa prise."
+        }
       }
     },
     "error": {
@@ -283,7 +324,8 @@
       "no_areas": "Choisissez au moins une zone.",
       "room_empty": "Choisissez au moins un thermostat ou un capteur de température.",
       "limits_reversed": "La limite la plus basse doit être inférieure à la plus haute.",
-      "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce."
+      "thermostat_twice": "Un des thermostats est déjà choisi pour une autre pièce.",
+      "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce."
     }
   },
   "selector": {
@@ -354,6 +396,35 @@
       },
       "cost_without_lowering": {
         "name": "Coût sans abaissement"
+      },
+      "heater": {
+        "name": "{room} chaleur supplémentaire",
+        "state": {
+          "cheaper": "Activé : moins cher que la maison",
+          "finishing": "Activé : finit son cycle",
+          "too_expensive": "Arrêté : électricité plus chère que la maison",
+          "no_price": "Arrêté : prix de l’électricité inconnu",
+          "warm_enough": "Arrêté : la pièce est assez chaude",
+          "too_warm": "Arrêté : la pièce a atteint sa température max",
+          "pause": "Arrêté : pause",
+          "window": "Arrêté : fenêtre ou porte ouverte",
+          "no_temperature": "Arrêté : pas de température fraîche",
+          "other_heat": "Arrêté : poêle, soleil ou douche chauffe",
+          "nobody_home": "Arrêté : personne à la maison",
+          "summer": "Arrêté : chauffage coupé pour l’été",
+          "room_off": "Arrêté : chauffage de la pièce coupé",
+          "control_off": "Arrêté : thermostats non pilotés",
+          "option_off": "Arrêté : sources supplémentaires non utilisées",
+          "unavailable": "La source de chaleur ne répond pas",
+          "not_answering": "Arrêté : ne s’est pas allumé",
+          "by_hand": "Arrêté à la main",
+          "manual": "Activé à la main",
+          "battery": "Arrêté : batterie de la maison non ménagée",
+          "stopping": "Arrêt en cours"
+        }
+      },
+      "comfort": {
+        "name": "Confort"
       }
     },
     "switch": {
@@ -395,6 +466,15 @@
       },
       "weekly_report": {
         "name": "Rapport hebdomadaire"
+      },
+      "extra_heater": {
+        "name": "Utiliser les sources de chaleur supplémentaires"
+      },
+      "heater_hold_battery": {
+        "name": "Ménager la batterie de la maison pendant leur marche"
+      },
+      "cold_snap": {
+        "name": "Vague de froid"
       }
     },
     "climate": {
@@ -550,6 +630,24 @@
       },
       "away_temperature_sunday": {
         "name": "Dimanche: température d’absence"
+      },
+      "heater_margin": {
+        "name": "La chaleur supplémentaire doit être moins chère de"
+      },
+      "heater_run_minutes": {
+        "name": "Marche la plus longue"
+      },
+      "heater_pause_minutes": {
+        "name": "Pause après la marche la plus longue"
+      },
+      "heater_max_temperature": {
+        "name": "La chaleur supplémentaire s’arrête à"
+      },
+      "cold_snap_temperature": {
+        "name": "Température de la vague de froid"
+      },
+      "cold_snap_setback": {
+        "name": "Abaissement pendant la vague de froid"
       }
     },
     "select": {
@@ -695,6 +793,10 @@
     "slower": {
       "title": "Une pièce chauffe plus lentement qu’avant",
       "description": "{rooms} : les montées en température des deux dernières semaines sont au moins 25 % plus lentes qu’avant à une température extérieure proche. Vérifiez l’air dans le radiateur, un radiateur couvert, la pompe et la température de départ."
+    },
+    "heater_stuck_on": {
+      "title": "Une source de chaleur supplémentaire ne s’éteint pas",
+      "description": "Degree Dealer a essayé plusieurs fois de l’éteindre, mais elle indique toujours qu’elle est allumée : {heaters}. Vérifiez-la maintenant et éteignez-la à la main. Degree Dealer continue d’essayer, et ce problème disparaît dès qu’elle est éteinte."
     }
   },
   "exceptions": {

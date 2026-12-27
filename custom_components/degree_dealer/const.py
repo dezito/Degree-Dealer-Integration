@@ -65,12 +65,23 @@ ROOM_EXCLUDE = "exclude_from_supply"
 # thermostat control: whether Degree Dealer controls the room's thermostats once the switch is on
 # (missing in rooms saved before it existed: yes)
 ROOM_CONTROL = "control_thermostats"
-ROOM_ENTITY_KEYS = (ROOM_CLIMATES, ROOM_TEMPERATURES, ROOM_VALVES, ROOM_OPENINGS, ROOM_MOTION, ROOM_HUMIDITY)
+# an extra heat source (heat_source.py): a switch or a climate entity, the power it uses (W), its own meter (energy or
+# power) and the kWh of heat a kWh of power gives
+ROOM_HEATER = "heater_entity_id"
+ROOM_HEATER_POWER = "heater_power"
+ROOM_HEATER_METER = "heater_meter_entity_id"
+ROOM_HEATER_EFFICIENCY = "heater_efficiency"
+ROOM_HEATER_KEYS = (ROOM_HEATER, ROOM_HEATER_POWER, ROOM_HEATER_METER, ROOM_HEATER_EFFICIENCY)
+# who uses the room: the presence entities (the house's kinds); nobody of them in the room is away for the room
+ROOM_PRESENCE = "presence_entity_ids"
+ROOM_ENTITY_KEYS = (ROOM_CLIMATES, ROOM_TEMPERATURES, ROOM_VALVES, ROOM_OPENINGS, ROOM_MOTION, ROOM_HUMIDITY, ROOM_PRESENCE)
 # a room counts as occupied this long after the last motion
 OCCUPIED_MINUTES = 30
 # a window or door counts as open once it has been open this long: a door opened for a few
 # seconds as someone passes must not void a night's learning (the states are read every 5 minutes)
 OPENING_MIN_OPEN = timedelta(minutes=3)
+# a window or door contact that stops answering keeps its last known state this long, then counts as closed
+OPENING_KEEP = timedelta(hours=6)
 
 # Weather forecast for the night's outdoor temperature (the weather entity's hourly forecast)
 FORECAST_REFRESH = timedelta(minutes=30)
@@ -92,6 +103,11 @@ CONF_RECOVERY_RETURN_RISE = "recovery_return_rise"
 CONF_MIN_SAVING = "min_saving"
 CONF_MIN_ROOM_TEMP = "min_room_temperature"
 CONF_MAX_SETBACK = "max_setback"
+# cold snap (cold.py): a cold spell coming (or outdoors now) at or below this limit holds the setback back
+# by at most the setback below the day temperature; off by default
+CONF_COLD_SNAP = "cold_snap"
+CONF_COLD_SNAP_TEMPERATURE = "cold_snap_temperature"
+CONF_COLD_SNAP_SETBACK = "cold_snap_setback"
 # mould: temperature factor of the coldest surface of a room (mould.SURFACE_FACTOR)
 CONF_SURFACE_FACTOR = "surface_temperature_factor"
 # the night's times by weekday are options too (night_keys), set by the time entities; these two hold for a day
@@ -122,6 +138,8 @@ CONF_SETPOINT_MARGIN = "setpoint_margin"
 # subscription, the power charge, ...), for the settlement of the year (return_excess sensor)
 CONF_ACONTO_PER_MONTH = "aconto_per_month"
 CONF_FIXED_CHARGES_PER_YEAR = "fixed_charges_per_year"
+# the price of power for the extra heat sources; without it BattMind's prices are used
+CONF_POWER_PRICE = "power_price_entity_id"
 
 PLANT_KEYS = (
     CONF_SUPPLY,
@@ -191,6 +209,15 @@ AUTOMATION_KEYS = (
     CONF_WORKDAY,
     CONF_DAY_OFF_PLAN,
 )
+# the extra heat sources: whether they are used, how much cheaper they must be (%), the longest run and the pause
+# after it (min), the room temperature they stop at, and whether the house battery is held while they run
+CONF_HEATERS = "extra_heater"
+CONF_HEATER_MARGIN = "heater_margin"
+CONF_HEATER_RUN = "heater_run_minutes"
+CONF_HEATER_PAUSE = "heater_pause_minutes"
+CONF_HEATER_MAX_TEMPERATURE = "heater_max_temperature"
+CONF_HEATER_HOLD = "heater_hold_battery"
+HEATER_KEYS = (CONF_HEATERS, CONF_HEATER_MARGIN, CONF_HEATER_RUN, CONF_HEATER_PAUSE, CONF_HEATER_MAX_TEMPERATURE, CONF_HEATER_HOLD)
 # messages (notifier.py): a notify entity or an action such as notify.mobile_app_phone; none: nothing is sent
 CONF_NOTIFY = "notify_target"
 CONF_NOTIFY_PROBLEMS = "notify_problems"
@@ -199,11 +226,16 @@ MESSAGE_KEYS = (CONF_NOTIFY, CONF_NOTIFY_PROBLEMS, CONF_WEEKLY_REPORT)
 # settings that are also entities on the dashboard: a change applies at once, without a reload
 LIVE_KEYS = (
     *ECONOMY_KEYS,
+    CONF_COLD_SNAP,
+    CONF_COLD_SNAP_TEMPERATURE,
+    CONF_COLD_SNAP_SETBACK,
     CONF_NIGHT_START,
     CONF_NIGHT_END,
     *WEEK_KEYS,
     CONF_NIGHT_MODE,
     *AUTOMATION_KEYS,
+    *HEATER_KEYS,
+    CONF_POWER_PRICE,
     *MESSAGE_KEYS,
     CONF_RECOVERY_MODE,
     CONF_REGULATION,
@@ -266,6 +298,9 @@ def default_options() -> dict[str, Any]:
         CONF_MIN_ROOM_TEMP: 16.0,
         CONF_SURFACE_FACTOR: 0.7,
         CONF_MAX_SETBACK: 4.0,
+        CONF_COLD_SNAP: False,
+        CONF_COLD_SNAP_TEMPERATURE: -8.0,
+        CONF_COLD_SNAP_SETBACK: 1.0,
         CONF_NIGHT_START: "22:00:00",
         CONF_NIGHT_END: "06:00:00",
         CONF_MANUAL_UA: 0.0,
@@ -291,6 +326,12 @@ def default_options() -> dict[str, Any]:
         CONF_OVERRIDE_HOURS: 3.0,
         CONF_HOME_DISTANCE: 10.0,
         CONF_DAY_OFF_PLAN: "sunday",
+        CONF_HEATERS: False,
+        CONF_HEATER_MARGIN: 5.0,
+        CONF_HEATER_RUN: 60.0,
+        CONF_HEATER_PAUSE: 60.0,
+        CONF_HEATER_MAX_TEMPERATURE: 23.5,
+        CONF_HEATER_HOLD: True,
         CONF_NOTIFY_PROBLEMS: True,
         CONF_WEEKLY_REPORT: True,
         CONF_DASHBOARD: True,

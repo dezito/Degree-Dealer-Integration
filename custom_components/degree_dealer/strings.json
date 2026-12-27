@@ -58,17 +58,21 @@
           "motion_entity_ids": "Motion and presence",
           "humidity_entity_ids": "Humidity sensors",
           "exclude_from_supply": "Keep out of the advice",
-          "control_thermostats": "Control the thermostats"
+          "control_thermostats": "Control the thermostats",
+          "heater_entity_id": "Extra heat source (optional)",
+          "presence_entity_ids": "Presence (who uses the room)"
         },
         "data_description": {
           "climate_entity_ids": "Radiator thermostats or other climate entities in the room.",
           "temperature_entity_ids": "The mean is used as the room temperature. Without them the thermostats' own temperature is used.",
           "valve_entity_ids": "Sensors with valve opening or heating demand in percent (0-100 %). The highest is used. Without them the thermostats' heating/idle state is used.",
-          "opening_entity_ids": "Once one has been open for 3 minutes, the room pauses learning and does not decide the supply temperature. A door opened only briefly does not count.",
+          "opening_entity_ids": "Once one has been open for 3 minutes, the room pauses learning and does not decide the supply temperature. A door opened only briefly does not count. If the contact stops answering, its last state is kept for 6 hours.",
           "motion_entity_ids": "Shows whether the room is in use (used for room setbacks later).",
           "humidity_entity_ids": "Shown with the room (used for mould protection later).",
           "exclude_from_supply": "Turn on for rooms that should not decide the advice (supply or return limit), e.g. a bathroom with floor heating or a room that is always cold.",
-          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first."
+          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first.",
+          "heater_entity_id": "A switch for an electric heater, or the climate entity of a heat pump. Degree Dealer can use it when its heat is cheaper than the house's own. The room needs a temperature sensor of its own.",
+          "presence_entity_ids": "Persons, device trackers, zones or groups that tell who uses the room. While every one chosen is away for 30 minutes, the room gets the away temperature, even when the house is home. Empty: the room is heated as before."
         }
       },
       "meter": {
@@ -103,7 +107,8 @@
           "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)",
           "setpoint_margin": "Setpoint margin",
           "aconto_per_month": "Aconto payment per month",
-          "fixed_charges_per_year": "Fixed charges per year"
+          "fixed_charges_per_year": "Fixed charges per year",
+          "power_price_entity_id": "Power price (optional)"
         },
         "data_description": {
           "heat_price": "Your variable price per kWh of heat including taxes.",
@@ -116,7 +121,8 @@
           "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
           "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold.",
           "aconto_per_month": "What you pay the utility each month towards the year's heat (aconto). 0 if you pay no aconto; then no settlement is shown.",
-          "fixed_charges_per_year": "Subscription, power charge and other fixed charges per year that the aconto covers. They are added to the year's projected cost. 0 if there are none."
+          "fixed_charges_per_year": "Subscription, power charge and other fixed charges per year that the aconto covers. They are added to the year's projected cost. 0 if there are none.",
+          "power_price_entity_id": "The price of a kWh of power now, including taxes and transport, for the extra heat sources. Without it BattMind's prices are used, if you have BattMind. For a fixed price, choose a number helper with the price per kWh."
         }
       },
       "control": {
@@ -135,6 +141,20 @@
         "data": {
           "dashboard": "Show the dashboard in the sidebar"
         }
+      },
+      "heater": {
+        "title": "Extra heat source: {room}",
+        "description": "The extra heat source in **{room}**. Nothing is switched on before you turn on **Use extra heat sources** on the dashboard.\n\nIf Home Assistant loses its power or its connection, it cannot switch the heat source off. Use only a heater with its own thermostat and overheating protection, and a plug made for the load.",
+        "data": {
+          "heater_efficiency": "Heat per kWh of power",
+          "heater_power": "Power",
+          "heater_meter_entity_id": "Its own meter (optional)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 for an electric heater. A heat pump gives more heat than the power it uses, often about 3; use its value on a cold day.",
+          "heater_power": "What it uses when it runs, from its label. Used to estimate its energy when it has no meter. 0: not known, and then no saving is shown. Not used for a heat pump: it needs a meter.",
+          "heater_meter_entity_id": "A sensor with the power or energy of the heat source, for example from its plug."
+        }
       }
     },
     "error": {
@@ -143,7 +163,8 @@
       "no_areas": "Choose at least one area.",
       "room_empty": "Choose at least one thermostat or temperature sensor.",
       "limits_reversed": "The lowest limit must be below the highest.",
-      "thermostat_twice": "One of the thermostats is already chosen for another room."
+      "thermostat_twice": "One of the thermostats is already chosen for another room.",
+      "heater_taken": "The extra heat source is already used as a thermostat or in another room."
     }
   },
   "options": {
@@ -198,17 +219,21 @@
           "motion_entity_ids": "Motion and presence",
           "humidity_entity_ids": "Humidity sensors",
           "exclude_from_supply": "Keep out of the advice",
-          "control_thermostats": "Control the thermostats"
+          "control_thermostats": "Control the thermostats",
+          "heater_entity_id": "Extra heat source (optional)",
+          "presence_entity_ids": "Presence (who uses the room)"
         },
         "data_description": {
           "climate_entity_ids": "Radiator thermostats or other climate entities in the room.",
           "temperature_entity_ids": "The mean is used as the room temperature. Without them the thermostats' own temperature is used.",
           "valve_entity_ids": "Sensors with valve opening or heating demand in percent (0-100 %). The highest is used. Without them the thermostats' heating/idle state is used.",
-          "opening_entity_ids": "Once one has been open for 3 minutes, the room pauses learning and does not decide the supply temperature. A door opened only briefly does not count.",
+          "opening_entity_ids": "Once one has been open for 3 minutes, the room pauses learning and does not decide the supply temperature. A door opened only briefly does not count. If the contact stops answering, its last state is kept for 6 hours.",
           "motion_entity_ids": "Shows whether the room is in use (used for room setbacks later).",
           "humidity_entity_ids": "Shown with the room (used for mould protection later).",
           "exclude_from_supply": "Turn on for rooms that should not decide the advice (supply or return limit), e.g. a bathroom with floor heating or a room that is always cold.",
-          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first."
+          "control_thermostats": "Degree Dealer controls this room's thermostats once the Control thermostats switch is on. Turn off your own automations and the thermostats' own schedule for them first.",
+          "heater_entity_id": "A switch for an electric heater, or the climate entity of a heat pump. Degree Dealer can use it when its heat is cheaper than the house's own. The room needs a temperature sensor of its own.",
+          "presence_entity_ids": "Persons, device trackers, zones or groups that tell who uses the room. While every one chosen is away for 30 minutes, the room gets the away temperature, even when the house is home. Empty: the room is heated as before."
         }
       },
       "meter": {
@@ -243,7 +268,8 @@
           "manual_heat_loss_coefficient": "Heat loss coefficient (W/K)",
           "setpoint_margin": "Setpoint margin",
           "aconto_per_month": "Aconto payment per month",
-          "fixed_charges_per_year": "Fixed charges per year"
+          "fixed_charges_per_year": "Fixed charges per year",
+          "power_price_entity_id": "Power price (optional)"
         },
         "data_description": {
           "heat_price": "Your variable price per kWh of heat including taxes.",
@@ -256,7 +282,8 @@
           "manual_heat_loss_coefficient": "0 to learn it from the meter data. Set it if you have no meter data or know the value.",
           "setpoint_margin": "A room at most this many K below its setpoint has reached it; further below it counts as cold.",
           "aconto_per_month": "What you pay the utility each month towards the year's heat (aconto). 0 if you pay no aconto; then no settlement is shown.",
-          "fixed_charges_per_year": "Subscription, power charge and other fixed charges per year that the aconto covers. They are added to the year's projected cost. 0 if there are none."
+          "fixed_charges_per_year": "Subscription, power charge and other fixed charges per year that the aconto covers. They are added to the year's projected cost. 0 if there are none.",
+          "power_price_entity_id": "The price of a kWh of power now, including taxes and transport, for the extra heat sources. Without it BattMind's prices are used, if you have BattMind. For a fixed price, choose a number helper with the price per kWh."
         }
       },
       "control": {
@@ -275,6 +302,20 @@
         "data": {
           "dashboard": "Show the dashboard in the sidebar"
         }
+      },
+      "heater": {
+        "title": "Extra heat source: {room}",
+        "description": "The extra heat source in **{room}**. Nothing is switched on before you turn on **Use extra heat sources** on the dashboard.\n\nIf Home Assistant loses its power or its connection, it cannot switch the heat source off. Use only a heater with its own thermostat and overheating protection, and a plug made for the load.",
+        "data": {
+          "heater_efficiency": "Heat per kWh of power",
+          "heater_power": "Power",
+          "heater_meter_entity_id": "Its own meter (optional)"
+        },
+        "data_description": {
+          "heater_efficiency": "1 for an electric heater. A heat pump gives more heat than the power it uses, often about 3; use its value on a cold day.",
+          "heater_power": "What it uses when it runs, from its label. Used to estimate its energy when it has no meter. 0: not known, and then no saving is shown. Not used for a heat pump: it needs a meter.",
+          "heater_meter_entity_id": "A sensor with the power or energy of the heat source, for example from its plug."
+        }
       }
     },
     "error": {
@@ -283,7 +324,8 @@
       "no_areas": "Choose at least one area.",
       "room_empty": "Choose at least one thermostat or temperature sensor.",
       "limits_reversed": "The lowest limit must be below the highest.",
-      "thermostat_twice": "One of the thermostats is already chosen for another room."
+      "thermostat_twice": "One of the thermostats is already chosen for another room.",
+      "heater_taken": "The extra heat source is already used as a thermostat or in another room."
     }
   },
   "selector": {
@@ -354,6 +396,35 @@
       },
       "cost_without_lowering": {
         "name": "Cost without lowering"
+      },
+      "heater": {
+        "name": "{room} extra heat",
+        "state": {
+          "cheaper": "On: cheaper than the house's heat",
+          "finishing": "On: finishing its run",
+          "too_expensive": "Off: power costs more than the house's heat",
+          "no_price": "Off: the power price is not known",
+          "warm_enough": "Off: the room is warm enough",
+          "too_warm": "Off: the room is at its highest temperature",
+          "pause": "Off: pause",
+          "window": "Off: a window or door is open",
+          "no_temperature": "Off: no fresh room temperature",
+          "other_heat": "Off: a stove, the sun or a shower heats the room",
+          "nobody_home": "Off: nobody is home",
+          "summer": "Off: the heating is stopped for the summer",
+          "room_off": "Off: the room's heating is off",
+          "control_off": "Off: the thermostats are not controlled",
+          "option_off": "Off: extra heat sources are not used",
+          "unavailable": "The heat source does not answer",
+          "not_answering": "Off: it did not switch on",
+          "by_hand": "Off: switched off by hand",
+          "manual": "On: switched on by hand",
+          "battery": "Off: the house battery cannot be held",
+          "stopping": "Switching off"
+        }
+      },
+      "comfort": {
+        "name": "Comfort"
       }
     },
     "switch": {
@@ -395,6 +466,15 @@
       },
       "weekly_report": {
         "name": "Weekly report"
+      },
+      "extra_heater": {
+        "name": "Use extra heat sources"
+      },
+      "heater_hold_battery": {
+        "name": "Spare the house battery while they run"
+      },
+      "cold_snap": {
+        "name": "Cold snap"
       }
     },
     "climate": {
@@ -550,6 +630,24 @@
       },
       "away_temperature_sunday": {
         "name": "Sunday: away temperature"
+      },
+      "heater_margin": {
+        "name": "Extra heat must be cheaper by"
+      },
+      "heater_run_minutes": {
+        "name": "Longest run"
+      },
+      "heater_pause_minutes": {
+        "name": "Pause after the longest run"
+      },
+      "heater_max_temperature": {
+        "name": "Extra heat stops at"
+      },
+      "cold_snap_temperature": {
+        "name": "Cold snap temperature"
+      },
+      "cold_snap_setback": {
+        "name": "Cold snap setback"
       }
     },
     "select": {
@@ -695,6 +793,10 @@
     "slower": {
       "title": "A room heats up slower than before",
       "description": "{rooms}: the last two weeks' heat-ups are at least 25 % slower than before at about the same outdoor temperature. Check for air in the radiator, a covered radiator, the pump and the supply temperature."
+    },
+    "heater_stuck_on": {
+      "title": "An extra heat source does not switch off",
+      "description": "Degree Dealer has tried several times to switch this off, but it still shows that it is on: {heaters}. Check it now and switch it off by hand. Degree Dealer keeps trying, and this repair goes away when it is off."
     }
   },
   "exceptions": {

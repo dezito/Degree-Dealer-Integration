@@ -78,6 +78,7 @@ SENSOR_KEYS = (
     "mould_risk",
     "problems",
     "learning_days",
+    "comfort",
     "weekly_plan",
 )
 _TEXT = re.compile(r"\[\[(\w+)\]\]")
@@ -367,6 +368,8 @@ SETBACK = (
 {% elif mode == 'plan' or pm == 'plan' %}**[[setback_none]]**
 {% else %}**[[setback_not_worth_it]]**
 {% endif %}
+{% if state_attr(e, 'cap_reason') == 'cold_snap' %}**[[setback_cold_snap]] {{ dk(state_attr(e, 'cold_setback'), f) }}**
+{% endif %}
 {% if m %}**[[setback_learning]]**
 {% if 'heat_loss_coefficient' in m %}
 - [[missing_ua]]{% endif %}{% if 'time_constant' in m %}
@@ -457,6 +460,36 @@ HEALTH = (
 {% endfor %}{% endif %}"""
 )
 
+# comfort.py: the house's shares of the counted time over 7 and 30 days (attribute house), a room's (attribute rooms)
+COMFORT_HOUSE = """\
+{% set e = '<<comfort>>' %}{% set h = state_attr(e, 'house') or {} %}{% set a = h.get('7') or {} %}{% set b = h.get('30') or {} %}
+{% macro pct(v) %}{% if v is none %}-{% else %}{{ v }} %{% endif %}{% endmacro %}
+| | [[last_7_days]] | [[last_30_days]] |
+|---|---|---|
+| [[comfort_held]] | {{ pct(a.get('ok')) }} | {{ pct(b.get('ok')) }} |
+| [[comfort_cold]] | {{ pct(a.get('cold')) }} | {{ pct(b.get('cold')) }} |
+| [[comfort_warm]] | {{ pct(a.get('warm')) }} | {{ pct(b.get('warm')) }} |
+| [[comfort_counted]] | {{ a.get('hours') if a.get('hours') is not none else '-' }} [[hour_unit]] | {{ b.get('hours') if b.get('hours') is not none else '-' }} [[hour_unit]] |"""
+COMFORT_ROOM = """\
+{% set r = (state_attr('<<comfort>>', 'rooms') or []) | selectattr('area_id', 'eq', '<<area>>') | list | first %}
+{% macro pct(v) %}{% if v is none %}-{% else %}{{ v }} %{% endif %}{% endmacro %}
+{% if r %}| | [[last_7_days]] | [[last_30_days]] |
+|---|---|---|
+| [[comfort_held]] | {{ pct(r.get('ok_7')) }} | {{ pct(r.get('ok_30')) }} |
+| [[comfort_cold]] | {{ pct(r.get('cold_7')) }} | {{ pct(r.get('cold_30')) }} |
+| [[comfort_warm]] | {{ pct(r.get('warm_7')) }} | {{ pct(r.get('warm_30')) }} |
+| [[comfort_counted]] | {{ r.get('hours_7') }} [[hour_unit]] | {{ r.get('hours_30') }} [[hour_unit]] |
+{% endif %}"""
+# comfort.py's prediction check over the last 7 days: the model against the naive "unchanged" (mean absolute error, bias in K)
+PREDICTION = """\
+{% set p = (state_attr('<<comfort>>', 'predictions') or {}).get('7') or {} %}
+{% macro v(x) %}{% if x is none %}-{% else %}{{ x }}{% endif %}{% endmacro %}
+| [[pred_kind]] | [[pred_checked]] | [[pred_model_mae]] | [[pred_base_mae]] | [[pred_model_bias]] | [[pred_base_bias]] |
+|---|---|---|---|---|---|
+{% for k in ['cool', 'hold'] %}{% for hours in [1, 3, 6] %}{% set c = p.get(k ~ hours) or {} %}| {% if k == 'cool' %}[[kind_cool]]{% else %}[[kind_hold]]{% endif %}, {{ hours }} [[hour_unit]] | {{ c.get('n') or 0 }} | {{ v(c.get('model_mae')) }} | {{ v(c.get('baseline_mae')) }} | {{ v(c.get('model_bias')) }} | {{ v(c.get('baseline_bias')) }} |
+{% endfor %}{% endfor %}
+[[pred_discarded]] {{ p.get('discarded') or 0 }}"""
+
 ROOM = """\
 {% set r = (state_attr('<<indoor>>', 'rooms') or []) | selectattr('area_id', 'eq', '<<area>>') | list | first %}
 {% if r %}
@@ -535,6 +568,20 @@ HISTORY = """\
 </details>{% endif %}"""
 
 
+# a room's extra heat source: why it runs or not, the prices and what it has saved
+HEATER = """\
+{% set e = '<<entity>>' %}{% macro m(v, d=2) %}{% if v is none %}-{% else %}{{ ('%.' ~ d ~ 'f') | format(v | float) }} <<currency>>{% endif %}{% endmacro %}{% macro clock(v) %}{{ as_timestamp(v) | timestamp_custom('%H:%M') }}{% endmacro %}
+| | |
+|:---|---:|
+| [[heater_price]] | **{{ m(state_attr(e, 'price')) }}** |
+| [[heater_limit]] | {{ m(state_attr(e, 'limit')) }} |
+| [[heater_next]] | {% if state_attr(e, 'next_start') %}{% if as_timestamp(state_attr(e, 'next_start')) <= as_timestamp(now()) %}[[heater_now]] {% else %}{% if as_datetime(state_attr(e, 'next_start')).date() != now().date() %}{{ as_timestamp(state_attr(e, 'next_start')) | timestamp_custom('%d/%m') }} {% endif %}{{ clock(state_attr(e, 'next_start')) }}{% endif %}–{{ clock(state_attr(e, 'next_end')) }}, [[heater_mean]] {{ m(state_attr(e, 'next_price')) }}{% else %}[[heater_no_period]]{% endif %} |
+| [[heater_saved]] | {{ m(state_attr(e, 'saved_total')) }} ([[heater_month]] {{ m(state_attr(e, 'saved_month')) }}) |
+| [[heater_energy]] | {{ state_attr(e, 'kwh_total') }} kWh{% if state_attr(e, 'estimated') %} ([[heater_estimated]]){% endif %} |
+{% if state_attr(e, 'until') %}| [[heater_until]] | {{ clock(state_attr(e, 'until')) }} |
+{% endif %}{% if state_attr(e, 'battery') %}| [[heater_battery]] | {% if state_attr(e, 'battery') == 'held' %}[[heater_battery_held]]{% else %}[[heater_battery_not_held]]{% endif %} |
+{% endif %}"""
+
 MOULD = """\
 {% set e = '<<mould>>' %}{% set level = state_attr(e, 'level') %}
 {% if level == 'high' %}**[[mould_status_high]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_high]]{% elif level == 'elevated' %}**[[mould_status_elevated]]** ({{ state_attr(e, 'room') }}, {{ states(e) }} %): [[mould_advice_elevated]]{% elif level == 'ok' %}[[mould_status_ok]]{% else %}[[mould_status_unknown]]{% endif %}
@@ -546,6 +593,14 @@ MOULD = """\
 # the night's settings that are shown with its analysis too
 SETBACK_ENTITIES = (("number", "min_saving"), ("number", "max_setback"), ("number", "min_room_temperature"))
 # the Settings view: groups (title, icon) of sections (heading, icon, "Read more", entities)
+HEATER_SETTINGS = (
+    ("switch", "extra_heater"),
+    ("number", "heater_margin"),
+    ("number", "heater_run_minutes"),
+    ("number", "heater_pause_minutes"),
+    ("number", "heater_max_temperature"),
+    ("switch", "heater_hold_battery"),
+)
 SETTINGS_GROUPS = (
     (
         "group_times",
@@ -566,6 +621,12 @@ SETTINGS_GROUPS = (
         (
             ("section_control", "mdi:thermostat-auto", "easy_control", (("switch", "control_thermostats"), ("switch", "room_regulation"))),
             ("section_night", "mdi:weather-night", "easy_night", (("select", "night_mode"), ("number", "min_room_temperature"), ("select", "recovery_mode"))),
+            (
+                "section_cold_snap",
+                "mdi:snowflake-alert",
+                "easy_cold_snap",
+                (("switch", "cold_snap"), ("number", "cold_snap_temperature"), ("number", "cold_snap_setback")),
+            ),
             ("section_in_time", "mdi:clock-check-outline", "easy_in_time", (("switch", "preheat"), ("switch", "early_stop"))),
             (
                 "section_by_hand",
@@ -579,6 +640,7 @@ SETTINGS_GROUPS = (
                 "easy_summer",
                 (("switch", "summer_stop"), ("number", "summer_temperature"), ("switch", "window_drop_lowers"), ("switch", "valve_exercise")),
             ),
+            ("section_heater", "mdi:heat-wave", "easy_heater_settings", HEATER_SETTINGS),
         ),
     ),
     (
@@ -655,6 +717,7 @@ def _overview(
         _read_more(texts, "easy_status"),
         # the tiles are made from the rows, so what they are about is among them
         *_status([sensors.get("indoor_temperature"), sensors.get("night_setback"), advice, sensors.get("lowering_saved")], own=True, insights=True),
+        *_status([sensors.get("comfort")], own=True),
         *_status([plant.get("outdoor")]),
     ]
     if sensors.get("problems"):
@@ -666,6 +729,10 @@ def _overview(
     if any(control) or climates:
         rows = [*_status([*control, sensors.get("weekly_plan")], own=True), *_status(climates, own=True)]
         sections.append(_section([_heading(texts["section_control"], "mdi:thermostat-auto"), _read_more(texts, "easy_house"), *rows]))
+    for index, room in enumerate(room for room in rooms if room.get("heater")):
+        table = _markdown(_fill(HEATER, texts, entity=room["heater"], currency=values["currency"]))
+        text = [_read_more(texts, "easy_heater")] if index == 0 else []
+        sections.append(_section([_heading(f"{texts['section_heater']}: {room['name']}", "mdi:heat-wave"), *text, *_status([room["heater"]], own=True), table]))
     if sensors.get("lowering_saved"):
         sections.append(_section([_heading(texts["section_history"], "mdi:history"), _read_more(texts, "easy_history"), _markdown(_fill(HISTORY, texts, **values))], 2))
     return sections
@@ -763,6 +830,11 @@ def _analysis(
     if heat_loss := sensors.get("heat_loss_coefficient"):
         # the graph has its own title
         model_sections.append(_section([_energy_chart(texts, heat_loss)], 2))
+    if sensors.get("comfort"):
+        model_sections.append(_section([_heading(texts["section_prediction"], "mdi:chart-timeline-variant", "subtitle"), _read_more(texts, "help_prediction"), _markdown(_fill(PREDICTION, texts, **values))], 2))
+    comfort_cards = []
+    if sensors.get("comfort"):
+        comfort_cards = [_heading(texts["section_comfort"], "mdi:emoticon-outline", "subtitle"), _read_more(texts, "help_comfort"), *_status([sensors["comfort"]], own=True), _markdown(_fill(COMFORT_HOUSE, texts, **values))]
 
     rooms_cards = [_heading(texts["section_rooms"], "mdi:floor-plan"), _read_more(texts, "help_rooms")]
     if sensors.get("mould_risk"):
@@ -770,6 +842,8 @@ def _analysis(
     room_sections = []
     for room in rooms:
         cards = [_heading(room["name"], "mdi:door", "subtitle"), _markdown(_fill(ROOM, texts, **values, area=room[ROOM_AREA]))]
+        if sensors.get("comfort"):
+            cards.append(_markdown(_fill(COMFORT_ROOM, texts, **values, area=room[ROOM_AREA])))
         if chart := _room_chart(texts, room, unit):
             cards.append(chart)
         cards += _status(room.get("control", []), own=True)
@@ -781,6 +855,7 @@ def _analysis(
         *group("section_plant", "mdi:radiator", *plant_sections),
         *group("section_setback", "mdi:weather-night", *nights, text="help_setback"),
         *group("section_model", "mdi:home-analytics", *model_sections, text="help_model"),
+        *([_section(comfort_cards, 2)] if comfort_cards else []),
         _section(rooms_cards, COLUMNS),
         *room_sections,
         *group(
@@ -788,6 +863,7 @@ def _analysis(
             "mdi:information-outline",
             _section([_heading(texts["section_control"], "mdi:thermostat-auto", "subtitle"), _read_more(texts, "help_control")]),
             _section([_heading(texts["section_automation"], "mdi:calendar-sync", "subtitle"), _read_more(texts, "help_automation")]),
+            *([_section([_heading(texts["section_heater"], "mdi:heat-wave", "subtitle"), _read_more(texts, "help_heater")])] if any(room.get("heater") for room in rooms) else []),
             _section([_heading(texts["view_settings"], "mdi:cog", "subtitle"), _read_more(texts, "help_settings")]),
         ),
     ]
@@ -826,6 +902,7 @@ def build_dashboard(
         "return_excess": sensors.get("return_excess") or "",
         "problems": sensors.get("problems") or "",
         "saved": sensors.get("lowering_saved") or "",
+        "comfort": sensors.get("comfort") or "",
         "currency": currency,
     }
     views = [
@@ -942,7 +1019,8 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
             ]
             for items in (ROOM_ENTITIES, ROOM_SETTINGS)
         )
-        rooms.append({**room, "name": area.name if area else room[ROOM_AREA], "control": own, "settings": settings})
+        heater = registry.async_get_entity_id("sensor", DOMAIN, room_unique_id(entry.entry_id, room[ROOM_AREA], "heater"))
+        rooms.append({**room, "heater": heater, "name": area.name if area else room[ROOM_AREA], "control": own, "settings": settings})
     texts = await hass.async_add_executor_job(load_texts, dashboard_language(hass.config.language))
     debug = hass.states.get(DEBUG_BUTTON_SWITCH) is not None
     generated = build_dashboard(texts, sensors, plant, rooms, hass.config.currency, options[CONF_CONTROL_MODE], debug, hass.config.units.temperature_unit)

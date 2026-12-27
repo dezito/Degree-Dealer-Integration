@@ -31,8 +31,8 @@ OVERRIDE_CHANGE = "next_change"
 OVERRIDE_HOURS = "hours"
 OVERRIDE_KEEP = "until_resumed"
 OVERRIDE_MODES = (OVERRIDE_CHANGE, OVERRIDE_HOURS, OVERRIDE_KEEP)
-# parts of the plan for the whole house: a change by hand from before waits while they last
-HOUSE_REASONS = ("away", "holiday", "summer", "off")
+# plans (the first part of Plan.key) with nobody to heat for, or no heating: a change by hand from before waits while they last
+HOUSE_REASONS = ("away", "room_away", "holiday", "summer", "off")
 
 FROST = 7.0  # °C sent while a window is open or the room is switched off
 TARGET_MIN, TARGET_MAX = 5.0, 30.0
@@ -97,6 +97,9 @@ class ThermostatState:
     confirmed: bool = False
     confirmed_at: str | None = None
     frost_at: str | None = None
+    # sent for a window its contact no longer tells about, not as the room's target: a change from it is the
+    # temperature wished for, and the target is sent at once when the window is closed
+    held: bool = False
     # what it may still show until it has taken what was sent: the setpoints before it
     pending: list[float] = field(default_factory=list)
     tries: int = 0
@@ -178,8 +181,13 @@ class RoomControl:
     regulated_at: str | None = None
     paused_at: str | None = None  # the regulation's last pause (a window)
     thermostats: dict[str, ThermostatState] = field(default_factory=dict)
+    # K below the target each thermostat is set while an extra heat source heats the room (heat_source.hold_back)
+    backup: dict[str, float] = field(default_factory=dict)
     # the changes by hand: [ISO time, °C] (health.suggest)
     manual: list[list[Any]] = field(default_factory=list)
+    # the room's own presence entities say nobody is in it (presence_state); stored, so a restart keeps it
+    room_away: bool = False
+    room_silent_since: str | None = None
 
     @property
     def usual(self) -> float | None:
@@ -227,7 +235,7 @@ MANUAL_KEEP = 60
 def note_manual(room: RoomControl, now: datetime, target: float, reason: str) -> None:
     """Remember a change by hand while somebody lives in the house as planned, outside the night: the
     weekly plan waits until the night ends, so it could not make the change."""
-    if reason not in ("away", "holiday", "off", "night", "recovery", "night_no_setback"):
+    if reason not in ("away", "room_away", "cold_snap", "holiday", "off", "night", "recovery", "night_no_setback"):
         room.manual = [*room.manual, [now.isoformat(), round(target, 2)]][-MANUAL_KEEP:]
 
 
@@ -264,7 +272,8 @@ def hold_override(room: RoomControl, plan: Plan, now: datetime, mode: str, hours
         room.override = room.override_key = room.override_at = None
         return None
     # set while the heating rested or nobody was home: meant for then
-    if room.override_key.partition(":")[0] != plan.key.partition(":")[0] and plan.reason in HOUSE_REASONS:
+    now_for = plan.key.partition(":")[0]
+    if room.override_key.partition(":")[0] != now_for and now_for in HOUSE_REASONS:
         return None
     return room.override
 
@@ -277,11 +286,16 @@ def hold_boost(room: RoomControl, now: datetime) -> float | None:
     return room.boost
 
 
-def plan_temperature(room: RoomControl, level: Level, floor: float | None) -> float:
-    """The weekly plan's temperature in this room; the away one never below the mould limit."""
+def plan_temperature(room: RoomControl, level: Level, floor: float | None, cold: float | None = None) -> float:
+    """The weekly plan's temperature in this room; the away one never below the mould limit, and during a
+    cold spell (cold: the cold snap's setback, K) not further below that day's own temperature."""
     offset = room.offset or 0.0
     day, temperature = (clamp(value + offset, TARGET_MIN, TARGET_MAX) for value in (level.day, level.temperature))
-    return max(temperature, min(floor, day)) if level.away and floor is not None else temperature
+    if level.away and floor is not None:
+        temperature = max(temperature, min(floor, day))
+    if level.away and cold is not None:
+        temperature = max(temperature, day - cold)
+    return temperature
 
 
 def hold_floor(room: RoomControl, floor: float | None, now: datetime, keep: bool = False) -> float | None:
@@ -311,6 +325,7 @@ def plan_room(
     ahead: tuple[Level, str] | None = None,
     summer: bool = False,
     morning: Level | None = None,
+    cold: float | None = None,
 ) -> Plan:
     """The target the plan gives a room now.
 
@@ -319,14 +334,17 @@ def plan_room(
     floor: the lowest temperature without mould. ahead: what the weekly plan gives next, and why it is
     used before its time. summer: the heating is stopped.
     The night sets back from what the evening had, so its economics and its start of heating are the
-    ones that were worked out.
+    ones that were worked out. cold: during a cold spell the most an away period (weekly or presence) is lowered, K;
+    None without one (and during a holiday).
     """
     if not room.enabled:
         return Plan(FROST, "off", "off")
     if summer:
         # a change by hand ends with the plan's next change, as at any other time
         return Plan(FROST, "summer", f"summer:{_day_key(level) if night is None else night.start.isoformat()}")
-    base = plan_temperature(room, level, floor)
+    plain = plan_temperature(room, level, floor)
+    base = plan_temperature(room, level, floor, cold)
+    cold_raised = base > plain + 1e-9
     setback = night is not None and night.depth > 0 and night.recovery_start is not None
     night_low = base
     if setback:
@@ -340,12 +358,16 @@ def plan_room(
         night_low = min(base, max(limits))
     lowered = night_low if setback and now < night.recovery_start else base
     if away is not None:
-        # never warmer than the plan with somebody home, the night's setback included
-        return Plan(min(lowered, max(away, floor) if floor is not None else away), away_reason, away_reason)
+        # never warmer than the plan with somebody home, the night's setback included; a cold spell keeps it
+        # within the setback of the day temperature
+        reason = away_reason
+        if cold is not None and away < (kept := clamp(level.day + (room.offset or 0.0), TARGET_MIN, TARGET_MAX) - cold):
+            away, reason = kept, "cold_snap"
+        return Plan(min(lowered, max(away, floor) if floor is not None else away), reason, away_reason)
     if ahead is not None:
         # the key of what comes next: a change by hand now lasts through the change itself
         following, reason = ahead
-        return Plan(plan_temperature(room, following, floor), reason, _day_key(following), recovering=reason == "preheat")
+        return Plan(plan_temperature(room, following, floor, cold), reason, _day_key(following), recovering=reason == "preheat")
     if night is not None:
         key = f"night:{night.start.isoformat()}"
         if not setback:
@@ -353,8 +375,10 @@ def plan_room(
         if now < night.recovery_start:
             return Plan(lowered, "night", key)
         # to what the morning is meant to be, which may be more or less than the evening had, but not below the night's
-        wanted = base if morning is None else max(night_low, plan_temperature(room, morning, floor))
+        wanted = base if morning is None else max(night_low, plan_temperature(room, morning, floor, cold))
         return Plan(wanted, "recovery", key, recovering=True)
+    if cold_raised:
+        return Plan(base, "cold_snap", _day_key(level))
     return Plan(base, "away_period" if level.away else "day", _day_key(level))
 
 
@@ -533,3 +557,25 @@ def is_away(entity_id: str, state: str) -> bool | None:
     if entity_id.startswith(("person.", "device_tracker.")):
         return state != "home"
     return state in ("off", "not_home")
+
+
+def presence_state(
+    was_away: bool, silent_since: datetime | None, flags: list[bool | None], changed: datetime | None, now: datetime
+) -> tuple[bool, datetime | None, bool]:
+    """The rule for the house and for a room alike: one at home is enough; away only when every presence
+    entity answers away and has been so for AWAY_DELAY; no answer keeps the last state, and for
+    PRESENCE_SILENT it counts as home. flags: is_away of each entity (None: no answer); changed: the newest
+    change of the answering ones. Returns (away, silent_since, somebody answers home)."""
+    if not flags:
+        return False, None, False
+    gone = False if False in flags else None if None in flags else True
+    away = was_away
+    if gone is False:
+        away = False
+    elif gone and changed is not None and now - changed >= AWAY_DELAY:
+        away = True
+    # no answer, or not gone for long: as it was (a restart must not call the house home or away)
+    silent = (silent_since or now) if gone is None else None
+    if silent is not None and now - silent >= PRESENCE_SILENT:
+        away = False
+    return away, silent, gone is False

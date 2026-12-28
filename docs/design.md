@@ -591,6 +591,18 @@ Shown only, never used by the advice or the plan:
 - The night curve: `simulate_setback(..., curve=[])` fills the predicted room temperature of the
   planned depth; the plan keeps it every 30 minutes over the night, and only the newest finished
   night keeps its curve (storage does not grow with the nights).
+- The next 24 hours (`outlook.py`, the weekly plan sensor's `next_24h`, worked out at the end of
+  each `controller.async_update`, not at each state write): `control.plan_room` for
+  the house (offset 0, no mould limit) every 5 minutes, stepped in UTC, and at each exact change
+  (the nights, the recovery start, the away periods, midnight, the holiday's end), with the
+  inputs `controller.async_update` puts together. Only what is known now: the night plan fixed or
+  previewed for the coming or running night (a later night has no setback, `night_unplanned`),
+  the house mode with the holiday ended its heat-up lead before its end, a cold spell and the
+  summer stop as they are now, and the preheat at the house's learnt rate from the plan's own
+  temperature (its earliest start). Not presence (not known ahead), not a day off found only on
+  that day, and not an early stop (it needs the rooms' temperatures): those can make a room cooler
+  than shown, and a room's offset and mould limit
+  move it from the house's value. Shown only: nothing is controlled by it.
 
 ## Design rules
 

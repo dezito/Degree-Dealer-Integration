@@ -175,11 +175,25 @@
       "heater_taken": "The extra heat source is already used as a thermostat or in another room.",
       "plant_sensors_required": "District heating needs both the supply and the return sensor.",
       "valve_twice": "The valve is already used in another room.",
-      "own_entity": "One of Degree Dealer's own entities is chosen. Choose the one of the heating controller or the boiler."
+      "own_entity": "One of Degree Dealer's own entities is chosen. Choose the one of the heating controller or the boiler.",
+      "boiler_taken": "The boiler switch is already a room's extra heat source. Choose another one, or take it out of the room first."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Choose what to change. Only that page is shown, and what you change on it is saved. If you choose another heat source, the meter data and economy pages follow; the first extra heat source in the house brings the economy page for the price of power.",
+        "menu_options": {
+          "plant": "Heating plant",
+          "rooms": "Rooms",
+          "meter": "Meter data",
+          "economy": "Economy and setback",
+          "control": "Thermostat control",
+          "dashboard": "Dashboard",
+          "all": "All pages, one after another"
+        }
+      },
       "plant": {
         "title": "Heating plant",
         "description": "The sensors of your heating controller, and what it can control. Directly connected district heating can usually only limit the return temperature; a mixing loop, heat exchanger, boiler or heat pump controls the supply.",
@@ -347,7 +361,8 @@
       "heater_taken": "The extra heat source is already used as a thermostat or in another room.",
       "plant_sensors_required": "District heating needs both the supply and the return sensor.",
       "valve_twice": "The valve is already used in another room.",
-      "own_entity": "One of Degree Dealer's own entities is chosen. Choose the one of the heating controller or the boiler."
+      "own_entity": "One of Degree Dealer's own entities is chosen. Choose the one of the heating controller or the boiler.",
+      "boiler_taken": "The boiler switch is already a room's extra heat source. Choose another one, or take it out of the room first."
     }
   },
   "selector": {

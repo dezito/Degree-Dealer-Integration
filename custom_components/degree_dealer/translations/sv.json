@@ -175,11 +175,25 @@
       "heater_taken": "Den extra värmekällan används redan som termostat eller i ett annat rum.",
       "plant_sensors_required": "Fjärrvärme kräver både framlednings- och retursensorn.",
       "valve_twice": "Ventilen används redan i ett annat rum.",
-      "own_entity": "En av Degree Dealers egna entiteter är vald. Välj värmeregulatorns eller pannans."
+      "own_entity": "En av Degree Dealers egna entiteter är vald. Välj värmeregulatorns eller pannans.",
+      "boiler_taken": "Pannans brytare är redan ett rums extra värmekälla. Välj en annan, eller ta först bort den från rummet."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Välj vad du vill ändra. Bara den sidan visas, och det du ändrar där sparas. Väljer du en annan värmekälla följer sidorna för mätardata och ekonomi med; husets första extra värmekälla tar med ekonomisidan för elpriset.",
+        "menu_options": {
+          "plant": "Värmeanläggning",
+          "rooms": "Rum",
+          "meter": "Mätardata",
+          "economy": "Ekonomi och sänkning",
+          "control": "Termostatstyrning",
+          "dashboard": "Instrumentpanel",
+          "all": "Alla sidor efter varandra"
+        }
+      },
       "plant": {
         "title": "Värmeanläggning",
         "description": "Sensorerna för din värmestyrning, och vad den kan styra. Direktansluten fjärrvärme kan oftast bara begränsa returtemperaturen; en blandningsslinga, värmeväxlare, panna eller värmepump styr framledningen.",
@@ -347,7 +361,8 @@
       "heater_taken": "Den extra värmekällan används redan som termostat eller i ett annat rum.",
       "plant_sensors_required": "Fjärrvärme kräver både framlednings- och retursensorn.",
       "valve_twice": "Ventilen används redan i ett annat rum.",
-      "own_entity": "En av Degree Dealers egna entiteter är vald. Välj värmeregulatorns eller pannans."
+      "own_entity": "En av Degree Dealers egna entiteter är vald. Välj värmeregulatorns eller pannans.",
+      "boiler_taken": "Pannans brytare är redan ett rums extra värmekälla. Välj en annan, eller ta först bort den från rummet."
     }
   },
   "selector": {

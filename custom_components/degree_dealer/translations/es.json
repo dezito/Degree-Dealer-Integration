@@ -175,11 +175,25 @@
       "heater_taken": "La fuente de calor extra ya se usa como termostato o en otra habitación.",
       "plant_sensors_required": "La calefacción urbana necesita los sensores de impulsión y de retorno.",
       "valve_twice": "La válvula ya se usa en otra habitación.",
-      "own_entity": "Se ha elegido una entidad propia de Degree Dealer. Elige la del regulador de calefacción o la de la caldera."
+      "own_entity": "Se ha elegido una entidad propia de Degree Dealer. Elige la del regulador de calefacción o la de la caldera.",
+      "boiler_taken": "El interruptor de la caldera ya es la fuente de calor adicional de una habitación. Elige otro o quítalo primero de la habitación."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Elige qué quieres cambiar. Solo se muestra esa página, y lo que cambies en ella se guarda. Si eliges otra fuente de calor, siguen las páginas de datos del contador y de economía; la primera fuente de calor adicional de la casa añade la página de economía para el precio de la electricidad.",
+        "menu_options": {
+          "plant": "Planta de calefacción",
+          "rooms": "Habitaciones",
+          "meter": "Datos del contador",
+          "economy": "Economía y reducción",
+          "control": "Control de los termostatos",
+          "dashboard": "Panel",
+          "all": "Todas las páginas, una tras otra"
+        }
+      },
       "plant": {
         "title": "Planta de calefacción",
         "description": "Los sensores de tu controlador de calefacción, y lo que puede controlar. La calefacción urbana conectada directamente normalmente solo permite limitar la temperatura de retorno; un circuito de mezcla, un intercambiador, una caldera o una bomba de calor controla la impulsión.",
@@ -347,7 +361,8 @@
       "heater_taken": "La fuente de calor extra ya se usa como termostato o en otra habitación.",
       "plant_sensors_required": "La calefacción urbana necesita los sensores de impulsión y de retorno.",
       "valve_twice": "La válvula ya se usa en otra habitación.",
-      "own_entity": "Se ha elegido una entidad propia de Degree Dealer. Elige la del regulador de calefacción o la de la caldera."
+      "own_entity": "Se ha elegido una entidad propia de Degree Dealer. Elige la del regulador de calefacción o la de la caldera.",
+      "boiler_taken": "El interruptor de la caldera ya es la fuente de calor adicional de una habitación. Elige otro o quítalo primero de la habitación."
     }
   },
   "selector": {

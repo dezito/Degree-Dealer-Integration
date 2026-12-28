@@ -346,6 +346,27 @@
     "section_boiler": "Chaudière",
     "easy_boiler": "**Commander la chaudière** allume la chaudière quand une pièce a besoin de chaleur et l'éteint quand aucune n'en a besoin. Il faut un interrupteur de chaudière choisi sous Configurer. C'est désactivé jusqu'à ce que vous l'activiez.\n\nLa marche et la pause les plus courtes évitent des démarrages et arrêts incessants. **Chaudière quand Degree Dealer s'arrête** est l'état où reste l'interrupteur quand Home Assistant s'arrête. Si Home Assistant plante, l'interrupteur reste tel quel : la chaudière doit avoir son propre thermostat. Désactivez la commande avant un entretien de la chaudière.",
     "history_setpoint": "Consigne",
-    "history_setback": "abaissement nocturne"
+    "history_setback": "abaissement nocturne",
+    "section_outlook": "Les prochaines 24 heures",
+    "easy_outlook": "Ce que Degree Dealer a prévu pour la maison à partir de maintenant : la température de jour et les périodes d'absence du programme hebdomadaire, l'abaissement de la nuit et quand le chauffage repart, et la mise en chauffe avant que le programme change (montrée au plus tôt : une pièce déjà plus chaude commence plus tard). **Absent** et **Vacances** gardent la maison plus basse ; des vacances se terminent assez tôt pour que la maison soit chaude à leur fin. Pendant une vague de froid, une période d'absence est moins abaissée, et tant que le chauffage est arrêté pour l'été, la température est -. Ce sont les températures de la maison : chaque pièce les suit avec son propre décalage (en vacances, toutes les pièces ont la température de vacances), et aucune n'est réglée sous sa limite de moisissure.\n\nSeul ce qui est connu maintenant y figure. L'abaissement de cette nuit est *provisoire* jusqu'à ce qu'il soit fixé dans l'heure qui précède la nuit, et une nuit suivante reçoit aussi son plan à ce moment-là. On ne sait pas à l'avance si quelqu'un rentre ou part : quand personne n'est là, c'est indiqué sous le tableau, comme lorsque **Commander les thermostats** est désactivé et que le plan n'est pas envoyé aux thermostats. Un jour de congé demain n'est pas connu à l'avance non plus, et avec **Arrêt anticipé** activé le chauffage peut s'arrêter jusqu'à deux heures avant une température plus basse.",
+    "outlook_none": "Pas encore de plan.",
+    "outlook_when": "Quand",
+    "outlook_temperature": "Température",
+    "outlook_what": "Pourquoi",
+    "outlook_tomorrow": "Demain",
+    "outlook_preview": "provisoire",
+    "outlook_nobody_home": "Personne n'est à la maison : la maison est maintenue à la température d'absence jusqu'au retour de quelqu'un. Le plan ci-dessus vaut quand quelqu'un est là.",
+    "outlook_not_applied": "**Commander les thermostats** est désactivé : le plan n'est pas envoyé aux thermostats.",
+    "plan_day": "Jour",
+    "plan_away_period": "Période d'absence",
+    "plan_preheat": "Mise en chauffe avant le changement",
+    "plan_night": "Abaissement de nuit",
+    "plan_night_no_setback": "Nuit, sans abaissement",
+    "plan_night_unplanned": "Nuit, pas encore planifiée",
+    "plan_recovery": "Mise en chauffe après la nuit",
+    "plan_away": "Absent",
+    "plan_holiday": "Vacances",
+    "plan_cold_snap": "Moins abaissé à cause du froid",
+    "plan_summer": "Chauffage arrêté pour l'été"
   }
 }

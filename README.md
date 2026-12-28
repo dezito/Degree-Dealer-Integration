@@ -73,7 +73,11 @@ Add **Degree Dealer** under *Settings → Devices & services*. The flow asks for
    and every option of the control, are on the dashboard's settings page and as entities.
 6. **Dashboard**: whether to add the Degree Dealer dashboard to the sidebar.
 
-Everything here can be changed later under *Configure*.
+Everything here can be changed later under *Configure*. It opens a menu with these pages: choose one,
+and only that page is shown and saved (*All pages, one after another* goes through them as above).
+Choosing another heat source on the heating plant's page brings the meter data and economy pages,
+since its heat per unit and fuel price are asked again; the house's first extra heat source, chosen on
+a room's page, brings the economy page for the price of power.
 
 ## Heat sources
 
@@ -145,7 +149,8 @@ The first two pages are short and in plain words; everything behind them is on t
 
 - **Overview**: a graph of the last 4 days (outdoor, indoor, heat demand and the nights), tonight's setback and the
   advice for the heating plant in two boxes, what the lower temperatures have saved this year, what looks wrong with
-  the radiators and thermostats with suggested changes to the weekly plan, the thermostat control (the
+  the radiators and thermostats with suggested changes to the weekly plan, the next 24 hours (what the plan gives the
+  house from now on: day, away periods, tonight's setback and heat-up, a holiday; see *Weekly plan* below), the thermostat control (the
   *Control thermostats* switch, the house mode, the holiday's end and each room), and the history: the last 10 days'
   heat, its cost, what it would have cost without lowering the temperature and the saving, with older days and all
   months folded away.
@@ -207,7 +212,7 @@ with your own supply, return and outdoor sensors as options.
 | Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick) Only administrators (and automations that run by themselves) can switch it. |
 | Saved by lower temperatures | Estimate of what the lower temperatures (night, away, holiday) have saved this year, less the extra return tariff of heating back up. Attributes `year`, `total` and `months` (the last 24): `kwh`, `cost`, `cost_without`, `saved_cost`, `saved_kwh`, `percent`, `days` (of the meter) and `counted` (days with a known saving), `estimated` (those of them from before the recorded states), `assumed` (those with the rougher estimate, ≈); `history`: the last 60 days, also with `setpoint_mean` (what the thermostats were set to), `setpoint_drop` (how far they were lowered) and `setpoint_assumed` (the usual ones, not that day's) |
 | Cost without lowering | What this year's heat would have cost with the rooms at their day temperature all the time; days without a known saving count as nothing saved |
-| Weekly plan | What the house's plan gives now (`day`, `night` or `away`). Attribute `week`: the plan, as the action `degree_dealer.set_weekly_plan` takes it |
+| Weekly plan | What the house's plan gives now (`day`, `night` or `away`). Attribute `week`: the plan, as the action `degree_dealer.set_weekly_plan` takes it. Attribute `next_24h`: what the control gives the house from now for 24 hours, by its own rules and before each room's offset and mould limit, one row per stretch: `start`, `end`, `temperature` (in the house's unit) and `reason` (`day`, `away_period`, `preheat`, `night`, `night_no_setback`, `night_unplanned` for a night still to come without a plan, `recovery`, `away`, `holiday`, `cold_snap`, `summer`), and `fixed` (false for a night whose plan is only a preview). Only what is known now: the house mode with the holiday's end, a cold spell and the summer stop as they are; not whether somebody comes or goes (`nobody_home`: the presence holds the house lower now), not a day off the workday sensor tells of only that day, and no early stop (it needs the rooms' temperatures). The heating up before a change is shown at its earliest (from the plan's own temperature, at the house's heat-up rate: a warmer room starts later), and heating up in half-degree steps is shown with the temperature it heats up to. Worked out with each update of the control. `applied`: whether the thermostats are controlled. None of these is recorded |
 | Settings (numbers, times, selects and switches) | The weekly plan's times and temperatures for each weekday, the options of the control, the messages, the setback's limits, prices, the plant's limits and mode, and per room whether its thermostats are controlled and whether it is kept out of the advice, for administrators. What is also under *Configure* has the same value in both places. A change applies at once; a night already fixed keeps its plan; if the night's times change while it runs, its heat-up moves with them |
 
 ## Controlling the thermostats

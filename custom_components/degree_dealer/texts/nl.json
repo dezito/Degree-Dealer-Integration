@@ -346,6 +346,27 @@
     "section_boiler": "Ketel",
     "easy_boiler": "**Ketel regelen** zet de ketel aan als een kamer warmte nodig heeft, en uit als geen enkele dat heeft. Daarvoor moet onder Configureren een schakelaar van de ketel zijn gekozen. Het staat uit tot je het aanzet.\n\nDe kortste draaitijd en pauze voorkomen dat de ketel steeds start en stopt. **Ketel als Degree Dealer stopt** is de stand waarin de schakelaar blijft als Home Assistant stopt. Crasht Home Assistant, dan blijft de schakelaar zoals hij was: de ketel moet een eigen thermostaat hebben. Zet de regeling uit voor onderhoud aan de ketel.",
     "history_setpoint": "Setpoint",
-    "history_setback": "nachtverlaging"
+    "history_setback": "nachtverlaging",
+    "section_outlook": "De komende 24 uur",
+    "easy_outlook": "Wat Degree Dealer vanaf nu voor het huis heeft gepland: de dagtemperatuur en de afwezigheden van het weekplan, de verlaging van de nacht en wanneer de verwarming weer start, en het opwarmen voordat het plan wisselt (zo vroeg getoond als het kan beginnen: een ruimte die al warmer is, begint later). **Afwezig** en **Vakantie** houden het huis lager; een vakantie eindigt zo vroeg dat het huis warm is als ze afloopt. Tijdens een koudeperiode wordt een afwezigheid minder verlaagd, en zolang de verwarming voor de zomer gestopt is, staat er bij de temperatuur -. Dit zijn de temperaturen van het huis: elke ruimte volgt ze met haar eigen verschuiving (op vakantie hebben alle ruimtes de vakantietemperatuur), en geen enkele wordt onder haar schimmelgrens gezet.\n\nAlleen wat nu bekend is, staat erin. De verlaging van vannacht is *voorlopig* tot ze in het uur voor de nacht wordt vastgelegd, en een latere nacht krijgt zijn plan ook pas dan. Of iemand thuiskomt of vertrekt, is vooraf niet bekend: is er nu niemand thuis, dan staat dat onder de tabel, net als wanneer **Thermostaten bedienen** uit staat en het plan niet naar de thermostaten gaat. Een vrije dag morgen is vooraf ook niet bekend, en met **Eerder stoppen** aan kan de verwarming tot twee uur voor een lagere temperatuur stoppen.",
+    "outlook_none": "Nog geen plan.",
+    "outlook_when": "Wanneer",
+    "outlook_temperature": "Temperatuur",
+    "outlook_what": "Waarom",
+    "outlook_tomorrow": "Morgen",
+    "outlook_preview": "voorlopig",
+    "outlook_nobody_home": "Er is nu niemand thuis: het huis blijft op de afwezigheidstemperatuur tot iemand thuiskomt. Het plan hierboven geldt als er iemand thuis is.",
+    "outlook_not_applied": "**Thermostaten bedienen** staat uit: het plan wordt niet naar de thermostaten gestuurd.",
+    "plan_day": "Dag",
+    "plan_away_period": "Afwezigheid",
+    "plan_preheat": "Opwarmen voordat het plan wisselt",
+    "plan_night": "Nachtverlaging",
+    "plan_night_no_setback": "Nacht, niet verlaagd",
+    "plan_night_unplanned": "Nacht, nog niet gepland",
+    "plan_recovery": "Opwarmen na de nacht",
+    "plan_away": "Afwezig",
+    "plan_holiday": "Vakantie",
+    "plan_cold_snap": "Minder verlaagd door de kou",
+    "plan_summer": "Verwarming gestopt voor de zomer"
   }
 }

@@ -346,6 +346,27 @@
     "section_boiler": "Panna",
     "easy_boiler": "**Styr pannan** slår på pannan när ett rum behöver värme och stänger av den när inget gör det. Det kräver att pannans brytare är vald under Konfigurera, och är avstängt tills du slår på det.\n\nKortaste körtid och paus hindrar pannan från att starta och stoppa hela tiden. **Pannan när Degree Dealer stoppar** är läget brytaren lämnas i när Home Assistant stoppar. Om Home Assistant kraschar står brytaren kvar som den var: pannan måste ha en egen termostat. Stäng av styrningen före service på pannan.",
     "history_setpoint": "Börvärde",
-    "history_setback": "nattsänkning"
+    "history_setback": "nattsänkning",
+    "section_outlook": "De närmaste 24 timmarna",
+    "easy_outlook": "Vad Degree Dealer har planerat för huset från och med nu: veckoplanens dagtemperatur och borta-perioder, nattens sänkning och när värmen startar igen, och uppvärmningen innan planen ändras (visad så tidigt den kan börja: ett rum som redan är varmare börjar senare). **Borta** och **Semester** håller huset lägre; en semester slutar så tidigt att huset är varmt när den tar slut. Under en köldperiod sänks en borta-period mindre, och medan värmen är stoppad för sommaren står temperaturen som -. Det är husets temperaturer: varje rum följer dem med sin egen förskjutning (på semester har alla rum semestertemperaturen), och inget sätts under sin mögelgräns.\n\nBara det som är känt nu finns med. Nattens sänkning är *preliminär* tills den läggs fast timmen före natten, och en senare natt får också sin plan först då. Om någon kommer hem eller går är inte känt i förväg: är ingen hemma nu står det under tabellen, liksom när **Styr termostaterna** är avstängd och planen inte skickas till termostaterna. En ledig dag i morgon är inte heller känd i förväg, och med **Stoppa i förtid** påslagen kan värmen stoppa upp till två timmar före en lägre temperatur.",
+    "outlook_none": "Ingen plan ännu.",
+    "outlook_when": "När",
+    "outlook_temperature": "Temperatur",
+    "outlook_what": "Varför",
+    "outlook_tomorrow": "I morgon",
+    "outlook_preview": "preliminär",
+    "outlook_nobody_home": "Ingen är hemma nu: huset hålls på borta-temperaturen tills någon kommer hem. Planen ovan gäller när någon är hemma.",
+    "outlook_not_applied": "**Styr termostaterna** är avstängd: planen skickas inte till termostaterna.",
+    "plan_day": "Dag",
+    "plan_away_period": "Borta-period",
+    "plan_preheat": "Uppvärmning innan planen ändras",
+    "plan_night": "Nattsänkning",
+    "plan_night_no_setback": "Natt, inte sänkt",
+    "plan_night_unplanned": "Natt, inte planerad än",
+    "plan_recovery": "Uppvärmning efter natten",
+    "plan_away": "Borta",
+    "plan_holiday": "Semester",
+    "plan_cold_snap": "Sänkt mindre på grund av kylan",
+    "plan_summer": "Värmen stoppad för sommaren"
   }
 }

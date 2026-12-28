@@ -346,6 +346,27 @@
     "section_boiler": "Caldera",
     "easy_boiler": "**Controlar la caldera** la enciende cuando una habitación necesita calor y la apaga cuando ninguna lo necesita. Requiere un interruptor de la caldera elegido en Configurar, y está desactivado hasta que lo actives.\n\nEl funcionamiento y la pausa más cortos evitan que la caldera arranque y pare continuamente. **Caldera cuando Degree Dealer se detiene** es como queda el interruptor cuando Home Assistant se detiene. Si Home Assistant falla, el interruptor se queda como estaba: la caldera debe tener su propio termostato. Desactiva el control antes de una revisión de la caldera.",
     "history_setpoint": "Consigna",
-    "history_setback": "reducción nocturna"
+    "history_setback": "reducción nocturna",
+    "section_outlook": "Las próximas 24 horas",
+    "easy_outlook": "Lo que Degree Dealer ha planificado para la casa a partir de ahora: la temperatura de día y los periodos de ausencia del plan semanal, la bajada de la noche y cuándo vuelve a arrancar la calefacción, y el calentamiento antes de que cambie el plan (mostrado lo antes que puede empezar: una habitación que ya está más caliente empieza más tarde). **Fuera de casa** y **Vacaciones** mantienen la casa más baja; unas vacaciones terminan con tiempo para que la casa esté caliente a su fin. Durante una ola de frío, un periodo de ausencia se baja menos, y mientras la calefacción está parada por el verano, la temperatura aparece como -. Son las temperaturas de la casa: cada habitación las sigue con su propio desfase (en vacaciones todas tienen la temperatura de vacaciones), y ninguna se pone por debajo de su límite de moho.\n\nSolo aparece lo que se sabe ahora. La bajada de esta noche es *provisional* hasta que se fija en la hora antes de la noche, y una noche posterior también recibe su plan entonces. No se sabe de antemano si alguien llega a casa o se va: si ahora no hay nadie, se indica bajo la tabla, igual que cuando **Controlar los termostatos** está desactivado y el plan no se envía a los termostatos. Un día libre mañana tampoco se sabe de antemano, y con **Parada anticipada** activada la calefacción puede parar hasta dos horas antes de una temperatura más baja.",
+    "outlook_none": "Aún no hay plan.",
+    "outlook_when": "Cuándo",
+    "outlook_temperature": "Temperatura",
+    "outlook_what": "Por qué",
+    "outlook_tomorrow": "Mañana",
+    "outlook_preview": "provisional",
+    "outlook_nobody_home": "No hay nadie en casa: la casa se mantiene a la temperatura de ausencia hasta que alguien llegue. El plan de arriba vale para cuando hay alguien.",
+    "outlook_not_applied": "**Controlar los termostatos** está desactivado: el plan no se envía a los termostatos.",
+    "plan_day": "Día",
+    "plan_away_period": "Periodo de ausencia",
+    "plan_preheat": "Calentamiento antes de que cambie el plan",
+    "plan_night": "Bajada nocturna",
+    "plan_night_no_setback": "Noche, sin bajada",
+    "plan_night_unplanned": "Noche, aún sin planificar",
+    "plan_recovery": "Calentamiento después de la noche",
+    "plan_away": "Fuera de casa",
+    "plan_holiday": "Vacaciones",
+    "plan_cold_snap": "Bajado menos por el frío",
+    "plan_summer": "Calefacción parada por el verano"
   }
 }

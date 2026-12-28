@@ -175,11 +175,25 @@
       "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce.",
       "plant_sensors_required": "Le chauffage urbain nécessite les capteurs de départ et de retour.",
       "valve_twice": "La vanne est déjà utilisée dans une autre pièce.",
-      "own_entity": "Une entité de Degree Dealer lui-même est choisie. Choisissez celle du régulateur de chauffage ou de la chaudière."
+      "own_entity": "Une entité de Degree Dealer lui-même est choisie. Choisissez celle du régulateur de chauffage ou de la chaudière.",
+      "boiler_taken": "L'interrupteur de la chaudière est déjà la source de chaleur d'appoint d'une pièce. Choisissez-en un autre, ou retirez-le d'abord de la pièce."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Choisissez ce que vous voulez modifier. Seule cette page s'affiche, et ce que vous y modifiez est enregistré. Si vous choisissez une autre source de chaleur, les pages données du compteur et économie suivent ; la première source de chaleur d'appoint de la maison ajoute la page économie pour le prix de l'électricité.",
+        "menu_options": {
+          "plant": "Installation de chauffage",
+          "rooms": "Pièces",
+          "meter": "Données du compteur",
+          "economy": "Économie et abaissement",
+          "control": "Commande des thermostats",
+          "dashboard": "Tableau de bord",
+          "all": "Toutes les pages, l'une après l'autre"
+        }
+      },
       "plant": {
         "title": "Installation de chauffage",
         "description": "Les capteurs de votre régulateur de chauffage, et ce qu’il peut commander. Le chauffage urbain directement raccordé ne peut en général que limiter la température de retour; une boucle de mélange, un échangeur, une chaudière ou une pompe à chaleur commande le départ.",
@@ -347,7 +361,8 @@
       "heater_taken": "La source de chaleur supplémentaire sert déjà de thermostat ou dans une autre pièce.",
       "plant_sensors_required": "Le chauffage urbain nécessite les capteurs de départ et de retour.",
       "valve_twice": "La vanne est déjà utilisée dans une autre pièce.",
-      "own_entity": "Une entité de Degree Dealer lui-même est choisie. Choisissez celle du régulateur de chauffage ou de la chaudière."
+      "own_entity": "Une entité de Degree Dealer lui-même est choisie. Choisissez celle du régulateur de chauffage ou de la chaudière.",
+      "boiler_taken": "L'interrupteur de la chaudière est déjà la source de chaleur d'appoint d'une pièce. Choisissez-en un autre, ou retirez-le d'abord de la pièce."
     }
   },
   "selector": {

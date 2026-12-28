@@ -346,6 +346,27 @@
     "section_boiler": "Caldaia",
     "easy_boiler": "**Controlla la caldaia** accende la caldaia quando una stanza ha bisogno di calore e la spegne quando nessuna ne ha. Richiede un interruttore della caldaia scelto in Configura, ed è disattivato finché non lo attivi.\n\nIl funzionamento e la pausa più brevi evitano avvii e arresti continui. **Caldaia quando Degree Dealer si ferma** è come resta l'interruttore quando Home Assistant si ferma. Se Home Assistant va in crash, l'interruttore resta com'era: la caldaia deve avere il proprio termostato. Disattiva il controllo prima della manutenzione della caldaia.",
     "history_setpoint": "Setpoint",
-    "history_setback": "riduzione notturna"
+    "history_setback": "riduzione notturna",
+    "section_outlook": "Le prossime 24 ore",
+    "easy_outlook": "Cosa Degree Dealer ha previsto per la casa da adesso: la temperatura di giorno e i periodi di assenza del piano settimanale, l'abbassamento della notte e quando il riscaldamento riparte, e il riscaldamento prima che il piano cambi (mostrato al più presto: una stanza già più calda inizia più tardi). **Assente** e **Vacanza** tengono la casa più bassa; una vacanza finisce in tempo perché la casa sia calda alla sua fine. Durante un'ondata di freddo un periodo di assenza viene abbassato meno, e mentre il riscaldamento è fermo per l'estate la temperatura è -. Sono le temperature della casa: ogni stanza le segue con il proprio scostamento (in vacanza tutte le stanze hanno la temperatura di vacanza), e nessuna viene impostata sotto il suo limite di muffa.\n\nC'è solo ciò che si sa adesso. L'abbassamento di stanotte è *provvisorio* finché non viene fissato nell'ora prima della notte, e una notte successiva riceve il suo piano anch'essa solo allora. Non si sa in anticipo se qualcuno rientra o esce: se ora non c'è nessuno, è scritto sotto la tabella, come quando **Controlla i termostati** è disattivato e il piano non viene inviato ai termostati. Neanche un giorno libero domani si sa in anticipo, e con **Arresto anticipato** attivo il riscaldamento può fermarsi fino a due ore prima di una temperatura più bassa.",
+    "outlook_none": "Ancora nessun piano.",
+    "outlook_when": "Quando",
+    "outlook_temperature": "Temperatura",
+    "outlook_what": "Perché",
+    "outlook_tomorrow": "Domani",
+    "outlook_preview": "provvisorio",
+    "outlook_nobody_home": "Non c'è nessuno in casa: la casa è tenuta alla temperatura di assenza finché qualcuno non rientra. Il piano sopra vale per quando c'è qualcuno.",
+    "outlook_not_applied": "**Controlla i termostati** è disattivato: il piano non viene inviato ai termostati.",
+    "plan_day": "Giorno",
+    "plan_away_period": "Periodo di assenza",
+    "plan_preheat": "Riscaldamento prima che il piano cambi",
+    "plan_night": "Abbassamento notturno",
+    "plan_night_no_setback": "Notte, senza abbassamento",
+    "plan_night_unplanned": "Notte, non ancora pianificata",
+    "plan_recovery": "Riscaldamento dopo la notte",
+    "plan_away": "Assente",
+    "plan_holiday": "Vacanza",
+    "plan_cold_snap": "Abbassato meno per il freddo",
+    "plan_summer": "Riscaldamento fermo per l'estate"
   }
 }

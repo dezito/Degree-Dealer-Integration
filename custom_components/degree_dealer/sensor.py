@@ -481,7 +481,7 @@ class WeeklyPlanSensor(DegreeDealerAdminEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["day", "night", "away"]
-    _unrecorded_attributes = frozenset({"week"})
+    _unrecorded_attributes = frozenset({"week", "next_24h", "nobody_home", "applied"})
 
     def __init__(self, coordinator: DegreeDealerCoordinator) -> None:
         super().__init__(coordinator, "weekly_plan")
@@ -496,10 +496,26 @@ class WeeklyPlanSensor(DegreeDealerAdminEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         units = self.hass.config.units
+        control = self.coordinator.control
+        ahead = control.ahead  # worked out with each update of the control, not at each state write
         return {
             "week": show_week(
                 house_plan(self.coordinator.options), lambda value: round(units.temperature(value, UnitOfTemperature.CELSIUS), 1)
-            )
+            ),
+            # what the plan gives the house in the next 24 hours, before each room's offset (outlook.py)
+            "next_24h": [
+                {
+                    "start": dt_util.as_local(row["start"]).isoformat(),
+                    "end": dt_util.as_local(row["end"]).isoformat(),
+                    "temperature": round(units.temperature(row["temperature"], UnitOfTemperature.CELSIUS), 1),
+                    "reason": row["reason"],
+                    "fixed": row["fixed"],
+                }
+                for row in ahead["rows"]
+            ],
+            "nobody_home": ahead["nobody_home"],
+            # the thermostats are controlled: else the plan is not sent to them
+            "applied": control.enabled,
         }
 
     async def async_set_weekly_plan(self, days: dict[str, Any]) -> None:

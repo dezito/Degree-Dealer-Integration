@@ -175,11 +175,25 @@
       "heater_taken": "Den ekstra varmekilde bruges allerede som termostat eller i et andet rum.",
       "plant_sensors_required": "Fjernvarme kræver både en fremløbs- og en retursensor.",
       "valve_twice": "Ventilen bruges allerede i et andet rum.",
-      "own_entity": "Der er valgt en af Degree Dealers egne entiteter. Vælg den fra varmestyringen eller kedlen."
+      "own_entity": "Der er valgt en af Degree Dealers egne entiteter. Vælg den fra varmestyringen eller kedlen.",
+      "boiler_taken": "Kedlens kontakt er allerede et rums ekstra varmekilde. Vælg en anden, eller tag den ud af rummet først."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Vælg hvad du vil ændre. Kun den side vises, og det du ændrer på den, gemmes. Vælger du en anden varmekilde, følger siderne med målerdata og økonomi med; husets første ekstra varmekilde giver økonomisiden med prisen på strøm.",
+        "menu_options": {
+          "plant": "Varmeanlæg",
+          "rooms": "Rum",
+          "meter": "Målerdata",
+          "economy": "Økonomi og sænkning",
+          "control": "Styring af termostater",
+          "dashboard": "Dashboard",
+          "all": "Alle sider efter hinanden"
+        }
+      },
       "plant": {
         "title": "Varmeanlæg",
         "description": "Sensorerne fra din varmestyring, og hvad den kan styre. Direkte koblet fjernvarme kan som regel kun begrænse returtemperaturen; en shunt, varmeveksler, kedel eller varmepumpe styrer fremløbet.",
@@ -347,7 +361,8 @@
       "heater_taken": "Den ekstra varmekilde bruges allerede som termostat eller i et andet rum.",
       "plant_sensors_required": "Fjernvarme kræver både en fremløbs- og en retursensor.",
       "valve_twice": "Ventilen bruges allerede i et andet rum.",
-      "own_entity": "Der er valgt en af Degree Dealers egne entiteter. Vælg den fra varmestyringen eller kedlen."
+      "own_entity": "Der er valgt en af Degree Dealers egne entiteter. Vælg den fra varmestyringen eller kedlen.",
+      "boiler_taken": "Kedlens kontakt er allerede et rums ekstra varmekilde. Vælg en anden, eller tag den ud af rummet først."
     }
   },
   "selector": {

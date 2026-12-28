@@ -346,6 +346,27 @@
     "section_boiler": "Kocioł",
     "easy_boiler": "**Steruj kotłem** włącza kocioł, gdy któryś pokój potrzebuje ciepła, i wyłącza go, gdy żaden nie potrzebuje. Wymaga przełącznika kotła wybranego w konfiguracji i jest wyłączone, dopóki go nie włączysz.\n\nNajkrótsza praca i przerwa zapobiegają ciągłemu włączaniu i wyłączaniu kotła. **Kocioł, gdy Degree Dealer się zatrzyma** to stan, w którym przełącznik zostaje po zatrzymaniu Home Assistant. Po awarii Home Assistant przełącznik zostaje tak, jak był: kocioł musi mieć własny termostat. Wyłącz sterowanie przed serwisem kotła.",
     "history_setpoint": "Nastawa",
-    "history_setback": "obniżenie nocne"
+    "history_setback": "obniżenie nocne",
+    "section_outlook": "Najbliższe 24 godziny",
+    "easy_outlook": "Co Degree Dealer zaplanował dla domu od teraz: temperaturę dzienną i okresy nieobecności z planu tygodniowego, obniżenie w nocy i kiedy ogrzewanie znowu się włączy, oraz nagrzewanie przed zmianą planu (pokazane najwcześniej, jak może się zacząć: pomieszczenie, które jest już cieplejsze, zaczyna później). **Poza domem** i **Urlop** utrzymują dom niżej; urlop kończy się na tyle wcześnie, by dom był ciepły w chwili jego końca. Podczas mrozów okres nieobecności jest obniżany mniej, a gdy ogrzewanie jest zatrzymane na lato, przy temperaturze widnieje -. To są temperatury domu: każde pomieszczenie podąża za nimi z własnym przesunięciem (na urlopie wszystkie mają temperaturę urlopową) i żadne nie jest ustawiane poniżej swojej granicy pleśni.\n\nUwzględniono tylko to, co wiadomo teraz. Obniżenie tej nocy jest *wstępne*, dopóki nie zostanie ustalone w godzinie przed nocą, a późniejsza noc też dostaje swój plan dopiero wtedy. Nie wiadomo z góry, czy ktoś wróci do domu lub wyjdzie: gdy teraz nikogo nie ma, mówi o tym tekst pod tabelą, podobnie jak wtedy, gdy **Steruj termostatami** jest wyłączone i plan nie jest wysyłany do termostatów. Dzień wolny jutro też nie jest znany z góry, a gdy opcja **Wcześniejsze zatrzymanie** jest włączona, ogrzewanie może zatrzymać się do dwóch godzin przed niższą temperaturą.",
+    "outlook_none": "Jeszcze brak planu.",
+    "outlook_when": "Kiedy",
+    "outlook_temperature": "Temperatura",
+    "outlook_what": "Dlaczego",
+    "outlook_tomorrow": "Jutro",
+    "outlook_preview": "wstępnie",
+    "outlook_nobody_home": "Nikogo nie ma teraz w domu: dom jest utrzymywany w temperaturze nieobecności, aż ktoś wróci. Plan powyżej dotyczy sytuacji, gdy ktoś jest w domu.",
+    "outlook_not_applied": "**Steruj termostatami** jest wyłączone: plan nie jest wysyłany do termostatów.",
+    "plan_day": "Dzień",
+    "plan_away_period": "Okres nieobecności",
+    "plan_preheat": "Nagrzewanie przed zmianą planu",
+    "plan_night": "Obniżenie nocne",
+    "plan_night_no_setback": "Noc, bez obniżenia",
+    "plan_night_unplanned": "Noc, jeszcze nie zaplanowana",
+    "plan_recovery": "Nagrzewanie po nocy",
+    "plan_away": "Poza domem",
+    "plan_holiday": "Urlop",
+    "plan_cold_snap": "Obniżone mniej z powodu mrozu",
+    "plan_summer": "Ogrzewanie zatrzymane na lato"
   }
 }

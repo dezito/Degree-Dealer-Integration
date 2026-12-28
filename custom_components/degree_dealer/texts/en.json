@@ -346,6 +346,27 @@
     "section_boiler": "Boiler",
     "easy_boiler": "**Control the boiler** turns the boiler on when a room needs heat, and off when none does. It needs a boiler switch chosen under Configure, and is off until you turn it on.\n\nThe shortest run and pause keep the boiler from starting and stopping all the time. **Boiler when Degree Dealer stops** is what the switch is left at when Home Assistant stops. If Home Assistant crashes, the switch stays as it was: the boiler must have its own thermostat. Turn the control off before the boiler is serviced.",
     "history_setpoint": "Setpoint",
-    "history_setback": "night setback"
+    "history_setback": "night setback",
+    "section_outlook": "The next 24 hours",
+    "easy_outlook": "What Degree Dealer has planned for the house from now on: the weekly plan's day temperature and away periods, tonight's setback and when the heating starts again, and the heating up before the plan changes (shown at its earliest: a room that is already warmer starts later). **Away** and **Holiday** keep the house lower; a holiday ends early enough for the house to be warm when it ends. During a cold spell an away period is lowered less, and while the heating is stopped for the summer the temperature is -. These are the house's temperatures: each room follows them with its own offset (on a holiday every room has the holiday temperature), and none is set below its mould limit.\n\nOnly what is known now is in it. Tonight's setback is *preliminary* until it is fixed in the hour before the night, and a later night gets its plan then too. Whether somebody comes home or leaves is not known ahead: when nobody is home now, it says so below the table, as it does when **Control thermostats** is off and the plan is not sent to the thermostats. A day off tomorrow is not known ahead either, and with **Stop early** on the heating may stop up to two hours before a lower temperature.",
+    "outlook_none": "No plan yet.",
+    "outlook_when": "When",
+    "outlook_temperature": "Temperature",
+    "outlook_what": "Why",
+    "outlook_tomorrow": "Tomorrow",
+    "outlook_preview": "preliminary",
+    "outlook_nobody_home": "Nobody is home now: the house is kept at the away temperature until somebody comes home. The plan above is for when somebody is.",
+    "outlook_not_applied": "**Control thermostats** is off: the plan is not sent to the thermostats.",
+    "plan_day": "Day",
+    "plan_away_period": "Away period",
+    "plan_preheat": "Heating up before the plan changes",
+    "plan_night": "Night setback",
+    "plan_night_no_setback": "Night, not lowered",
+    "plan_night_unplanned": "Night, not planned yet",
+    "plan_recovery": "Heating up after the night",
+    "plan_away": "Away",
+    "plan_holiday": "Holiday",
+    "plan_cold_snap": "Lowered less because of the cold",
+    "plan_summer": "Heating stopped for the summer"
   }
 }

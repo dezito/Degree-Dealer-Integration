@@ -346,6 +346,27 @@
     "section_boiler": "Kattila",
     "easy_boiler": "**Ohjaa kattilaa** käynnistää kattilan, kun jokin huone tarvitsee lämpöä, ja sammuttaa sen, kun mikään ei tarvitse. Se vaatii, että kattilan kytkin on valittu määrityksissä, ja on pois päältä, kunnes otat sen käyttöön.\n\nLyhin käynti ja tauko estävät kattilaa käynnistymästä ja pysähtymästä jatkuvasti. **Kattila, kun Degree Dealer pysähtyy** on asento, johon kytkin jätetään, kun Home Assistant pysähtyy. Jos Home Assistant kaatuu, kytkin jää entiselleen: kattilassa on oltava oma termostaatti. Ota ohjaus pois päältä ennen kattilan huoltoa.",
     "history_setpoint": "Asetusarvo",
-    "history_setback": "yöpudotus"
+    "history_setback": "yöpudotus",
+    "section_outlook": "Seuraavat 24 tuntia",
+    "easy_outlook": "Mitä Degree Dealer on suunnitellut talolle tästä eteenpäin: viikko-ohjelman päivälämpötila ja poissaolojaksot, yön lasku ja milloin lämmitys alkaa taas, sekä lämmitys ennen ohjelman vaihtumista (näytetään aikaisimpana alkuna: huone, joka on jo lämpimämpi, aloittaa myöhemmin). **Poissa** ja **Loma** pitävät talon matalampana; loma päättyy niin aikaisin, että talo on lämmin sen päättyessä. Kylmän jakson aikana poissaolojaksoa lasketaan vähemmän, ja kun lämmitys on pysäytetty kesäksi, lämpötilan kohdalla on -. Nämä ovat talon lämpötiloja: jokainen huone seuraa niitä omalla siirtymällään (lomalla kaikilla huoneilla on lomalämpötila), eikä yhtäkään aseteta homerajansa alle.\n\nMukana on vain se, mikä tiedetään nyt. Tämän yön lasku on *alustava*, kunnes se lyödään lukkoon tuntia ennen yötä, ja myöhempi yö saa suunnitelmansa vasta silloin. Ei tiedetä etukäteen, tuleeko joku kotiin tai lähteekö: jos kukaan ei ole nyt kotona, se kerrotaan taulukon alla, samoin kuin silloin, kun **Ohjaa termostaatteja** on pois päältä eikä suunnitelmaa lähetetä termostaateille. Huomista vapaapäivää ei myöskään tiedetä etukäteen, ja kun **Lopeta aikaisin** on päällä, lämmitys voi pysähtyä enintään kaksi tuntia ennen matalampaa lämpötilaa.",
+    "outlook_none": "Ei vielä suunnitelmaa.",
+    "outlook_when": "Milloin",
+    "outlook_temperature": "Lämpötila",
+    "outlook_what": "Miksi",
+    "outlook_tomorrow": "Huomenna",
+    "outlook_preview": "alustava",
+    "outlook_nobody_home": "Kukaan ei ole nyt kotona: talo pidetään poissaololämpötilassa, kunnes joku tulee kotiin. Yllä oleva suunnitelma pätee, kun joku on kotona.",
+    "outlook_not_applied": "**Ohjaa termostaatteja** on pois päältä: suunnitelmaa ei lähetetä termostaateille.",
+    "plan_day": "Päivä",
+    "plan_away_period": "Poissaolojakso",
+    "plan_preheat": "Lämmitys ennen ohjelman vaihtumista",
+    "plan_night": "Yölasku",
+    "plan_night_no_setback": "Yö, ei laskettu",
+    "plan_night_unplanned": "Yö, ei vielä suunniteltu",
+    "plan_recovery": "Lämmitys yön jälkeen",
+    "plan_away": "Poissa",
+    "plan_holiday": "Loma",
+    "plan_cold_snap": "Laskettu vähemmän kylmän vuoksi",
+    "plan_summer": "Lämmitys pysäytetty kesäksi"
   }
 }

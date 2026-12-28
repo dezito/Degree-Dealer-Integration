@@ -575,6 +575,26 @@ HISTORY = """\
 </details>{% endif %}"""
 
 
+# what the plan gives the house in the next 24 hours (outlook.py, the weekly plan sensor's next_24h): one row per stretch
+OUTLOOK_REASONS = (
+    "day", "away_period", "preheat", "night", "night_no_setback", "night_unplanned", "recovery", "away", "holiday", "cold_snap", "summer",
+)
+OUTLOOK = (
+    "{% set e = '<<entity>>' %}{% set rows = state_attr(e, 'next_24h') or [] %}"
+    "{% if not rows %}[[outlook_none]]{% else %}| [[outlook_when]] | [[outlook_temperature]] | [[outlook_what]] |\n|:---|---:|:---|\n"
+    "{% for r in rows %}{% set s = as_datetime(r.start) | as_local %}{% set t = as_datetime(r.end) | as_local %}"
+    "| {% if s.date() > now().date() %}[[outlook_tomorrow]] {% endif %}{{ s.strftime('%H:%M') }}–"
+    # a stretch from today to tomorrow says so at its end (one of 24 hours would read 12:00–12:00)
+    "{% if t.date() > now().date() and s.date() <= now().date() %}[[outlook_tomorrow]] {% endif %}{{ t.strftime('%H:%M') }} | "
+    "{% if r.reason == 'summer' %}-{% else %}**{{ r.temperature }} <<unit>>**{% endif %} | "
+    + "".join(f"{{% {'if' if index == 0 else 'elif'} r.reason == '{reason}' %}}[[plan_{reason}]]" for index, reason in enumerate(OUTLOOK_REASONS))
+    + "{% else %}{{ r.reason }}{% endif %}{% if not r.fixed %} ([[outlook_preview]]){% endif %} |\n{% endfor %}"
+    # after an empty line: a line straight after the table would be one of its rows
+    "{% if state_attr(e, 'nobody_home') %}\n\n[[outlook_nobody_home]]{% endif %}"
+    "{% if state_attr(e, 'applied') == false %}\n\n[[outlook_not_applied]]{% endif %}{% endif %}"
+)
+
+
 # a room's extra heat source: why it runs or not, the prices and what it has saved
 HEATER = """\
 {% set e = '<<entity>>' %}{% macro m(v, d=2) %}{% if v is none %}-{% else %}{{ ('%.' ~ d ~ 'f') | format(v | float) }} <<currency>>{% endif %}{% endmacro %}{% macro clock(v) %}{{ as_timestamp(v) | timestamp_custom('%H:%M') }}{% endmacro %}
@@ -738,6 +758,9 @@ def _overview(
     if sensors.get("problems"):
         status.append(_markdown(_fill(HEALTH, texts, **values)))
     sections.append(_section(status))
+    if sensors.get("weekly_plan"):
+        table = _markdown(_fill(OUTLOOK, texts, entity=sensors["weekly_plan"], unit=unit))
+        sections.append(_section([_heading(texts["section_outlook"], "mdi:calendar-clock"), _read_more(texts, "easy_outlook"), table]))
     control = [sensors.get(key) for key in ("control_thermostats", "house_mode", "holiday_end")]
     # every controlled room's target (its climate entity) in one place
     climates = [room["control"][0] for room in rooms if room.get("control")]

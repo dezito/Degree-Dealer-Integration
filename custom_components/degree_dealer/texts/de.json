@@ -346,6 +346,27 @@
     "section_boiler": "Kessel",
     "easy_boiler": "**Kessel steuern** schaltet den Kessel ein, wenn ein Raum Wärme braucht, und aus, wenn keiner sie braucht. Dafür muss unter Konfigurieren ein Schalter des Kessels gewählt sein. Es ist aus, bis du es einschaltest.\n\nKürzeste Laufzeit und Pause verhindern, dass der Kessel ständig startet und stoppt. **Kessel, wenn Degree Dealer stoppt** ist die Stellung, in der der Schalter bleibt, wenn Home Assistant stoppt. Stürzt Home Assistant ab, bleibt der Schalter, wie er war: Der Kessel braucht einen eigenen Thermostat. Schalte die Steuerung vor einer Wartung des Kessels aus.",
     "history_setpoint": "Sollwert",
-    "history_setback": "Nachtabsenkung"
+    "history_setback": "Nachtabsenkung",
+    "section_outlook": "Die nächsten 24 Stunden",
+    "easy_outlook": "Was Degree Dealer ab jetzt für das Haus geplant hat: die Tagestemperatur und die Abwesenheitszeiten des Wochenplans, die Absenkung der Nacht und wann die Heizung wieder startet, und das Aufheizen, bevor der Plan wechselt (so früh gezeigt, wie es beginnen kann: ein Raum, der schon wärmer ist, beginnt später). **Abwesend** und **Urlaub** halten das Haus niedriger; ein Urlaub endet so früh, dass das Haus an seinem Ende warm ist. Während einer Kälteperiode wird eine Abwesenheitszeit weniger abgesenkt, und solange die Heizung für den Sommer gestoppt ist, steht bei der Temperatur -. Das sind die Temperaturen des Hauses: Jeder Raum folgt ihnen mit seinem eigenen Versatz (im Urlaub haben alle Räume die Urlaubstemperatur), und keiner wird unter seine Schimmelgrenze gesetzt.\n\nNur was jetzt bekannt ist, ist enthalten. Die Absenkung dieser Nacht ist *vorläufig*, bis sie in der Stunde vor der Nacht festgelegt wird, und eine spätere Nacht bekommt ihren Plan auch erst dann. Ob jemand nach Hause kommt oder geht, ist vorher nicht bekannt: Ist jetzt niemand zu Hause, steht es unter der Tabelle, ebenso wenn **Thermostate steuern** aus ist und der Plan nicht an die Thermostate gesendet wird. Ein freier Tag morgen ist vorher auch nicht bekannt, und mit **Früher stoppen** kann die Heizung bis zu zwei Stunden vor einer niedrigeren Temperatur stoppen.",
+    "outlook_none": "Noch kein Plan.",
+    "outlook_when": "Wann",
+    "outlook_temperature": "Temperatur",
+    "outlook_what": "Warum",
+    "outlook_tomorrow": "Morgen",
+    "outlook_preview": "vorläufig",
+    "outlook_nobody_home": "Niemand ist jetzt zu Hause: Das Haus wird auf der Abwesenheitstemperatur gehalten, bis jemand nach Hause kommt. Der Plan oben gilt, wenn jemand da ist.",
+    "outlook_not_applied": "**Thermostate steuern** ist aus: Der Plan wird nicht an die Thermostate gesendet.",
+    "plan_day": "Tag",
+    "plan_away_period": "Abwesenheitszeit",
+    "plan_preheat": "Aufheizen, bevor der Plan wechselt",
+    "plan_night": "Nachtabsenkung",
+    "plan_night_no_setback": "Nacht, nicht abgesenkt",
+    "plan_night_unplanned": "Nacht, noch nicht geplant",
+    "plan_recovery": "Aufheizen nach der Nacht",
+    "plan_away": "Abwesend",
+    "plan_holiday": "Urlaub",
+    "plan_cold_snap": "Wegen Kälte weniger abgesenkt",
+    "plan_summer": "Heizung für den Sommer gestoppt"
   }
 }

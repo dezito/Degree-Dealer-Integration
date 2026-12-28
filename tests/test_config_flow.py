@@ -37,6 +37,13 @@ from custom_components.degree_dealer.discovery import discover_room
 from .conftest import OUTDOOR, RETURN, SUPPLY, set_plant
 
 
+async def _options(hass: HomeAssistant, entry, page: str = "all"):  # type: ignore[no-untyped-def]
+    """The options flow, with a page (or all of them) chosen in its menu."""
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU and result["step_id"] == "init"
+    return await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": page})
+
+
 def _suggested(result, key: str):
     for field in result["data_schema"].schema:
         if field == key:
@@ -136,7 +143,7 @@ async def test_options_flow_keeps_the_rooms_and_clears_a_field(hass: HomeAssista
     set_plant(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await _options(hass, entry)
     assert result["step_id"] == "plant"
     # outdoor sensor removed, weather used instead
     hass.states.async_set("weather.home", "cloudy", {"temperature": 4.0, "temperature_unit": "°C"})
@@ -193,7 +200,7 @@ async def test_the_plant_page_shows_the_fields_of_the_chosen_control_mode(hass: 
     set_plant(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await _options(hass, entry)
     visible = {str(marker): marker.visible for marker in result["data_schema"].schema if getattr(marker, "visible", None) is not None}
     return_mode = {"field": CONF_CONTROL_MODE, "value": "return"}
     supply_mode = {"field": CONF_CONTROL_MODE, "value": "supply"}
@@ -236,7 +243,7 @@ async def test_a_limit_of_a_mode_not_in_use_is_kept(hass: HomeAssistant, entry, 
         {**plant, CONF_CONTROL_MODE: "supply", CONF_SUPPLY_MIN: 25, CONF_SUPPLY_MAX: 45},
         {**plant, CONF_CONTROL_MODE: "none"},  # no limit field is shown, none is required
     ):
-        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await _options(hass, entry)
         result = await hass.config_entries.options.async_configure(result["flow_id"], user_input)
         result = await _finish_options(hass, result, areas)
         assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -245,7 +252,7 @@ async def test_a_limit_of_a_mode_not_in_use_is_kept(hass: HomeAssistant, entry, 
     assert entry.options[CONF_SUPPLY_MIN] == 25 and entry.options[CONF_SUPPLY_MAX] == 45
 
     # back to supply: the form offers the saved limits, not the defaults
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await _options(hass, entry)
     defaults = {str(marker): marker.default() for marker in result["data_schema"].schema if callable(marker.default)}
     assert defaults[CONF_SUPPLY_MAX] == 45 and defaults[CONF_SUPPLY_MIN] == 25
 
@@ -261,7 +268,7 @@ async def _to_the_plant_page(hass: HomeAssistant, entry):  # type: ignore[no-unt
     set_plant(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await _options(hass, entry)
     assert result["step_id"] == "plant"
     return result
 
@@ -329,7 +336,7 @@ async def test_a_thermostat_belongs_to_one_room(hass: HomeAssistant, entry, area
     set_plant(hass)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await _options(hass, entry)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR}
     )
@@ -339,3 +346,140 @@ async def test_a_thermostat_belongs_to_one_room(hass: HomeAssistant, entry, area
             result["flow_id"], {ROOM_CLIMATES: ["climate.living_trv"], ROOM_EXCLUDE: False}
         )
     assert result["step_id"] == "room" and result["errors"] == {"base": "thermostat_twice"}
+
+
+async def _set_up(hass: HomeAssistant, entry) -> None:  # type: ignore[no-untyped-def]
+    set_plant(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_the_options_menu_has_a_page_per_group(hass: HomeAssistant, entry, areas) -> None:
+    await _set_up(hass, entry)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["plant", "rooms", "meter", "economy", "control", "dashboard", "all"]
+
+
+async def test_only_the_page_chosen_is_shown_and_saved(hass: HomeAssistant, entry, areas) -> None:
+    await _set_up(hass, entry)
+    before = dict(entry.options)
+    result = await _options(hass, entry, "economy")
+    assert result["step_id"] == "economy"
+    economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**economy, CONF_HEAT_PRICE: 0.77})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.options == {**before, CONF_HEAT_PRICE: 0.77}
+
+    result = await _options(hass, entry, "dashboard")
+    assert result["step_id"] == "dashboard"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"dashboard": False})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.options["dashboard"] is False and entry.options[CONF_ROOMS] == before[CONF_ROOMS]
+
+
+async def test_the_rooms_alone(hass: HomeAssistant, entry, areas) -> None:
+    await _set_up(hass, entry)
+    result = await _options(hass, entry, "rooms")
+    assert _suggested(result, CONF_AREAS) == [areas["living"], areas["bath"]]
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_AREAS: [areas["living"]]})
+    assert result["step_id"] == "room"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {ROOM_CLIMATES: ["climate.living_trv"]})
+    assert result["type"] is FlowResultType.CREATE_ENTRY  # no extra heat source: nothing else to ask
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [room[ROOM_AREA] for room in entry.options[CONF_ROOMS]] == [areas["living"]]
+
+
+async def test_the_plant_alone_and_with_another_heat_source(hass: HomeAssistant, entry, areas) -> None:
+    await _set_up(hass, entry)
+    plant = {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR}
+    hass.states.async_set("weather.home", "cloudy", {"temperature": 4.0, "temperature_unit": "°C"})
+    result = await _options(hass, entry, "plant")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**plant, "weather_entity_id": "weather.home"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY  # the same source: saved at once
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.options["weather_entity_id"] == "weather.home"
+
+    # another source clears its heat per unit and fuel price: the meter and economy pages ask for them again
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "heat_per_unit": 3.0, "fuel_price": 4.0})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await _options(hass, entry, "plant")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"heat_source": "boiler", CONF_OUTDOOR: OUTDOOR})
+    assert result["step_id"] == "meter" and "heat_per_unit" in result["data_schema"].schema
+    asked = _default(result, "heat_per_unit")
+    assert asked == 8.5  # a boiler's usual heat per unit, not the 3.0 of the source before
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "economy" and "fuel_price" in result["data_schema"].schema
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"fuel_price": 9.0})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (entry.options["heat_source"], entry.options["fuel_price"]) == ("boiler", 9.0)
+    assert entry.options["heat_per_unit"] == asked
+
+
+async def test_a_page_alone_shows_its_errors_and_then_saves(hass: HomeAssistant, entry, areas) -> None:
+    await _set_up(hass, entry)
+    plant = {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN, CONF_OUTDOOR: OUTDOOR}
+    result = await _options(hass, entry, "plant")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_SUPPLY: SUPPLY, CONF_RETURN: RETURN})
+    assert (result["step_id"], result["errors"]) == ("plant", {"base": "outdoor_required"})
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**plant, CONF_CONTROL_MODE: "supply", CONF_SUPPLY_MIN: 50, CONF_SUPPLY_MAX: 40}
+    )
+    assert result["errors"] == {"base": "limits_reversed"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {**plant, CONF_CONTROL_MODE: "supply", CONF_SUPPLY_MIN: 25, CONF_SUPPLY_MAX: 45}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY  # not on to the rooms
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (entry.options[CONF_CONTROL_MODE], entry.options[CONF_SUPPLY_MAX]) == ("supply", 45)
+
+
+async def test_the_boiler_cannot_be_a_rooms_heat_source(hass: HomeAssistant, entry, areas) -> None:
+    """The plant page alone checks it too (else the room's page did, which came after it)."""
+    rooms = [{**entry.options[CONF_ROOMS][0], "heater_entity_id": "switch.heater"}, entry.options[CONF_ROOMS][1]]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_ROOMS: rooms})
+    await _set_up(hass, entry)
+    plant = {"heat_source": "boiler", CONF_OUTDOOR: OUTDOOR, CONF_CONTROL_MODE: "none"}
+    result = await _options(hass, entry, "plant")
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**plant, "boiler_entity_id": "switch.heater"})
+    assert (result["step_id"], result["errors"]) == ("plant", {"base": "boiler_taken"})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {**plant, "boiler_entity_id": "switch.boiler"})
+    assert result["step_id"] == "meter"
+
+
+async def test_all_pages_ask_each_page_once_with_another_heat_source(hass: HomeAssistant, entry, areas) -> None:
+    await _set_up(hass, entry)
+    result = await _options(hass, entry)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"heat_source": "boiler", CONF_OUTDOOR: OUTDOOR})
+    shown = ["plant"]
+    while result["type"] is FlowResultType.FORM:
+        shown.append(result["step_id"])
+        given = {"fuel_price": 9.0} if result["step_id"] == "economy" else {}
+        if result["step_id"] == "rooms":
+            given = {CONF_AREAS: [areas["living"]]}
+        elif result["step_id"] == "room":
+            given = {ROOM_CLIMATES: ["climate.living_trv"]}
+        result = await hass.config_entries.options.async_configure(result["flow_id"], given)
+    assert shown == ["plant", "rooms", "room", "meter", "economy", "control", "dashboard"]
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_the_meter_and_the_presence_alone(hass: HomeAssistant, entry, areas) -> None:
+    await _set_up(hass, entry)
+    result = await _options(hass, entry, "meter")
+    assert result["step_id"] == "meter"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"meter_lag_days": 2, "target_return_temperature": 33})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (entry.options["meter_lag_days"], entry.options["target_return_temperature"]) == (2, 33)
+
+    result = await _options(hass, entry, "control")
+    assert result["step_id"] == "control"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"presence_entity_id": ["zone.home"]})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.options["presence_entity_id"] == ["zone.home"] and entry.options["meter_lag_days"] == 2

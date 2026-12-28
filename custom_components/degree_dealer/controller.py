@@ -112,6 +112,7 @@ from .control import (
 )
 from .learning import DROP_SETPOINT_MIN
 from .model import in_window, recovery_lead
+from .outlook import HouseMode, PlannedNight, outlook
 from .heater_control import STOP_TIMEOUT, HeaterControl, heater_rooms
 from .returns import Absences
 from .plant_control import STOP_TIMEOUT as PLANT_STOP_TIMEOUT, PlantControl
@@ -169,6 +170,8 @@ class ThermostatController:
         self.enabled = False
         self.mode = MODE_AUTO
         self.holiday_end: datetime | None = None
+        # the house's plan for the next 24 hours, worked out with each update (outlook)
+        self.ahead: dict[str, Any] = {"rows": [], "nobody_home": False}
         # home though the presence entity says nobody is: after a holiday's end
         self.home_until: datetime | None = None
         self.away = False
@@ -594,6 +597,42 @@ class ThermostatController:
             return "away"
         return None
 
+    def outlook(self, now: datetime, data: DegreeDealerData | None) -> dict[str, Any]:
+        """The house's plan for the next 24 hours (outlook.py) with what is known now; nobody_home: the presence says
+        nobody is home, which holds the house lower until somebody is (not in the plan: it is not known when)."""
+        options = self.coordinator.options
+        night, lowest = None, float(options[CONF_MIN_ROOM_TEMP])
+        plan = (data.night_plan or data.night_preview) if data is not None else None
+        if data is not None and data.window is not None and plan:
+            recovery = dt_util.parse_datetime(plan.get("recovery_start") or "")
+            night = PlannedNight(*data.window, float(plan.get("depth") or 0.0), recovery, data.night_plan is not None)
+            if plan.get("lowest_room_temperature") is not None:
+                lowest = float(plan["lowest_room_temperature"])  # the limit the night is fixed with
+        mode = None
+        if self.mode == MODE_HOLIDAY:
+            holiday = float(options[CONF_HOLIDAY_TEMPERATURE])
+            until = self.holiday_end
+            if until is not None and data is not None:
+                # it ends early enough for the house to be warm at its end (_update_holiday)
+                until -= timedelta(hours=self._heat_up_lead(data, holiday, HOLIDAY_LEAD_MAX))
+            mode = HouseMode("holiday", until, holiday)
+        elif self.mode == MODE_AWAY:
+            mode = HouseMode("away")
+        rows = outlook(
+            now,
+            house_plan(options),
+            self.special_days(),
+            night,
+            lowest,
+            mode,
+            data.cold_setback if data is not None else None,
+            bool(options[CONF_SUMMER_STOP]) and self.summer.active,
+            data.heat_up_rate if data is not None else None,
+            recovery_lead(data.dead_time if data is not None else None),
+            bool(options[CONF_PREHEAT]),
+        )
+        return {"rows": rows, "nobody_home": self.mode == MODE_AUTO and self._away() == "away"}
+
     @property
     def heating_for_return(self) -> bool:
         """A room is heated up now only because somebody is usually back soon: not while nothing is controlled, the
@@ -681,6 +720,11 @@ class ThermostatController:
                 await asyncio.gather(*calls)
             self._update_issue()
             self._update_plant_issues()
+            try:
+                self.ahead = self.outlook(now, data)
+            except Exception:  # noqa: BLE001 - only shown: it must not stop the control
+                _LOGGER.exception("Working out the plan for the next 24 hours failed")
+                self.ahead = {"rows": [], "nobody_home": False}
             if not self.closed:
                 self._store.async_delay_save(self.to_dict, SAVE_DELAY)
 

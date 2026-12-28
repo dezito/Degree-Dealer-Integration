@@ -175,11 +175,25 @@
       "heater_taken": "Den ekstra varmekilden brukes allerede som termostat eller i et annet rom.",
       "plant_sensors_required": "Fjernvarme krever både tur- og retursensoren.",
       "valve_twice": "Ventilen brukes allerede i et annet rom.",
-      "own_entity": "En av Degree Dealers egne enheter er valgt. Velg den fra varmestyringen eller kjelen."
+      "own_entity": "En av Degree Dealers egne enheter er valgt. Velg den fra varmestyringen eller kjelen.",
+      "boiler_taken": "Kjelens bryter er allerede et roms ekstra varmekilde. Velg en annen, eller ta den ut av rommet først."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Velg hva du vil endre. Bare den siden vises, og det du endrer der, lagres. Velger du en annen varmekilde, følger sidene for målerdata og økonomi med; husets første ekstra varmekilde tar med økonomisiden for strømprisen.",
+        "menu_options": {
+          "plant": "Varmeanlegg",
+          "rooms": "Rom",
+          "meter": "Målerdata",
+          "economy": "Økonomi og senking",
+          "control": "Termostatstyring",
+          "dashboard": "Dashbord",
+          "all": "Alle sider etter hverandre"
+        }
+      },
       "plant": {
         "title": "Varmeanlegg",
         "description": "Sensorene til varmeregulatoren din, og hva den kan styre. Direkte tilkoblet fjernvarme kan vanligvis bare begrense returtemperaturen; en blandekrets, varmeveksler, kjele eller varmepumpe styrer turen.",
@@ -347,7 +361,8 @@
       "heater_taken": "Den ekstra varmekilden brukes allerede som termostat eller i et annet rom.",
       "plant_sensors_required": "Fjernvarme krever både tur- og retursensoren.",
       "valve_twice": "Ventilen brukes allerede i et annet rom.",
-      "own_entity": "En av Degree Dealers egne enheter er valgt. Velg den fra varmestyringen eller kjelen."
+      "own_entity": "En av Degree Dealers egne enheter er valgt. Velg den fra varmestyringen eller kjelen.",
+      "boiler_taken": "Kjelens bryter er allerede et roms ekstra varmekilde. Velg en annen, eller ta den ut av rommet først."
     }
   },
   "selector": {

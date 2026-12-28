@@ -175,11 +175,25 @@
       "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu.",
       "plant_sensors_required": "Ciepło sieciowe wymaga czujnika zasilania i czujnika powrotu.",
       "valve_twice": "Zawór jest już używany w innym pokoju.",
-      "own_entity": "Wybrano własną encję Degree Dealer. Wybierz encję sterownika ogrzewania lub kotła."
+      "own_entity": "Wybrano własną encję Degree Dealer. Wybierz encję sterownika ogrzewania lub kotła.",
+      "boiler_taken": "Przełącznik kotła jest już dodatkowym źródłem ciepła w jednym z pomieszczeń. Wybierz inny albo najpierw usuń go z pomieszczenia."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Wybierz, co chcesz zmienić. Wyświetlana jest tylko ta strona, a zmiany na niej zostaną zapisane. Jeśli wybierzesz inne źródło ciepła, pojawią się też strony danych licznika i ekonomii; pierwsze dodatkowe źródło ciepła w domu dodaje stronę ekonomii z ceną prądu.",
+        "menu_options": {
+          "plant": "Instalacja grzewcza",
+          "rooms": "Pomieszczenia",
+          "meter": "Dane licznika",
+          "economy": "Ekonomia i obniżenie",
+          "control": "Sterowanie termostatami",
+          "dashboard": "Panel",
+          "all": "Wszystkie strony po kolei"
+        }
+      },
       "plant": {
         "title": "Instalacja grzewcza",
         "description": "Czujniki twojego regulatora ogrzewania i to, czym może sterować. Ciepło sieciowe podłączone bezpośrednio zwykle może tylko ograniczać temperaturę powrotu; obieg mieszający, wymiennik ciepła, kocioł lub pompa ciepła sterują zasilaniem.",
@@ -347,7 +361,8 @@
       "heater_taken": "Dodatkowe źródło ciepła jest już używane jako termostat albo w innym pomieszczeniu.",
       "plant_sensors_required": "Ciepło sieciowe wymaga czujnika zasilania i czujnika powrotu.",
       "valve_twice": "Zawór jest już używany w innym pokoju.",
-      "own_entity": "Wybrano własną encję Degree Dealer. Wybierz encję sterownika ogrzewania lub kotła."
+      "own_entity": "Wybrano własną encję Degree Dealer. Wybierz encję sterownika ogrzewania lub kotła.",
+      "boiler_taken": "Przełącznik kotła jest już dodatkowym źródłem ciepła w jednym z pomieszczeń. Wybierz inny albo najpierw usuń go z pomieszczenia."
     }
   },
   "selector": {

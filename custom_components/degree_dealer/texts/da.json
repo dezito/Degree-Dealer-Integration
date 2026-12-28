@@ -346,6 +346,27 @@
     "section_boiler": "Kedel",
     "easy_boiler": "**Styr kedlen** tænder kedlen, når et rum mangler varme, og slukker den, når ingen gør. Den kræver, at kedlens kontakt er valgt under Konfigurer, og er slået fra, til du slår den til.\n\nKorteste kørsel og pause forhindrer, at kedlen starter og stopper hele tiden. **Kedlen når Degree Dealer stopper** er det, kontakten efterlades på, når Home Assistant stopper. Går Home Assistant ned, bliver kontakten stående, som den var: kedlen skal have sin egen termostat. Slå styringen fra, før der er service på kedlen.",
     "history_setpoint": "Setpunkt",
-    "history_setback": "natsænkning"
+    "history_setback": "natsænkning",
+    "section_outlook": "De næste 24 timer",
+    "easy_outlook": "Hvad Degree Dealer har planlagt for huset fra nu af: ugeplanens dagtemperatur og ude-perioder, nattens sænkning og hvornår varmen starter igen, og opvarmningen før planen skifter (vist så tidligt den kan starte: et rum, der allerede er varmere, starter senere). **Væk hjemmefra** og **Ferie** holder huset lavere; en ferie slutter så tidligt, at huset er varmt, når den slutter. Under en kuldeperiode sænkes en ude-periode mindre, og mens varmen er stoppet for sommeren, står temperaturen som -. Det er husets temperaturer: hvert rum følger dem med sin egen forskydning (på ferie har alle rum ferietemperaturen), og intet sættes under sin grænse for skimmel.\n\nKun det, der vides nu, er med. Nattens sænkning er *foreløbig*, indtil den lægges fast i timen før natten, og en senere nat får også sin plan først da. Om nogen kommer hjem eller går, vides ikke på forhånd: er der ingen hjemme nu, står det under tabellen, ligesom når **Styr termostaterne** er slået fra, og planen ikke sendes til termostaterne. En fridag i morgen vides heller ikke på forhånd, og med **Stop før tid** slået til kan varmen stoppe op til to timer før en lavere temperatur.",
+    "outlook_none": "Ingen plan endnu.",
+    "outlook_when": "Hvornår",
+    "outlook_temperature": "Temperatur",
+    "outlook_what": "Hvorfor",
+    "outlook_tomorrow": "I morgen",
+    "outlook_preview": "foreløbig",
+    "outlook_nobody_home": "Der er ingen hjemme nu: huset holdes på ude-temperaturen, til nogen kommer hjem. Planen ovenfor gælder, når nogen er hjemme.",
+    "outlook_not_applied": "**Styr termostaterne** er slået fra: planen sendes ikke til termostaterne.",
+    "plan_day": "Dag",
+    "plan_away_period": "Ude-periode",
+    "plan_preheat": "Opvarmning før planen skifter",
+    "plan_night": "Natsænkning",
+    "plan_night_no_setback": "Nat, ikke sænket",
+    "plan_night_unplanned": "Nat, ikke planlagt endnu",
+    "plan_recovery": "Opvarmning efter natten",
+    "plan_away": "Væk hjemmefra",
+    "plan_holiday": "Ferie",
+    "plan_cold_snap": "Sænket mindre pga. kulde",
+    "plan_summer": "Varmen stoppet for sommeren"
   }
 }

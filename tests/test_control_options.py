@@ -472,3 +472,54 @@ async def test_a_cold_spell_keeps_an_away_period_warmer_and_begins_no_early_stop
     freezer.move_to("2026-01-10 12:05:00+00:00")
     await _tick(entry, freezer, 0)
     assert hass.states.get(LIVING).attributes["temperature"] == away or dict(thermostats.take())[LIVING] == away
+
+
+async def test_the_plan_for_the_next_24_hours(hass: HomeAssistant, entry, freezer) -> None:
+    """On the weekly plan sensor, before a room's offset, in the house's unit; also with the control off."""
+    _options(hass, entry, away_periods={"saturday": [["13:00", "14:00"]]})
+    await _setup(hass, entry)
+    attributes = hass.states.get(PLAN).attributes
+    rows = attributes["next_24h"]
+    assert [(row["start"][11:16], row["temperature"], row["reason"]) for row in rows][:3] == [
+        ("12:00", 21.0, "day"), ("13:00", 18.0, "away_period"), ("14:00", 21.0, "day")
+    ]
+    assert rows[0]["start"] == "2026-01-10T12:00:00+01:00" and rows[-1]["end"] == "2026-01-11T12:00:00+01:00"
+    assert (attributes["applied"], attributes["nobody_home"]) == (False, False)
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    await _tick(entry, freezer)
+    assert hass.states.get(PLAN).attributes["next_24h"][0]["temperature"] == 69.8
+
+
+async def test_what_the_plan_for_the_next_24_hours_is_made_of(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    """The controller's inputs: the night's plan or preview, its limit, the house mode, the presence and the switch."""
+    from dataclasses import replace
+
+    from custom_components.degree_dealer.control import MODE_AUTO, MODE_AWAY, MODE_HOLIDAY
+
+    await _setup(hass, entry)
+    control, now = entry.runtime_data.control, dt_util.now()
+    data = entry.runtime_data.data
+    assert control.outlook(now, None)["rows"][0]["reason"] == "day"  # before the first calculation: the plan alone
+    window = (now.replace(hour=22), (now + timedelta(days=1)).replace(hour=6))
+    night = {"depth": 2.0, "recovery_start": (window[1] - timedelta(hours=1)).isoformat(), "lowest_room_temperature": 20.0}
+    fixed = control.outlook(now, replace(data, window=window, night_plan=night, night_preview=None))["rows"]
+    # 2 K below 21 °C, but the night was fixed with 20 °C as its lowest room temperature
+    assert [(row["temperature"], row["reason"], row["fixed"]) for row in fixed[1:3]] == [(20.0, "night", True), (21.0, "recovery", True)]
+    preview = control.outlook(now, replace(data, window=window, night_plan=None, night_preview=night))["rows"]
+    assert [row["fixed"] for row in preview[1:3]] == [False, False]
+
+    holiday_end = now + timedelta(hours=10)
+    monkeypatch.setattr(control, "_heat_up_lead", lambda *_: 2.0)
+    control.mode, control.holiday_end = MODE_HOLIDAY, holiday_end
+    rows = control.outlook(now, data)["rows"]
+    # it ends early enough for the house to be warm at its end
+    assert (rows[0]["reason"], rows[0]["temperature"], rows[0]["end"]) == ("holiday", float(entry.options["holiday_temperature"]), holiday_end - timedelta(hours=2))
+    control.mode = MODE_AWAY
+    assert {row["reason"] for row in control.outlook(now, data)["rows"]} == {"away"}
+    control.mode, control.away = MODE_AUTO, True
+    assert control.outlook(now, data)["nobody_home"] is True
+    control.away = False
+
+    await _switch(hass)
+    await _tick(entry, freezer)
+    assert hass.states.get(PLAN).attributes["applied"] is True

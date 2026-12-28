@@ -124,6 +124,10 @@ def _shown_plant_keys(mode: Any) -> tuple[str, ...]:
     return tuple(key for key in PLANT_KEYS if key not in hidden)
 
 
+# the flow's pages in order: the config flow shows them all, the options flow the ones chosen in its menu
+PAGES = ("plant", "rooms", "meter", "economy", "control", "dashboard")
+
+
 def _replace(options: dict[str, Any], keys: tuple[str, ...], user_input: dict[str, Any]) -> None:
     """A cleared optional field is missing from user_input and must disappear from the options."""
     for key in keys:
@@ -145,11 +149,22 @@ class _HeatingSteps:
     """Steps shared by the config flow and the options flow."""
 
     _options: dict[str, Any]
+    _pages: list[str]
     _room_queue: list[str]
     _rooms: list[dict[str, Any]]
 
     async def _async_finish(self) -> ConfigFlowResult:
         raise NotImplementedError
+
+    async def _async_next_page(self) -> ConfigFlowResult:
+        """The next page still to be shown, else the flow is finished."""
+        if self._pages:
+            return await getattr(self, f"async_step_{self._pages.pop(0)}")()
+        return await self._async_finish()
+
+    def _also_ask(self, *pages: str) -> None:
+        """Pages a change on this one needs (in the flow's order), unless they are coming anyway."""
+        self._pages = sorted({*self._pages, *pages}, key=PAGES.index)
 
     def _is_own(self, entity_id: str | None) -> bool:
         """One of Degree Dealer's own entities: it would control itself."""
@@ -172,15 +187,19 @@ class _HeatingSteps:
                 errors["base"] = "outdoor_required"
             elif any(self._is_own(user_input.get(key)) for key in (CONF_RETURN_LIMIT, CONF_SUPPLY_REFERENCE, CONF_BOILER)):
                 errors["base"] = "own_entity"
+            elif (boiler := user_input.get(CONF_BOILER)) and boiler in {room.get(ROOM_HEATER) for room in self._options.get(CONF_ROOMS, [])}:
+                # the same check as the room's page: the plant page can be saved alone (options menu)
+                errors["base"] = "boiler_taken"
             elif _limits_reversed(user_input):
                 errors["base"] = "limits_reversed"
             else:
                 if source != self._options[CONF_HEAT_SOURCE]:
-                    # of the source before
+                    # of the source before: asked again, with the fields the new source has
                     self._options.pop(CONF_FUEL_PRICE, None)
                     self._options.pop(CONF_HEAT_PER_UNIT, None)
+                    self._also_ask("meter", "economy")
                 _replace(self._options, _shown_plant_keys(user_input.get(CONF_CONTROL_MODE)), user_input)
-                return await self.async_step_rooms()
+                return await self._async_next_page()
         options = {**self._options, **(user_input or {})}
         schema = vol.Schema(
             {
@@ -308,8 +327,11 @@ class _HeatingSteps:
         self._room_queue.pop(0)
         if self._room_queue:
             return await self.async_step_room()
+        had_heater = self._has_heater
         self._options[CONF_ROOMS] = self._rooms
-        return await self.async_step_meter()
+        if self._has_heater and not had_heater:
+            self._also_ask("economy")  # the price of power is asked there only with an extra heat source
+        return await self._async_next_page()
 
     async def async_step_heater(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The extra heat source chosen on the room's page."""
@@ -337,7 +359,7 @@ class _HeatingSteps:
         if user_input is not None:
             user_input[CONF_METER_LAG] = int(user_input[CONF_METER_LAG])
             _replace(self._options, self._shown(METER_KEYS), user_input)
-            return await self.async_step_economy()
+            return await self._async_next_page()
         options = self._options
         per_unit = options.get(CONF_HEAT_PER_UNIT) or HEAT_PER_UNIT.get(options[CONF_HEAT_SOURCE], 1.0)
         if not options.get(CONF_HEAT_PER_UNIT) and (meter := self.hass.states.get(options.get(CONF_HEAT_ENERGY) or "")) is not None:  # type: ignore[attr-defined]
@@ -375,7 +397,7 @@ class _HeatingSteps:
         if user_input is not None:
             # the price of power is only asked for with an extra heat source; else it keeps its value
             _replace(self._options, self._shown((*ECONOMY_KEYS, CONF_POWER_PRICE) if self._has_heater else ECONOMY_KEYS), user_input)
-            return await self.async_step_control()
+            return await self._async_next_page()
         options = self._options
         schema = vol.Schema(
             {
@@ -412,7 +434,7 @@ class _HeatingSteps:
         """Who lives in the house, for the control of the thermostats. The other settings of it are entities."""
         if user_input is not None:
             _replace(self._options, CONTROL_KEYS, user_input)
-            return await self.async_step_dashboard()
+            return await self._async_next_page()
         options = self._options
         schema = vol.Schema(
             {
@@ -426,7 +448,7 @@ class _HeatingSteps:
     async def async_step_dashboard(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             self._options[CONF_DASHBOARD] = bool(user_input[CONF_DASHBOARD])
-            return await self._async_finish()
+            return await self._async_next_page()
         schema = vol.Schema(
             {vol.Required(CONF_DASHBOARD, default=self._options[CONF_DASHBOARD]): selector.BooleanSelector()}
         )
@@ -438,6 +460,7 @@ class DegreeDealerConfigFlow(_HeatingSteps, ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._options = default_options()
+        self._pages = list(PAGES[1:])
         self._room_queue = []
         self._rooms = []
         self._title = DEFAULT_NAME
@@ -450,7 +473,7 @@ class DegreeDealerConfigFlow(_HeatingSteps, ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
             self._title = user_input[CONF_NAME]
-            return await self.async_step_plant()
+            return await self.async_step_plant()  # then every other page (PAGES)
         schema = vol.Schema({vol.Required(CONF_NAME, default=DEFAULT_NAME): str})
         return self.async_show_form(step_id="user", data_schema=schema)
 
@@ -481,14 +504,22 @@ def _merge_rooms(before: list[dict[str, Any]], chosen: list[dict[str, Any]], cur
 
 
 class DegreeDealerOptionsFlow(_HeatingSteps, OptionsFlow):
+    """A menu of the pages: the one chosen (and what a change on it needs) is shown and saved."""
+
     def __init__(self) -> None:
+        self._pages = []
         self._room_queue = []
         self._rooms = []
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         self._options = {**default_options(), **self.config_entry.options}
         self._before = dict(self._options)
-        return await self.async_step_plant()
+        # a menu option is the step of its page, "all" goes through every page as when the entry was added
+        return self.async_show_menu(step_id="init", menu_options=[*PAGES, "all"])
+
+    async def async_step_all(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        self._pages = list(PAGES)
+        return await self._async_next_page()
 
     async def _async_finish(self) -> ConfigFlowResult:
         # only what was changed here: a setting changed on the dashboard meanwhile stays

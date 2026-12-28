@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import re
 
+import pytest
+
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -89,10 +91,11 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     overview, settings_view, analysis = config["views"]
     assert [view["path"] for view in config["views"]] == ["overview", "settings", "analysis"]
     assert [view["title"] for view in config["views"]] == ["Oversigt", "Indstillinger", "Analyse"]
-    # the overview is short and in plain words: the graph, the status, the control and the history
-    assert _headings(overview) == [texts[key] for key in ("section_house", "section_status", "section_control", "section_history")]
+    # the overview is short and in plain words: the graph, the status, the next 24 hours, the control and the history
+    assert _headings(overview) == [texts[key] for key in ("section_house", "section_status", "section_outlook", "section_control", "section_history")]
     plain = [card["content"] for card in _cards({"views": [overview]}) if card["type"].endswith("markdown-card") and "<details><summary>Læs mere" in card["content"]]
-    assert [texts[key] in content for key, content in zip(("easy_chart", "easy_status", "easy_house", "easy_history"), plain, strict=True)] == [True] * 4
+    easy = ("easy_chart", "easy_status", "easy_outlook", "easy_house", "easy_history")
+    assert [texts[key] in content for key, content in zip(easy, plain, strict=True)] == [True] * 5
     assert [series["entity"] for series in _chart({"views": [overview]}, "4d")["series"]] == ["sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.dd_heat_demand"]
     assert {"Stue", "Bad"} <= set(_headings(analysis))
     # every detailed text is on the analysis
@@ -447,3 +450,39 @@ async def test_the_years_cost_and_aconto_render(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.excess", "-2.0", {**base, "year_heat_cost": None, "year_tariff_cost": None, "aconto_paid": None})
     rendered = Template(content, hass).async_render(parse_result=False)
     assert "| Return tariff this year | - |" in rendered and "| Heat this year, cost | - |" in rendered and "Aconto" not in rendered and "settlement" not in rendered
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+async def test_the_next_24_hours_render(hass: HomeAssistant, freezer, language: str) -> None:
+    """A row per stretch, a preliminary night, the notes; the time as the house's clock shows it."""
+    await hass.config.async_set_time_zone("Europe/Copenhagen")
+    texts = load_texts(language)
+    content = next(
+        card["content"]
+        for card in _cards({"views": [build_dashboard(texts, {"weekly_plan": "sensor.plan"}, {}, [], "DKK")["views"][0]]})
+        if "next_24h" in card.get("content", "")
+    )
+    assert not re.search(r"\[\[\w+\]\]|<<\w+>>", content)
+    rows = [
+        {"start": "2027-01-04T12:00:00+01:00", "end": "2027-01-04T22:00:00+01:00", "temperature": 21.0, "reason": "day", "fixed": True},
+        {"start": "2027-01-04T22:00:00+01:00", "end": "2027-01-05T04:30:00+01:00", "temperature": 19.0, "reason": "night", "fixed": False},
+        {"start": "2027-01-05T04:30:00+01:00", "end": "2027-01-05T12:00:00+01:00", "temperature": 21.0, "reason": "recovery", "fixed": False},
+    ]
+    freezer.move_to("2027-01-04 11:00:00+00:00")
+    hass.states.async_set("sensor.plan", "day", {"next_24h": rows, "nobody_home": True, "applied": False})
+    text = Template(content, hass).async_render(parse_result=False)
+    lines = text.strip().split("\n")
+    assert lines[2] == f"| 12:00–22:00 | **21.0 °C** | {texts['plan_day']} |"
+    assert lines[3] == f"| 22:00–{texts['outlook_tomorrow']} 04:30 | **19.0 °C** | {texts['plan_night']} ({texts['outlook_preview']}) |"
+    assert lines[4].startswith(f"| {texts['outlook_tomorrow']} 04:30–12:00 |") and texts["plan_recovery"] in lines[4]
+    assert texts["outlook_nobody_home"] in text and texts["outlook_not_applied"] in text
+    assert "\n\n" + texts["outlook_nobody_home"] in text  # not a row of the table
+    # just after midnight a stretch from before it is not tomorrow's
+    freezer.move_to("2027-01-04 23:02:00+00:00")
+    text = Template(content, hass).async_render(parse_result=False)
+    assert "| 22:00–04:30 | **19.0 °C** |" in text and f"| {texts['outlook_tomorrow']} 04:30" not in text
+    hass.states.async_set("sensor.plan", "day", {"next_24h": [], "applied": True})
+    assert Template(content, hass).async_render(parse_result=False).strip() == texts["outlook_none"]
+    # every reason the plan can give has its text
+    for reason in dd.OUTLOOK_REASONS:
+        assert texts[f"plan_{reason}"]

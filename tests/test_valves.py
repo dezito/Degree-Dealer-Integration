@@ -242,6 +242,7 @@ async def test_the_valve_control_survives_the_settings(hass: HomeAssistant, entr
     await _valves(hass, entry)
     flow = hass.config_entries.options
     result = await flow.async_init(entry.entry_id)
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "all"})
     for step in ("plant", "rooms", "room", "room", "meter", "economy", "control", "dashboard"):
         assert result["step_id"] == step
         given = {

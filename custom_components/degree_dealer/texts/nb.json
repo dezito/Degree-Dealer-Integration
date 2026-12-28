@@ -346,6 +346,27 @@
     "section_boiler": "Kjele",
     "easy_boiler": "**Styr kjelen** slår på kjelen når et rom trenger varme, og av når ingen gjør det. Det krever at kjelens bryter er valgt under Konfigurer, og er av til du slår det på.\n\nKorteste kjøring og pause hindrer at kjelen starter og stopper hele tiden. **Kjelen når Degree Dealer stopper** er det bryteren etterlates på når Home Assistant stopper. Krasjer Home Assistant, blir bryteren stående som den var: kjelen må ha egen termostat. Slå av styringen før service på kjelen.",
     "history_setpoint": "Settpunkt",
-    "history_setback": "nattsenking"
+    "history_setback": "nattsenking",
+    "section_outlook": "De neste 24 timene",
+    "easy_outlook": "Hva Degree Dealer har planlagt for huset fra nå av: ukeplanens dagtemperatur og borte-perioder, nattens senking og når varmen starter igjen, og oppvarmingen før planen endres (vist så tidlig den kan starte: et rom som allerede er varmere, starter senere). **Borte** og **Ferie** holder huset lavere; en ferie slutter så tidlig at huset er varmt når den slutter. I en kuldeperiode senkes en borte-periode mindre, og mens varmen er stoppet for sommeren, står temperaturen som -. Dette er husets temperaturer: hvert rom følger dem med sin egen forskyvning (på ferie har alle rom ferietemperaturen), og ingen settes under sin muggrense.\n\nBare det som er kjent nå, er med. Nattens senking er *foreløpig* til den legges fast i timen før natten, og en senere natt får også sin plan først da. Om noen kommer hjem eller går, er ikke kjent på forhånd: er ingen hjemme nå, står det under tabellen, som når **Styr termostatene** er slått av og planen ikke sendes til termostatene. En fridag i morgen er heller ikke kjent på forhånd, og med **Stopp før tiden** slått på kan varmen stoppe opptil to timer før en lavere temperatur.",
+    "outlook_none": "Ingen plan ennå.",
+    "outlook_when": "Når",
+    "outlook_temperature": "Temperatur",
+    "outlook_what": "Hvorfor",
+    "outlook_tomorrow": "I morgen",
+    "outlook_preview": "foreløpig",
+    "outlook_nobody_home": "Ingen er hjemme nå: huset holdes på borte-temperaturen til noen kommer hjem. Planen ovenfor gjelder når noen er hjemme.",
+    "outlook_not_applied": "**Styr termostatene** er slått av: planen sendes ikke til termostatene.",
+    "plan_day": "Dag",
+    "plan_away_period": "Borte-periode",
+    "plan_preheat": "Oppvarming før planen endres",
+    "plan_night": "Nattsenking",
+    "plan_night_no_setback": "Natt, ikke senket",
+    "plan_night_unplanned": "Natt, ikke planlagt ennå",
+    "plan_recovery": "Oppvarming etter natten",
+    "plan_away": "Borte",
+    "plan_holiday": "Ferie",
+    "plan_cold_snap": "Senket mindre på grunn av kulde",
+    "plan_summer": "Varmen stoppet for sommeren"
   }
 }

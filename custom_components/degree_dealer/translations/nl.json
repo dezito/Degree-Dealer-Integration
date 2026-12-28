@@ -175,11 +175,25 @@
       "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer.",
       "plant_sensors_required": "Stadsverwarming heeft zowel de aanvoer- als de retoursensor nodig.",
       "valve_twice": "De klep wordt al in een andere kamer gebruikt.",
-      "own_entity": "Er is een eigen entiteit van Degree Dealer gekozen. Kies die van de verwarmingsregelaar of de ketel."
+      "own_entity": "Er is een eigen entiteit van Degree Dealer gekozen. Kies die van de verwarmingsregelaar of de ketel.",
+      "boiler_taken": "De schakelaar van de ketel is al de extra warmtebron van een ruimte. Kies een andere, of haal hem eerst uit de ruimte."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Kies wat je wilt wijzigen. Alleen die pagina wordt getoond, en wat je daar wijzigt wordt opgeslagen. Kies je een andere warmtebron, dan volgen de pagina's meterdata en economie; de eerste extra warmtebron in het huis brengt de economiepagina mee voor de stroomprijs.",
+        "menu_options": {
+          "plant": "Verwarmingsinstallatie",
+          "rooms": "Kamers",
+          "meter": "Meterdata",
+          "economy": "Besparing en nachtverlaging",
+          "control": "Thermostaatregeling",
+          "dashboard": "Dashboard",
+          "all": "Alle pagina's na elkaar"
+        }
+      },
       "plant": {
         "title": "Verwarmingsinstallatie",
         "description": "De sensoren van je verwarmingsregelaar, en wat die kan regelen. Rechtstreeks aangesloten stadsverwarming kan meestal alleen de retourtemperatuur begrenzen; een mengcircuit, warmtewisselaar, ketel of warmtepomp regelt de aanvoer.",
@@ -347,7 +361,8 @@
       "heater_taken": "De extra warmtebron wordt al gebruikt als thermostaat of in een andere kamer.",
       "plant_sensors_required": "Stadsverwarming heeft zowel de aanvoer- als de retoursensor nodig.",
       "valve_twice": "De klep wordt al in een andere kamer gebruikt.",
-      "own_entity": "Er is een eigen entiteit van Degree Dealer gekozen. Kies die van de verwarmingsregelaar of de ketel."
+      "own_entity": "Er is een eigen entiteit van Degree Dealer gekozen. Kies die van de verwarmingsregelaar of de ketel.",
+      "boiler_taken": "De schakelaar van de ketel is al de extra warmtebron van een ruimte. Kies een andere, of haal hem eerst uit de ruimte."
     }
   },
   "selector": {

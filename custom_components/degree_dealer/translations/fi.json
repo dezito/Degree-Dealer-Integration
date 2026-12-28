@@ -175,11 +175,25 @@
       "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa.",
       "plant_sensors_required": "Kaukolämpö tarvitsee sekä meno- että paluuveden anturin.",
       "valve_twice": "Venttiili on jo käytössä toisessa huoneessa.",
-      "own_entity": "Valittuna on Degree Dealerin oma entiteetti. Valitse lämmityksen ohjaimen tai kattilan entiteetti."
+      "own_entity": "Valittuna on Degree Dealerin oma entiteetti. Valitse lämmityksen ohjaimen tai kattilan entiteetti.",
+      "boiler_taken": "Kattilan kytkin on jo jonkin huoneen lisälämmönlähde. Valitse toinen tai poista se ensin huoneesta."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Valitse, mitä haluat muuttaa. Vain se sivu näytetään, ja siinä tekemäsi muutokset tallennetaan. Jos valitset toisen lämmönlähteen, mittaritietojen ja talouden sivut tulevat perässä; talon ensimmäinen lisälämmönlähde tuo taloussivun sähkön hintaa varten.",
+        "menu_options": {
+          "plant": "Lämmitysjärjestelmä",
+          "rooms": "Huoneet",
+          "meter": "Mittaritiedot",
+          "economy": "Talous ja alennus",
+          "control": "Termostaattien ohjaus",
+          "dashboard": "Koontinäkymä",
+          "all": "Kaikki sivut peräkkäin"
+        }
+      },
       "plant": {
         "title": "Lämmitysjärjestelmä",
         "description": "Lämmityksen säätimesi anturit ja se, mitä se voi ohjata. Suoraan liitetty kaukolämpö voi yleensä vain rajoittaa paluuveden lämpötilaa; sekoitusventtiilisilmukka, lämmönvaihdin, kattila tai lämpöpumppu ohjaa menoa.",
@@ -347,7 +361,8 @@
       "heater_taken": "Lisälämmönlähde on jo käytössä termostaattina tai toisessa huoneessa.",
       "plant_sensors_required": "Kaukolämpö tarvitsee sekä meno- että paluuveden anturin.",
       "valve_twice": "Venttiili on jo käytössä toisessa huoneessa.",
-      "own_entity": "Valittuna on Degree Dealerin oma entiteetti. Valitse lämmityksen ohjaimen tai kattilan entiteetti."
+      "own_entity": "Valittuna on Degree Dealerin oma entiteetti. Valitse lämmityksen ohjaimen tai kattilan entiteetti.",
+      "boiler_taken": "Kattilan kytkin on jo jonkin huoneen lisälämmönlähde. Valitse toinen tai poista se ensin huoneesta."
     }
   },
   "selector": {

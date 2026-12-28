@@ -175,11 +175,25 @@
       "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza.",
       "plant_sensors_required": "Il teleriscaldamento richiede sia il sensore di mandata sia quello di ritorno.",
       "valve_twice": "La valvola è già usata in un’altra stanza.",
-      "own_entity": "È stata scelta un'entità di Degree Dealer stesso. Scegli quella del regolatore di riscaldamento o della caldaia."
+      "own_entity": "È stata scelta un'entità di Degree Dealer stesso. Scegli quella del regolatore di riscaldamento o della caldaia.",
+      "boiler_taken": "L'interruttore della caldaia è già la fonte di calore aggiuntiva di una stanza. Scegline un altro o toglilo prima dalla stanza."
     }
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Degree Dealer",
+        "description": "Scegli cosa modificare. Viene mostrata solo quella pagina, e ciò che modifichi lì viene salvato. Se scegli un'altra fonte di calore, seguono le pagine dei dati del contatore e dell'economia; la prima fonte di calore aggiuntiva della casa aggiunge la pagina dell'economia per il prezzo dell'elettricità.",
+        "menu_options": {
+          "plant": "Impianto di riscaldamento",
+          "rooms": "Stanze",
+          "meter": "Dati del contatore",
+          "economy": "Economia e abbassamento",
+          "control": "Controllo dei termostati",
+          "dashboard": "Dashboard",
+          "all": "Tutte le pagine, una dopo l'altra"
+        }
+      },
       "plant": {
         "title": "Impianto di riscaldamento",
         "description": "I sensori del tuo controllore di riscaldamento e cosa può controllare. Il teleriscaldamento collegato direttamente di solito può solo limitare la temperatura di ritorno; un circuito miscelatore, uno scambiatore di calore, una caldaia o una pompa di calore controllano la mandata.",
@@ -347,7 +361,8 @@
       "heater_taken": "La fonte di calore extra è già usata come termostato o in un’altra stanza.",
       "plant_sensors_required": "Il teleriscaldamento richiede sia il sensore di mandata sia quello di ritorno.",
       "valve_twice": "La valvola è già usata in un’altra stanza.",
-      "own_entity": "È stata scelta un'entità di Degree Dealer stesso. Scegli quella del regolatore di riscaldamento o della caldaia."
+      "own_entity": "È stata scelta un'entità di Degree Dealer stesso. Scegli quella del regolatore di riscaldamento o della caldaia.",
+      "boiler_taken": "L'interruttore della caldaia è già la fonte di calore aggiuntiva di una stanza. Scegline un altro o toglilo prima dalla stanza."
     }
   },
   "selector": {

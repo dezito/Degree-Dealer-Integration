@@ -6,6 +6,7 @@ import re
 import pytest
 
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.template import Template
 
 from custom_components.degree_dealer import dashboard as dd
@@ -20,6 +21,7 @@ from .test_heater_control import HEATER, SENSOR, options
 async def _rooms(hass: HomeAssistant, entry, areas):  # type: ignore[no-untyped-def]
     flow = hass.config_entries.options
     result = await flow.async_init(entry.entry_id)
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "all"})
     plant = {"supply_temperature_entity_id": SUPPLY, "return_temperature_entity_id": RETURN, "outdoor_temperature_entity_id": OUTDOOR}
     result = await flow.async_configure(result["flow_id"], plant)
     return flow, await flow.async_configure(result["flow_id"], {CONF_AREAS: [areas["living"], areas["bath"]]})
@@ -122,6 +124,7 @@ async def test_degree_dealers_own_entities_cannot_be_what_it_controls(hass: Home
     await _setup(hass, entry)
     flow = hass.config_entries.options
     result = await flow.async_init(entry.entry_id)
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "all"})
     plant = {"supply_temperature_entity_id": SUPPLY, "return_temperature_entity_id": RETURN, "outdoor_temperature_entity_id": OUTDOOR}
     own = "number.degree_dealer_lowest_return_limit"
     assert hass.states.get(own) is not None
@@ -129,3 +132,24 @@ async def test_degree_dealers_own_entities_cannot_be_what_it_controls(hass: Home
     assert result["errors"] == {"base": "own_entity"}
     result = await flow.async_configure(result["flow_id"], {**plant, "return_limit_entity_id": "number.ecl"})
     assert result["step_id"] == "rooms"
+
+
+async def test_a_new_heat_source_brings_the_price_of_power(hass: HomeAssistant, entry, areas) -> None:
+    """Chosen from the menu's rooms page: the economy page follows once, for the price of power."""
+    await _setup(hass, entry)
+    flow = hass.config_entries.options
+    room = {ROOM_CLIMATES: ["climate.living_trv"], ROOM_TEMPERATURES: ["sensor.living_temperature"], "heater_entity_id": HEATER}
+    for first in (True, False):
+        result = await flow.async_init(entry.entry_id)
+        result = await flow.async_configure(result["flow_id"], {"next_step_id": "rooms"})
+        result = await flow.async_configure(result["flow_id"], {CONF_AREAS: [areas["living"]]})
+        result = await flow.async_configure(result["flow_id"], room)
+        result = await flow.async_configure(result["flow_id"], {"heater_efficiency": 1, "heater_power": 1800})
+        if first:
+            assert result["step_id"] == "economy" and "power_price_entity_id" in result["data_schema"].schema
+            economy = {key: value for key, value in default_options().items() if key in result["data_schema"].schema}
+            result = await flow.async_configure(result["flow_id"], {**economy, "power_price_entity_id": "sensor.price"})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert entry.options["power_price_entity_id"] == "sensor.price"
+        assert entry.options[CONF_ROOMS][0]["heater_entity_id"] == HEATER

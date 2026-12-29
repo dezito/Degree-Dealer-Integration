@@ -117,6 +117,7 @@ from .weekly import house_plan, level_at, next_change, night_base
 from .earlier import assumed_day
 from .learning import DROP_SETPOINT_MIN, HEATER_SHARE_MAX, HEATING_LIMIT, HouseLearner, day_setpoint, whole_day
 from .openings import OpeningMemory
+from .outlook import HOURS as OUTLOOK_HOURS
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, plausible_humidity, room_mould
 from .savings import FROST_MAX, SLOW_TIME_CONSTANT, TYPICAL_TIME_CONSTANT, Lowering, house_lowering, metered, rough_day, saved_days, summary
 from .solar import (
@@ -600,6 +601,8 @@ class DegreeDealerData:
     night_plan: dict[str, Any] | None = None
     # what the plan would be if it were fixed now (before the night only)
     night_preview: dict[str, Any] | None = None
+    # the nights after the coming one within the outlook, as they would be planned now (_later_nights)
+    later_nights: list[dict[str, Any]] = field(default_factory=list)
     # the plan of the night that has ended while its heat-up after it (no preheat) runs, until its warm_at
     heat_after: dict[str, Any] | None = None
     model_best: float | None = None
@@ -1737,34 +1740,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._year_costs(data, now)
 
         # night setback economics
-        data.window = next_window(now, *night_times(options))
-        data.comfort = self._night_comfort(data.window, now, day_values)
-        forecast = self.night_forecast(*data.window, now, data.outdoor)
-        if forecast is not None:
-            data.night_outdoor, data.night_outdoor_source = round(forecast, 1), "forecast"
-        elif data.outdoor is not None:
-            data.night_outdoor, data.night_outdoor_source = data.outdoor, "current"
-        if heat_up is not None:
-            # the learnt heat-up at the night's outdoor temperature, after the learnt dead time
-            # only a forecast may make it faster: the evening's temperature is warmer than the night's
-            tonight = heat_up_rate_at(
-                heat_up, rated, now, data.night_outdoor, data.time_constant, data.night_outdoor_source == "forecast"
-            )
-            data.heat_up_rate, data.dead_time = tonight.rate, heat_up.dead_time
-            data.heat_up_base, data.heat_up_outdoor = heat_up.rate, heat_up.outdoor
-            data.heat_up_slope, data.heat_up_slope_source = tonight.slope, tonight.source
-            data.heat_up_limit = tonight.limit
-        self._mould_limit(data, humid, factor, now)
-        data.setback_missing = [
-            key
-            for key, value in (
-                ("heat_loss_coefficient", data.ua),
-                ("time_constant", data.time_constant),
-                ("comfort_temperature", data.comfort),
-                ("outdoor_temperature", data.night_outdoor),
-            )
-            if value is None
-        ]
+        self._night_inputs(data, next_window(now, *night_times(options)), now, day_values, heat_up, rated, humid, factor)
         # without a usable tariff the whole rise is charged, at the higher of the configured rate and
         # the last tariff (its rates and volume factor): the last tariff goes in without the year's
         # heat. A chosen but unusable tariff with neither is missing data
@@ -1783,59 +1759,17 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         learnt_rise = learnt_return_rise(learner.nights, configured_rise)
         data.return_rise_learnt = learnt_rise is not None
         data.return_rise = learnt_rise if learnt_rise is not None else configured_rise
-        ua, time_constant, comfort, outdoor = data.ua, data.time_constant, data.comfort, data.night_outdoor
         data.model_check = model_check(learner.nights)
         fast_drop_ratio = learner.fast_drop_ratio()
         data.two_stage_learnt = None not in (fast_drop_ratio, data.fast_time_constant, data.slow_time_constant)
         data.cooling_model = (
             "two_stage" if data.two_stage_learnt and two_stage_in_use(data.model_check.get("two_stage"), now) else "single"
         )
-        if not data.setback_missing and None not in (ua, time_constant, comfort, outdoor):
-            # real time: a night with a clock change is an hour shorter or longer
-            hours = (data.window[1].astimezone(dt_util.UTC) - data.window[0].astimezone(dt_util.UTC)).total_seconds() / 3600
-            heat_after = self._heat_after()
-            until, dark = self._morning(data.window[1]) if heat_after else (None, None)
-            inputs = (
-                SetbackInputs(
-                    comfort=data.comfort,
-                    outdoor=data.night_outdoor,
-                    hours=hours,
-                    ua=data.ua,
-                    time_constant=data.time_constant,
-                    heat_up_rate=data.heat_up_rate,
-                    dead_time=data.dead_time,
-                    heat_price=heat_price(options),
-                    recovery_loss=RECOVERY_LOSS.get(options[CONF_HEAT_SOURCE], 0.0),
-                    return_penalty=return_penalty,
-                    recovery_return_rise=data.return_rise,
-                    min_room_temperature=data.min_room_temperature,
-                    tariff=tariff,
-                    year_kwh=year_kwh,
-                    heat_after=heat_after,
-                    heat_after_until=until,
-                    saving_after=dark,
-                )
-            )
-            two_stage = (
-                replace(
-                    inputs,
-                    # the fast drop scales with how far the house is above outdoor tonight
-                    fast_drop=fast_drop_ratio * max(comfort - outdoor, 0.0),  # type: ignore[operator]
-                    fast_time_constant=data.fast_time_constant,
-                    slow_time_constant=data.slow_time_constant,
-                )
-                if data.two_stage_learnt
-                else None
-            )
-            used, shadow = (two_stage, inputs) if data.cooling_model == "two_stage" else (inputs, two_stage)
-            data.setback_inputs = used
-            max_setback, min_saving = float(options[CONF_MAX_SETBACK]), float(options[CONF_MIN_SAVING])
-            data.setback, data.setback_options = plan_setback(used, max_setback, min_saving)  # type: ignore[arg-type]
-            if shadow is not None:
-                data.setback_shadow = plan_setback(shadow, max_setback, min_saving)[1]
+        self._night_economics(data, tariff, year_kwh, return_penalty, fast_drop_ratio)
         self._savings(data, now, tariff, year_kwh)
         self._cold_snap(data, now)
         self._plan_night(data, now)
+        data.later_nights = self._later_nights(data, now, (day_values, heat_up, rated, humid, factor), (tariff, year_kwh, return_penalty, fast_drop_ratio))
         return data
 
     def _savings(self, data: DegreeDealerData, now: datetime, tariff: ReturnTariff | None, year_kwh: float | None) -> None:
@@ -2004,7 +1938,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         return rows
 
     def _mould_limit(
-        self, data: DegreeDealerData, humid: list[HumidRoom], factor: float, now: datetime
+        self, data: DegreeDealerData, humid: list[HumidRoom], factor: float, now: datetime, ahead: bool = False
     ) -> None:
         """The lowest room temperature of the setback: the configured one, raised where mould would grow.
 
@@ -2040,7 +1974,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 # the evening is warmer than the night: no forecast must not allow a deeper night
                 outdoor = min(outdoor, room.day_outdoor if room.day_outdoor is not None else outdoor) - EVENING_MARGIN
             limit = night_min_temperature(room.vapour, room.day_temperature, outdoor, hours, factor)
-            room.status.mould_min_temperature = round(limit, 1)
+            if not ahead:
+                room.status.mould_min_temperature = round(limit, 1)  # the coming night's, on the Rooms page
             setpoint = room.setpoint if room.setpoint is not None else data.comfort
             if evening_away or self.control.room_is_away(room.status.area_id):
                 setpoint = self.control.room(room.status.area_id).comfort or setpoint
@@ -2148,51 +2083,131 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
     def _away_morning(self, end: datetime) -> bool:
         return level_at(house_plan(self.options), end, self.control.special_days()).away
 
-    def _plan_night(self, data: DegreeDealerData, now: datetime) -> None:
-        """Fix the depth of the coming night an hour before it starts and keep it until it ends.
+    def _night_inputs(
+        self,
+        data: DegreeDealerData,
+        window: tuple[datetime, datetime],
+        now: datetime,
+        day_values: list[float | None],
+        heat_up: Any,
+        rated: list[dict[str, Any]],
+        humid: list[HumidRoom],
+        factor: float,
+        ahead: bool = False,
+        comfort: float | None = None,
+    ) -> None:
+        """What a night is worked out with: its window, comfort and outdoor temperature, the heat-up rate at it, the
+        mould limit and what is missing. ahead: a later night (_later_nights), on a copy of the data: only a forecast
+        gives its outdoor temperature (the one now is not that night's), and the rooms' own status is not touched.
+        comfort: the night's own, when it is known (_later_nights), else _night_comfort."""
+        data.window = window
+        data.night_outdoor, data.night_outdoor_source = None, None
+        data.comfort = comfort if comfort is not None else self._night_comfort(window, now, day_values)
+        forecast = self.night_forecast(*window, now, data.outdoor)
+        if forecast is not None:
+            data.night_outdoor, data.night_outdoor_source = round(forecast, 1), "forecast"
+        elif data.outdoor is not None and not ahead:
+            data.night_outdoor, data.night_outdoor_source = data.outdoor, "current"
+        if heat_up is not None:
+            # the learnt heat-up at the night's outdoor temperature, after the learnt dead time
+            # only a forecast may make it faster: the evening's temperature is warmer than the night's
+            tonight = heat_up_rate_at(
+                heat_up, rated, now, data.night_outdoor, data.time_constant, data.night_outdoor_source == "forecast"
+            )
+            data.heat_up_rate, data.dead_time = tonight.rate, heat_up.dead_time
+            data.heat_up_base, data.heat_up_outdoor = heat_up.rate, heat_up.outdoor
+            data.heat_up_slope, data.heat_up_slope_source = tonight.slope, tonight.source
+            data.heat_up_limit = tonight.limit
+        self._mould_limit(data, humid, factor, now, ahead=ahead)
+        data.setback_missing = [
+            key
+            for key, value in (
+                ("heat_loss_coefficient", data.ua),
+                ("time_constant", data.time_constant),
+                ("comfort_temperature", data.comfort),
+                ("outdoor_temperature", data.night_outdoor),
+            )
+            if value is None
+        ]
 
-        The owner's automation applies it, so it must not move during the night. Trying setbacks
-        picks the test depth step by step up (choose_test_depth); otherwise the most profitable depth within
-        the cap that saves the minimum. Both stay within the settings and below a depth that kept
-        missing comfort.
-        """
+    def _night_economics(self, data: DegreeDealerData, tariff: Any, year_kwh: float | None, return_penalty: float, fast_drop_ratio: float | None) -> None:
+        """The setback options of the night data was given (_night_inputs), with the model of cooling in use."""
+        options = self.options
+        ua, time_constant, comfort, outdoor = data.ua, data.time_constant, data.comfort, data.night_outdoor
+        if not data.setback_missing and None not in (ua, time_constant, comfort, outdoor):
+            # real time: a night with a clock change is an hour shorter or longer
+            hours = (data.window[1].astimezone(dt_util.UTC) - data.window[0].astimezone(dt_util.UTC)).total_seconds() / 3600
+            heat_after = self._heat_after()
+            until, dark = self._morning(data.window[1]) if heat_after else (None, None)
+            inputs = (
+                SetbackInputs(
+                    comfort=data.comfort,
+                    outdoor=data.night_outdoor,
+                    hours=hours,
+                    ua=data.ua,
+                    time_constant=data.time_constant,
+                    heat_up_rate=data.heat_up_rate,
+                    dead_time=data.dead_time,
+                    heat_price=heat_price(options),
+                    recovery_loss=RECOVERY_LOSS.get(options[CONF_HEAT_SOURCE], 0.0),
+                    return_penalty=return_penalty,
+                    recovery_return_rise=data.return_rise,
+                    min_room_temperature=data.min_room_temperature,
+                    tariff=tariff,
+                    year_kwh=year_kwh,
+                    heat_after=heat_after,
+                    heat_after_until=until,
+                    saving_after=dark,
+                )
+            )
+            two_stage = (
+                replace(
+                    inputs,
+                    # the fast drop scales with how far the house is above outdoor tonight
+                    fast_drop=fast_drop_ratio * max(comfort - outdoor, 0.0),  # type: ignore[operator]
+                    fast_time_constant=data.fast_time_constant,
+                    slow_time_constant=data.slow_time_constant,
+                )
+                if data.two_stage_learnt
+                else None
+            )
+            used, shadow = (two_stage, inputs) if data.cooling_model == "two_stage" else (inputs, two_stage)
+            data.setback_inputs = used
+            max_setback, min_saving = float(options[CONF_MAX_SETBACK]), float(options[CONF_MIN_SAVING])
+            data.setback, data.setback_options = plan_setback(used, max_setback, min_saving)  # type: ignore[arg-type]
+            if shadow is not None:
+                data.setback_shadow = plan_setback(shadow, max_setback, min_saving)[1]
+
+    def _night_caps(self, data: DegreeDealerData, nights: list[dict[str, Any]] | None = None) -> None:
+        """The model's best depth and the deepest setback allowed for the night data has (_night_inputs). nights: the
+        records to go by (the learner's, or those with the test nights planned before a later night, _later_nights)."""
         options = self.options
         learner = self.learner
-        if data.window is None:
-            return
-        window_start, window_end = data.window
+        nights = learner.nights if nights is None else nights
         data.exploring = learner.exploring
         data.last_night = learner.nights[-1] if learner.nights else None
-        data.test_counts = depth_counts(learner.nights)
+        data.test_counts = depth_counts(nights)
         if not data.setback_missing:
             data.model_best = data.setback.depth if data.setback else 0.0
         if data.comfort is not None:
             data.depth_cap = comfort_cap(
-                learner.nights,
+                nights,
                 depth_cap(data.comfort, data.min_room_temperature, float(options[CONF_MAX_SETBACK])),
             )
             if not data.heat_up_rate_learnt:
                 # the start time (or, heated up after the night, how long the morning is cool) rests on a guessed
                 # heat-up rate: no deeper than the shallowest test, for a test night and the model's pick alike
                 data.depth_cap = min(data.depth_cap, TEST_DEPTHS[0])
-        plan = learner.night_plan
-        if plan is not None and (plan.get("start"), plan.get("end", window_end.isoformat())) != (window_start.isoformat(), window_end.isoformat()):
-            if _heating_after(plan, now):
-                learner.heat_after_plan = plan  # the night has ended, its heat-up after it has not
-            # an earlier night, or the night's times were changed: a running one keeps its depth
-            plan = learner.night_plan = moved_night(plan, window_start, window_end, now)
-        # the weekly plan changes before a heat-up after the night is warm again (the night moved, the plan edited):
-        # it ends there, for the plan, the ended night's and its record
-        for running in (learner.night_plan, learner.heat_after_plan, learner.night):
-            if running and running.get("heat_after") and (end := dt_util.parse_datetime(running.get("end") or "")) is not None:
-                change = next_change(house_plan(options), end, self.control.special_days())
-                cut_heat_up(running, change.at if change is not None else None)
-        if learner.heat_after_plan is not None and not _heating_after(learner.heat_after_plan, now):
-            learner.heat_after_plan = None
-        data.heat_after = learner.heat_after_plan
-        data.night_running = now >= window_start
+
+    def _night_choice(self, data: DegreeDealerData, now: datetime, nights: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+        """The plan the night data has would get if it were fixed now (no stored state changes): a test depth, the
+        weekly plan's night temperature or the most profitable depth, within the caps (_night_caps; nights as there)."""
+        options = self.options
+        learner = self.learner
+        nights = learner.nights if nights is None else nights
+        assert data.window is not None
+        window_start, window_end = data.window
         after = self._heat_after()
-        # what the plan would be now: shown before the night, fixed once in time for the automation
         choice = None
         wished = self._wished_depth(window_start)
         fixed = wished is not None and options[CONF_NIGHT_MODE] == NIGHT_PLAN
@@ -2217,12 +2232,12 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             test_cap = min(cap, recoverable_depth(window_start, window_end, rate, data.dead_time, after))
             # the first depth that loses money, once the return rise it is charged with is measured: no test from there on
             losing = min((option.depth for option in data.setback_options if option.net < 0), default=None) if data.return_rise_learnt else None
-            if learner.exploring and (test := choose_test_depth(learner.nights, test_cap, losing)) is not None:
+            if learner.exploring and (test := choose_test_depth(nights, test_cap, losing)) is not None:
                 mode, depth = "test", test
             elif fixed and wished is not None:
                 # the owner's own night temperature, whatever it saves, but not deeper than the house can be
                 # heated up from, or than is safe: a guessed heat-up rate, cold mornings, an unknown mould limit
-                possible = min(recoverable_depth(window_start, window_end, rate, data.dead_time, after), comfort_cap(learner.nights, wished))
+                possible = min(recoverable_depth(window_start, window_end, rate, data.dead_time, after), comfort_cap(nights, wished))
                 if not data.heat_up_rate_learnt:
                     possible = min(possible, TEST_DEPTHS[0])
                 if data.night_outdoor is None:
@@ -2308,6 +2323,111 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                         "mould_no_outdoor": data.mould_no_outdoor,
                     },
                 }
+        return choice
+
+    def _later_nights(
+        self, data: DegreeDealerData, now: datetime, night_args: tuple[Any, ...], economics_args: tuple[Any, ...]
+    ) -> list[dict[str, Any]]:
+        """The nights after the coming one within the outlook (outlook.HOURS), planned as the coming night would be if it
+        were fixed now: with that night's forecast, comfort, weekly plan, mould limit and heat-up rate, on a copy of the
+        data (nothing stored changes). Only a preview for the plan shown: each night is fixed in the hour before it. A
+        night the forecast does not cover has no plan; the cold spell and the summer stop as they are now.
+
+        With the control on a night sets back from that evening's day temperature in the weekly plan: the coming night's
+        comfort moved by how much it differs from the coming evening's (the rooms keep their offsets). A test night
+        planned before counts as one more night at its depth, not judged (it has not happened yet), so the later nights
+        go up step by step as the tests would."""
+        if data.window is None:
+            return []
+        # real time, as outlook.py: a clock change must not move the end by an hour
+        last = now.astimezone(dt_util.UTC) + timedelta(hours=OUTLOOK_HOURS)
+        later: list[dict[str, Any]] = []
+        house, special = house_plan(self.options), self.control.special_days()
+        evening = level_at(house, data.window[0] - timedelta(minutes=1), special).day
+        nights = list(self.learner.nights)
+        # a test night that has ended but is still watched (learner.night) is not in the records yet; its depth is known
+        # while it heats up after its end (heat_after_plan; with preheat the watch after the end is short)
+        running = self.learner.night
+        if running and running.get("plan") == "test" and all(night.get("start") != running.get("start") for night in nights):
+            ended = next(
+                (plan for plan in (self.learner.heat_after_plan, self.learner.night_plan) if plan and plan.get("start") == running.get("start")),
+                None,
+            )
+            if ended and ended.get("depth"):
+                nights.append({"start": ended["start"], "end": ended["end"], "depth": ended["depth"], "valid": True, "comfort_reached": None})
+        coming = data.night_plan or data.night_preview
+        if coming and coming.get("mode") == "test" and all(night.get("start") != coming["start"] for night in nights):
+            nights.append({"start": coming["start"], "end": coming["end"], "depth": coming["depth"], "valid": True, "comfort_reached": None})
+        window = next_window(data.window[1], *night_times(self.options))
+        while window[0].astimezone(dt_util.UTC) < last:
+            ahead = replace(
+                data,
+                setback=None,
+                setback_options=[],
+                setback_shadow=[],
+                setback_inputs=None,
+                model_best=None,
+                depth_cap=None,
+                mould_min_temperature=None,
+                mould_min_room=None,
+                mould_min_area=None,
+                mould_raised=False,
+                mould_no_outdoor=False,
+            )
+            comfort = None
+            # only rooms Degree Dealer controls follow the weekly plan (as _wished_depth and _evening_comfort)
+            if self.control.enabled and controlled_rooms(self.options) and data.comfort is not None:
+                comfort = data.comfort + level_at(house, window[0] - timedelta(minutes=1), special).day - evening
+            self._night_inputs(ahead, window, now, *night_args, ahead=True, comfort=comfort)
+            if "return_tariff" in data.setback_missing:
+                ahead.setback_missing.append("return_tariff")
+            if ahead.night_outdoor is not None:
+                self._night_economics(ahead, *economics_args)
+                self._night_caps(ahead, nights)
+                choice = self._night_choice(ahead, now, nights)
+                if choice is not None and choice["mode"] == "test":
+                    nights.append({"start": choice["start"], "end": choice["end"], "depth": choice["depth"], "valid": True, "comfort_reached": None})
+                if choice is not None:
+                    later.append(
+                        {key: choice[key] for key in ("start", "end", "depth", "mode", "recovery_start", "warm_at", "outdoor", "comfort")}
+                    )
+            window = next_window(window[1], *night_times(self.options))
+        return later
+
+    def _plan_night(self, data: DegreeDealerData, now: datetime) -> None:
+        """Fix the depth of the coming night an hour before it starts and keep it until it ends.
+
+        The owner's automation applies it, so it must not move during the night. Trying setbacks
+        picks the test depth step by step up (choose_test_depth); otherwise the most profitable depth within
+        the cap that saves the minimum. Both stay within the settings and below a depth that kept
+        missing comfort.
+        """
+        options = self.options
+        learner = self.learner
+        if data.window is None:
+            return
+        window_start, window_end = data.window
+        self._night_caps(data)
+        plan = learner.night_plan
+        if plan is not None and (plan.get("start"), plan.get("end", window_end.isoformat())) != (window_start.isoformat(), window_end.isoformat()):
+            if _heating_after(plan, now):
+                learner.heat_after_plan = plan  # the night has ended, its heat-up after it has not
+            # an earlier night, or the night's times were changed: a running one keeps its depth
+            plan = learner.night_plan = moved_night(plan, window_start, window_end, now)
+        # the weekly plan changes before a heat-up after the night is warm again (the night moved, the plan edited):
+        # it ends there, for the plan, the ended night's and its record
+        for running in (learner.night_plan, learner.heat_after_plan, learner.night):
+            if running and running.get("heat_after") and (end := dt_util.parse_datetime(running.get("end") or "")) is not None:
+                change = next_change(house_plan(options), end, self.control.special_days())
+                cut_heat_up(running, change.at if change is not None else None)
+        if learner.heat_after_plan is not None and not _heating_after(learner.heat_after_plan, now):
+            learner.heat_after_plan = None
+        data.heat_after = learner.heat_after_plan
+        data.night_running = now >= window_start
+        after = self._heat_after()
+        # what the plan would be now: shown before the night, fixed once in time for the automation
+        choice = self._night_choice(data, now)
+        fixed = self._wished_depth(window_start) is not None and options[CONF_NIGHT_MODE] == NIGHT_PLAN
         if plan is not None and fixed and choice is not None and choice["mode"] != "test" and plan.get("depth") != choice["depth"]:
             # the night temperature was changed: planned anew, but not for a sensor that is gone for a moment. In the
             # night only one that was not lowered because of such a sensor

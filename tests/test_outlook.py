@@ -148,3 +148,21 @@ def test_three_days() -> None:
     assert [(row["start"].astimezone(CPH).strftime("%a %H:%M"), row["reason"]) for row in nights] == [
         ("Mon 22:00", "night"), ("Tue 22:00", "night_unplanned"), ("Wed 22:00", "night_unplanned")
     ]
+
+
+def test_the_later_nights_have_their_preview() -> None:
+    """A later night with a preview (coordinator._later_nights) is set back, not fixed; one without stays unplanned."""
+    now = _local(2027, 1, 4, 12, 0)  # Monday
+    night = PlannedNight(_local(2027, 1, 4, 22, 0), _local(2027, 1, 5, 6, 0), 2.0, _local(2027, 1, 5, 4, 30), True)
+    tuesday = PlannedNight(_local(2027, 1, 5, 22, 0), _local(2027, 1, 6, 6, 0), 1.0, _local(2027, 1, 6, 5, 0), False)
+    rows = _outlook(now, _plan(), {}, night, 16.0, later=(tuesday,))
+    nights = [
+        (row["start"].astimezone(CPH).strftime("%a %H:%M"), row["temperature"], row["reason"], row["fixed"])
+        for row in rows
+        if row["reason"] in ("night", "night_unplanned")
+    ]
+    assert nights == [
+        ("Mon 22:00", 19.0, "night", True), ("Tue 22:00", 20.0, "night", False), ("Wed 22:00", 21.0, "night_unplanned", True)
+    ]
+    # its heat-up starts at its own recovery start
+    assert any(row["start"] == _local(2027, 1, 6, 5, 0).astimezone(UTC) and row["fixed"] is False for row in rows)

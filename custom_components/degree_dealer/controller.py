@@ -185,7 +185,7 @@ class ThermostatController:
         self.enabled = False
         self.mode = MODE_AUTO
         self.holiday_end: datetime | None = None
-        # the house's plan for the next 24 hours, worked out with each update (outlook)
+        # the house's plan for the next 3 days, worked out with each update (outlook)
         self.ahead: dict[str, Any] = {"rows": [], "nobody_home": False}
         # home though the presence entity says nobody is: after a holiday's end
         self.home_until: datetime | None = None
@@ -614,7 +614,7 @@ class ThermostatController:
         return None
 
     def outlook(self, now: datetime, data: DegreeDealerData | None) -> dict[str, Any]:
-        """The house's plan for the next 24 hours (outlook.py) with what is known now; nobody_home: the presence says
+        """The house's plan for the next 3 days (outlook.py) with what is known now; nobody_home: the presence says
         nobody is home, which holds the house lower until somebody is (not in the plan: it is not known when)."""
         options = self.coordinator.options
         night, lowest = None, float(options[CONF_MIN_ROOM_TEMP])
@@ -755,7 +755,7 @@ class ThermostatController:
             try:
                 self.ahead = self.outlook(now, data)
             except Exception:  # noqa: BLE001 - only shown: it must not stop the control
-                _LOGGER.exception("Working out the plan for the next 24 hours failed")
+                _LOGGER.exception("Working out the plan for the next 3 days failed")
                 self.ahead = {"rows": [], "nobody_home": False}
             if not self.closed:
                 self._store.async_delay_save(self.to_dict, SAVE_DELAY)

@@ -93,7 +93,7 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     overview, settings_view, analysis = config["views"]
     assert [view["path"] for view in config["views"]] == ["overview", "settings", "analysis"]
     assert [view["title"] for view in config["views"]] == ["Oversigt", "Indstillinger", "Analyse"]
-    # the overview is short and in plain words: the graph with the next 24 hours (wide), the control with the status
+    # the overview is short and in plain words: the graph with the next 3 days (wide), the control with the status
     # in one column, and the history
     headings = [card["heading"] for section in overview["sections"] for card in section["cards"] if card["type"].endswith("heading-card")]
     assert headings == [texts[key] for key in ("section_house", "section_outlook", "section_control", "section_status", "section_history")]
@@ -310,6 +310,7 @@ async def test_the_reset_button_drops_the_edits(hass: HomeAssistant, entry, hass
     await hass.async_block_till_done()
     button = er.async_get(hass).async_get_entity_id("button", "degree_dealer", f"{entry.entry_id}_reset_dashboard")
     assert button is not None
+    assert er.async_get(hass).async_get(button).entity_category == "diagnostic"
     dashboard = hass.data[LOVELACE_DATA].dashboards["degree-dealer"]
     # it is on the settings page
     settings_view = (await dashboard.async_load(False))["views"][1]
@@ -495,35 +496,42 @@ async def test_the_years_cost_and_aconto_render(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-async def test_the_next_24_hours_render(hass: HomeAssistant, freezer, language: str) -> None:
+async def test_the_next_days_render(hass: HomeAssistant, freezer, language: str) -> None:
     """A row per stretch, a preliminary night, the notes; the time as the house's clock shows it."""
     await hass.config.async_set_time_zone("Europe/Copenhagen")
     texts = load_texts(language)
     content = next(
         card["content"]
         for card in _cards({"views": [build_dashboard(texts, {"weekly_plan": "sensor.plan"}, {}, [], "DKK")["views"][0]]})
-        if "next_24h" in card.get("content", "")
+        if "next_days" in card.get("content", "")
     )
     assert not re.search(r"\[\[\w+\]\]|<<\w+>>", content)
     rows = [
         {"start": "2027-01-04T12:00:00+01:00", "end": "2027-01-04T22:00:00+01:00", "temperature": 21.0, "reason": "day", "fixed": True},
         {"start": "2027-01-04T22:00:00+01:00", "end": "2027-01-05T04:30:00+01:00", "temperature": 19.0, "reason": "night", "fixed": False},
         {"start": "2027-01-05T04:30:00+01:00", "end": "2027-01-05T12:00:00+01:00", "temperature": 21.0, "reason": "recovery", "fixed": False},
+        # three days ahead: the days after tomorrow by their weekday (Wednesday 6 and Thursday 7 January)
+        {"start": "2027-01-05T12:00:00+01:00", "end": "2027-01-06T07:00:00+01:00", "temperature": 21.0, "reason": "night_unplanned", "fixed": True},
+        {"start": "2027-01-06T07:00:00+01:00", "end": "2027-01-07T00:00:00+01:00", "temperature": 21.0, "reason": "day", "fixed": True},
     ]
     freezer.move_to("2027-01-04 11:00:00+00:00")
-    hass.states.async_set("sensor.plan", "day", {"next_24h": rows, "nobody_home": True, "applied": False})
+    hass.states.async_set("sensor.plan", "day", {"next_days": rows, "nobody_home": True, "applied": False})
     text = Template(content, hass).async_render(parse_result=False)
     lines = text.strip().split("\n")
     assert lines[2] == f"| 12:00–22:00 | **21.0 °C** | {texts['plan_day']} |"
     assert lines[3] == f"| 22:00–{texts['outlook_tomorrow']} 04:30 | **19.0 °C** | {texts['plan_night']} ({texts['outlook_preview']}) |"
     assert lines[4].startswith(f"| {texts['outlook_tomorrow']} 04:30–12:00 |") and texts["plan_recovery"] in lines[4]
+    days = texts["outlook_days"].split(",")
+    assert len(days) == 7
+    assert lines[5].startswith(f"| {texts['outlook_tomorrow']} 12:00–{days[2]} 07:00 |")
+    assert lines[6].startswith(f"| {days[2]} 07:00–{days[3]} 00:00 |")
     assert texts["outlook_nobody_home"] in text and texts["outlook_not_applied"] in text
     assert "\n\n" + texts["outlook_nobody_home"] in text  # not a row of the table
     # just after midnight a stretch from before it is not tomorrow's
     freezer.move_to("2027-01-04 23:02:00+00:00")
     text = Template(content, hass).async_render(parse_result=False)
     assert "| 22:00–04:30 | **19.0 °C** |" in text and f"| {texts['outlook_tomorrow']} 04:30" not in text
-    hass.states.async_set("sensor.plan", "day", {"next_24h": [], "applied": True})
+    hass.states.async_set("sensor.plan", "day", {"next_days": [], "applied": True})
     assert Template(content, hass).async_render(parse_result=False).strip() == texts["outlook_none"]
     # every reason the plan can give has its text
     for reason in dd.OUTLOOK_REASONS:

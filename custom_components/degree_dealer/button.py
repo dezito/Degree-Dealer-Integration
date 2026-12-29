@@ -1,4 +1,4 @@
-"""Buttons: start over from the recorder history, and drop the edits made to the dashboard."""
+"""Buttons: start over from the recorder history, export a debug file, and drop the edits made to the dashboard."""
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import DegreeDealerConfigEntry
 from .const import CONF_DASHBOARD
 from .dashboard import async_reset_dashboard
+from .debug_export import async_export_debug, async_notify_debug
 from .entity import DegreeDealerAdminEntity
 
 # the entities read the coordinator's data and change only the integration's own settings
@@ -18,7 +19,7 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: DegreeDealerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    entities: list[ButtonEntity] = [LearnFromHistoryButton(entry.runtime_data)]
+    entities: list[ButtonEntity] = [LearnFromHistoryButton(entry.runtime_data), ExportDebugButton(entry.runtime_data)]
     if entry.runtime_data.options[CONF_DASHBOARD]:
         entities.append(ResetDashboardButton(entry.runtime_data))
     async_add_entities(entities)
@@ -41,11 +42,27 @@ class LearnFromHistoryButton(DegreeDealerAdminEntity, ButtonEntity):
         )
 
 
+class ExportDebugButton(DegreeDealerAdminEntity, ButtonEntity):
+    """Write the debug file (diagnostics and the last 3 days of history) and show a download link (administrators only:
+    the file holds the setup and the rooms' history)."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(coordinator, "export_debug")
+
+    async def async_press(self) -> None:
+        await self._async_require_admin()
+        name = await async_export_debug(self.hass, self.coordinator)
+        await async_notify_debug(self.hass, self.coordinator, name)
+
+
 class ResetDashboardButton(DegreeDealerAdminEntity, ButtonEntity):
     """Throw away the edits made to the sidebar dashboard in the UI (administrators only): the generated one is shown
     again, with what a newer version adds."""
 
-    _attr_entity_category = EntityCategory.CONFIG
+    # under Diagnostic on the device, as BattMind's and Cable Juice Planner's
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
 
     def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
         super().__init__(coordinator, "reset_dashboard")

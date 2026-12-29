@@ -1,13 +1,16 @@
 """The night's setback plan: fixed before the night, kept through it, and the switch that tries depths."""
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timedelta
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, DEFAULT_HEAT_UP_RATE
+from custom_components.degree_dealer import coordinator as coordinator_module
 from custom_components.degree_dealer.learning import HouseLearner, RoomLearner, day_setpoint
+from custom_components.degree_dealer.model import SetbackOption
 from custom_components.degree_dealer.nights import HeatUp, new_night
 
 from .conftest import set_climate, set_plant
@@ -188,6 +191,34 @@ async def test_learning_again_after_the_night_keeps_its_plan(hass: HomeAssistant
     assert coordinator.learner.night["plan"] == "test"
     assert coordinator.learner.night["planned_recovery"] == planned
     assert coordinator.learner.night["rate_learnt"] is True
+
+
+async def test_tests_stop_at_the_first_depth_that_loses_once_the_return_rise_is_learnt(
+    hass: HomeAssistant, entry, freezer, monkeypatch
+) -> None:
+    await _setup(hass, entry, freezer, _at(10, 18))
+    await _switch(hass, True)
+    coordinator = entry.runtime_data
+    seen: list[float | None] = []
+    real = coordinator_module.choose_test_depth
+
+    def spy(nights, cap, losing=None):  # type: ignore[no-untyped-def]
+        seen.append(losing)
+        return real(nights, cap, losing)
+
+    monkeypatch.setattr(coordinator_module, "choose_test_depth", spy)
+
+    def option(depth: float, net: float) -> SetbackOption:
+        return SetbackOption(depth, 20.0, 1.0, max(net, 0.0), max(-net, 0.0), 2.0)
+
+    # saving less than the minimum is no limit, only a loss is; 3 K loses more but 2 K is the first
+    options = [option(1.0, 0.5), option(1.5, 0.01), option(2.0, -0.1), option(2.5, 0.2), option(3.0, -0.4)]
+    now = _at(10, 18)
+    for learnt, setback_options, expected in ((True, options, 2.0), (False, options, None), (True, [], None)):
+        data = dataclasses.replace(coordinator.data, return_rise_learnt=learnt, setback_options=setback_options)
+        calls = len(seen)
+        coordinator._plan_night(data, now)
+        assert len(seen) == calls + 1 and seen[-1] == expected, (learnt, expected)
 
 
 async def test_only_the_shallowest_test_while_the_heat_up_rate_is_guessed(hass: HomeAssistant, entry, freezer) -> None:

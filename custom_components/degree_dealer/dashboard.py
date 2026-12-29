@@ -576,17 +576,20 @@ HISTORY = """\
 </details>{% endif %}"""
 
 
-# what the plan gives the house in the next 24 hours (outlook.py, the weekly plan sensor's next_24h): one row per stretch
+# what the plan gives the house in the next 3 days (outlook.py, the weekly plan sensor's next_days): one row per stretch;
+# a time not today has its day in front (tomorrow, then the weekday), the end only when it is another day than the start
 OUTLOOK_REASONS = (
     "day", "away_period", "preheat", "night", "night_no_setback", "night_unplanned", "recovery", "away", "holiday", "cold_snap", "summer",
 )
 OUTLOOK = (
-    "{% set e = '<<entity>>' %}{% set rows = state_attr(e, 'next_24h') or [] %}"
+    "{% set e = '<<entity>>' %}{% set rows = state_attr(e, 'next_days') or [] %}"
+    "{% set today = now().date() %}{% set days = '[[outlook_days]]'.split(',') %}"
     "{% if not rows %}[[outlook_none]]{% else %}| [[outlook_when]] | [[outlook_temperature]] | [[outlook_what]] |\n|:---|---:|:---|\n"
     "{% for r in rows %}{% set s = as_datetime(r.start) | as_local %}{% set t = as_datetime(r.end) | as_local %}"
-    "| {% if s.date() > now().date() %}[[outlook_tomorrow]] {% endif %}{{ s.strftime('%H:%M') }}–"
-    # a stretch from today to tomorrow says so at its end (one of 24 hours would read 12:00–12:00)
-    "{% if t.date() > now().date() and s.date() <= now().date() %}[[outlook_tomorrow]] {% endif %}{{ t.strftime('%H:%M') }} | "
+    "{% set a = (s.date() - today).days %}{% set b = (t.date() - today).days %}"
+    "| {% if a == 1 %}[[outlook_tomorrow]] {% elif a > 1 %}{{ days[s.weekday()] }} {% endif %}{{ s.strftime('%H:%M') }}–"
+    # a stretch into another day says so at its end (one of 24 hours would read 12:00–12:00)
+    "{% if b != a %}{% if b == 1 %}[[outlook_tomorrow]] {% elif b > 1 %}{{ days[t.weekday()] }} {% endif %}{% endif %}{{ t.strftime('%H:%M') }} | "
     "{% if r.reason == 'summer' %}-{% else %}**{{ r.temperature }} <<unit>>**{% endif %} | "
     + "".join(f"{{% {'if' if index == 0 else 'elif'} r.reason == '{reason}' %}}[[plan_{reason}]]" for index, reason in enumerate(OUTLOOK_REASONS))
     + "{% else %}{{ r.reason }}{% endif %}{% if not r.fixed %} ([[outlook_preview]]){% endif %} |\n{% endfor %}"
@@ -722,6 +725,7 @@ SETTINGS_GROUPS = (
                 ),
             ),
             ("section_dashboard", "mdi:view-dashboard-edit", "easy_dashboard", (("button", "reset_dashboard"),)),
+            ("section_debug", "mdi:bug", "easy_debug", (("button", "export_debug"),)),
         ),
     ),
 )
@@ -745,7 +749,7 @@ def _view(texts: dict[str, str], path: str, sections: list[dict[str, Any]]) -> d
 def _overview(
     texts: dict[str, str], sensors: dict[str, str | None], plant: dict[str, str | None], rooms: list[dict[str, Any]], advice: str | None, values: dict[str, str], unit: str
 ) -> list[dict[str, Any]]:
-    """The short page in plain words: the house now with the next 24 hours (wide), the control of the rooms with tonight
+    """The short page in plain words: the house now with the next 3 days (wide), the control of the rooms with tonight
     and what to do, the extra heat sources, and what the heat costs."""
     sections = []
     wide: list[dict[str, Any]] = []

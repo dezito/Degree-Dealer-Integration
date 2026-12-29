@@ -1,4 +1,4 @@
-"""The house's plan for the next 24 hours (outlook.py), by the control's own rules."""
+"""The house's plan for the next 3 days (outlook.py), by the control's own rules."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -6,10 +6,16 @@ from zoneinfo import ZoneInfo
 
 from custom_components.degree_dealer.const import default_options
 from custom_components.degree_dealer.control import FROST
-from custom_components.degree_dealer.outlook import HouseMode, PlannedNight, outlook
+from custom_components.degree_dealer.outlook import HOURS, HouseMode, PlannedNight, outlook as _outlook
 from custom_components.degree_dealer.weekly import house_plan
 
 CPH = ZoneInfo("Europe/Copenhagen")
+
+
+def outlook(*args, **kwargs):  # type: ignore[no-untyped-def]
+    """The rules over the first 24 hours; the 3 days shown are test_three_days."""
+    kwargs.setdefault("hours", 24)
+    return _outlook(*args, **kwargs)
 
 
 def _local(*args: int) -> datetime:
@@ -129,3 +135,16 @@ def test_the_clock_change_in_the_autumn() -> None:
 def test_the_rows_start_on_the_minute() -> None:
     rows = outlook(_local(2027, 1, 4, 12, 3, 27), _plan(), {}, None, 16.0)
     assert rows[0]["start"] == _local(2027, 1, 4, 12, 3).astimezone(UTC)
+
+
+def test_three_days() -> None:
+    """The plan shown goes 3 days ahead: the nights after tonight are there without a plan yet."""
+    assert HOURS == 72
+    now = _local(2027, 1, 4, 12, 0)  # Monday
+    night = PlannedNight(_local(2027, 1, 4, 22, 0), _local(2027, 1, 5, 6, 0), 2.0, _local(2027, 1, 5, 4, 30), True)
+    rows = _outlook(now, _plan(), {}, night, 16.0)
+    assert rows[-1]["end"] == now.astimezone(UTC) + timedelta(hours=72)
+    nights = [row for row in rows if row["reason"] in ("night", "night_unplanned")]
+    assert [(row["start"].astimezone(CPH).strftime("%a %H:%M"), row["reason"]) for row in nights] == [
+        ("Mon 22:00", "night"), ("Tue 22:00", "night_unplanned"), ("Wed 22:00", "night_unplanned")
+    ]

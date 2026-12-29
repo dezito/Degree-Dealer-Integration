@@ -912,13 +912,18 @@ def depth_counts(nights: list[dict[str, Any]], depths: tuple[float, ...] = TEST_
     return {depth: sum(1 for night in nights if _near(night, depth)) for depth in depths}
 
 
+def _kept_missing(nights: list[dict[str, Any]]) -> bool:
+    """A depth's nights kept missing comfort: cold in the morning in at least half of two or more judged nights."""
+    judged = [night for night in nights if night.get("comfort_reached") is not None]
+    missed = sum(1 for night in judged if not night["comfort_reached"])
+    return len(judged) >= COMFORT_MIN_NIGHTS and missed >= COMFORT_MISS_SHARE * len(judged)
+
+
 def comfort_cap(nights: list[dict[str, Any]], cap: float) -> float:
     """The deepest setback still allowed: below each depth that kept missing comfort."""
     judged = [night for night in nights if night.get("valid") and night.get("comfort_reached") is not None and night.get("depth")]
     for depth in sorted({night["depth"] for night in judged}):
-        near = [night for night in judged if abs(night["depth"] - depth) <= DEPTH_TOLERANCE]
-        missed = sum(1 for night in near if not night["comfort_reached"])
-        if len(near) >= COMFORT_MIN_NIGHTS and missed >= COMFORT_MISS_SHARE * len(near):
+        if _kept_missing([night for night in judged if abs(night["depth"] - depth) <= DEPTH_TOLERANCE]):
             return min(cap, _half_degrees(depth - 0.5))
     return cap
 
@@ -1109,10 +1114,34 @@ def learnt_return_rise(nights: list[dict[str, Any]], configured: float) -> float
     return round(max(rise, RETURN_RISE_FLOOR), 1)
 
 
-def choose_test_depth(nights: list[dict[str, Any]], cap: float) -> float | None:
-    """The allowed test depth with the fewest valid nights (the shallowest first), until each has enough."""
+def _step_passed(nights: list[dict[str, Any]], depth: float) -> bool:
+    """The depth went well, so the next one up may be tried: it did not keep missing comfort (the model's own rule,
+    _kept_missing, user decision: one cold morning among warm ones does not close it) and a night at it was warm again in
+    time, or (its mornings not judged: the owner's automation, a guessed heat-up rate) it has all its nights without a
+    cold morning."""
+    near = [night for night in nights if _near(night, depth)]
+    if _kept_missing(near):
+        return False
+    if any(night.get("comfort_reached") for night in near):
+        return True
+    return len(near) >= TEST_NIGHTS and not any(night.get("comfort_reached") is False for night in near)
+
+
+def choose_test_depth(nights: list[dict[str, Any]], cap: float, losing: float | None = None) -> float | None:
+    """The test depth to try tonight, step by step up: the allowed depth with the fewest valid nights (the shallowest
+    first), until each has enough. A depth is tried only once the one below went well (_step_passed), so it stops at
+    the first limit: nothing deeper than a depth that kept missing comfort, nor from losing on, the shallowest depth the model says loses
+    money with a learnt return rise (coordinator). The limit only stops the tests: the model picks the night's depth
+    itself in half degrees, and comfort_cap keeps it above a depth that kept missing comfort."""
     counts = depth_counts(nights)
-    open_depths = [depth for depth in TEST_DEPTHS if depth <= cap + 1e-9 and counts[depth] < TEST_NIGHTS]
+    open_depths = []
+    for index, depth in enumerate(TEST_DEPTHS):
+        if depth > cap + 1e-9 or (losing is not None and depth >= losing - 1e-9):
+            break
+        if index and not _step_passed(nights, TEST_DEPTHS[index - 1]):
+            break
+        if counts[depth] < TEST_NIGHTS:
+            open_depths.append(depth)
     if not open_depths:
         return None
     return min(open_depths, key=lambda depth: (counts[depth], depth))

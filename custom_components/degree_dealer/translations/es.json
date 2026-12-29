@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Aprender del historial"
       },
+      "export_debug": {
+        "name": "Exportar archivo de depuración"
+      },
       "reset_dashboard": {
         "name": "Restablecer panel"
       }

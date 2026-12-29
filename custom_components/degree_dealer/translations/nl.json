@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Leren uit de geschiedenis"
       },
+      "export_debug": {
+        "name": "Debugbestand exporteren"
+      },
       "reset_dashboard": {
         "name": "Dashboard resetten"
       }

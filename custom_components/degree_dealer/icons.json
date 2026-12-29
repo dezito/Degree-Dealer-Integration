@@ -4,6 +4,9 @@
       "learn_from_history": {
         "default": "mdi:history"
       },
+      "export_debug": {
+        "default": "mdi:bug"
+      },
       "reset_dashboard": {
         "default": "mdi:view-dashboard-edit"
       }

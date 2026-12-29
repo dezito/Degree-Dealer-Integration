@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Apprendre à partir de l’historique"
       },
+      "export_debug": {
+        "name": "Exporter le fichier de débogage"
+      },
       "reset_dashboard": {
         "name": "Réinitialiser le tableau de bord"
       }

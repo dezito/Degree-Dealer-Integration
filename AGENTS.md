@@ -210,7 +210,7 @@ custom_components/degree_dealer/
 ├── control.py       Pure logic of the thermostat control: targets, heat-up in steps, regulation, what is written
 ├── controller.py    Thermostat control: reads, writes and stores (behind the Control thermostats switch)
 ├── weekly.py        Pure logic of the house's weekly plan: what it gives now and next, preheat and early stop
-├── outlook.py       Pure logic: the plan for the next 24 hours shown on the Overview, by the control's own rules
+├── outlook.py       Pure logic: the plan for the next 3 days shown on the Overview, by the control's own rules
 ├── automation.py    Pure logic of the control's options: summer stop, way home, valve exercise
 ├── heat_source.py   Pure logic of an extra heat source: prices, when it runs, what it has saved
 ├── heater_control.py  Runs the extra heat sources: prices, calls, BattMind's battery hold, repair
@@ -228,7 +228,8 @@ custom_components/degree_dealer/
 ├── select.py        House mode, settings that are a choice
 ├── datetime.py      The holiday's end
 ├── time.py          When the night starts and ends, per weekday
-├── button.py        Learn from history, reset dashboard (drops the edits made in the UI)
+├── button.py        Learn from history, export debug file, reset dashboard (drops the edits made in the UI)
+├── debug_export.py  The debug file: diagnostics and 3 days of history, room names replaced, for administrators
 ├── entity.py        Base entity (device, translation key)
 ├── learning.py      Stored learning: daily records, time constant, room heat-up rates
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
@@ -241,7 +242,8 @@ custom_components/degree_dealer/
 ├── nights.py        Night records and the night plan: test depths, cap, recovery start,
 │                    house heat-up rate
 ├── sensor.py        The published sensors
-└── switch.py        Control thermostats, room regulation, the rooms' settings, Try setbacks (test nights at 1, 2 and 3 K)
+└── switch.py        Control thermostats, room regulation, the rooms' settings, Try setbacks (test nights at 1, 2 and 3 K,
+                     step by step up)
 ```
 
 ## Tests

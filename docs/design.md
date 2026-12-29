@@ -320,8 +320,16 @@ depth must not move during the night:
   records lack. The night being recorded keeps its plan, and the live record when the replay
   has none.
 - Depth: with *Try setbacks* on, the test depth (1, 2, 3 K) with the fewest valid nights,
-  the shallowest first, until each has three (also when the model says a setback does not
-  pay or is still learning). A test depth must leave the house two hours to cool before
+  the shallowest first, until each has three (also when a setback saves less than the minimum
+  or the model is still learning), step by step up (`nights.choose_test_depth`, user decision): a depth is
+  tried only once a night at the one below was warm again in time, or, its mornings not judged, it had
+  its three nights without a cold morning; nothing deeper above a depth that kept missing comfort by the
+  model's own rule (`_kept_missing`, shared with `comfort_cap`: cold in at least half of two or more judged
+  nights; user decision, so one cold morning among many warm ones does not stop the tests), nor, once the return
+  rise is learnt, from the first depth whose model net is negative. Half-degree tests would not tell
+  more than the night-to-night noise. The tests only teach the model: it picks the night's depth
+  itself in half degrees (not capped at the first test limit), and `comfort_cap` steps back half a
+  degree below a depth that kept missing comfort. A test depth must leave the house two hours to cool before
   heating starts; a deeper one is skipped. Until the heat-up rate is learnt from the nights
   (below) the start time rests on the 1 K/h default, so the cap is 1 K for a test night and the model's pick alike. Otherwise the most profitable depth that is within the cap and
   still saves the minimum on its own (not the model's best cut down), else 0. The cap is the
@@ -621,7 +629,7 @@ Shown only, never used by the advice or the plan:
 - The night curve: `simulate_setback(..., curve=[])` fills the predicted room temperature of the
   planned depth; the plan keeps it every 30 minutes over the night, and only the newest finished
   night keeps its curve (storage does not grow with the nights).
-- The next 24 hours (`outlook.py`, the weekly plan sensor's `next_24h`, worked out at the end of
+- The next 3 days (`outlook.py`, the weekly plan sensor's `next_days`, worked out at the end of
   each `controller.async_update`, not at each state write): `control.plan_room` for
   the house (offset 0, no mould limit) every 5 minutes, stepped in UTC, and at each exact change
   (the nights, the recovery start, the away periods, midnight, the holiday's end), with the
@@ -1002,6 +1010,20 @@ saved money = saved kWh * heat price - return tariff of the heat put back
 
 Run as a background task after the calculation, so a phone service that hangs cannot stop the control. What was sent is
 stored apart from the learning. The log never has the message or the error's text: both can name rooms and people.
+
+### The debug file (`debug_export.py`)
+
+The diagnostics plus the recorder's last 72 hours of the entities the rooms and the plant are configured with and of
+Degree Dealer's own room thermostats and house sensors (not the house mode, weekly plan, savings or heat sources), gzipped
+JSON in `<config>/degree_dealer_debug`, the 5 newest per entry, removed with the entry. Only a few attributes are kept,
+never friendly names. Room names are replaced as in the diagnostics; motion and presence entities and the extra heat
+sources are left out, since they tell who is home. The recorder is read, its states turned into rows and redacted in the
+recorder's executor, the file written in Home Assistant's; only the diagnostics are gathered in the event loop. A recorder
+error still gives a file (history `error`). The button is for administrators. The view serves only names of the export's
+own pattern, to an administrator or a signed link: the notification's link carries the session of who pressed for an
+hour (the websocket connection's or the request's refresh token, read by `_session_token`), and every user sees
+notifications, so the text says anyone who sees it can use it. Pressed by an automation (no session; the content user
+would be refused) the notification names the file only. One export of an entry runs at a time.
 
 ## An open window (`open_window.py`)
 

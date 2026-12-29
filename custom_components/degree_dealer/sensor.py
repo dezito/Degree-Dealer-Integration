@@ -484,7 +484,7 @@ class WeeklyPlanSensor(DegreeDealerAdminEntity, SensorEntity):
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["day", "night", "away"]
-    _unrecorded_attributes = frozenset({"week", "next_24h", "nobody_home", "applied"})
+    _unrecorded_attributes = frozenset({"week", "next_days", "nobody_home", "applied"})
 
     def __init__(self, coordinator: DegreeDealerCoordinator) -> None:
         super().__init__(coordinator, "weekly_plan")
@@ -505,8 +505,8 @@ class WeeklyPlanSensor(DegreeDealerAdminEntity, SensorEntity):
             "week": show_week(
                 house_plan(self.coordinator.options), lambda value: round(units.temperature(value, UnitOfTemperature.CELSIUS), 1)
             ),
-            # what the plan gives the house in the next 24 hours, before each room's offset (outlook.py)
-            "next_24h": [
+            # what the plan gives the house in the next 3 days, before each room's offset (outlook.py)
+            "next_days": [
                 {
                     "start": dt_util.as_local(row["start"]).isoformat(),
                     "end": dt_util.as_local(row["end"]).isoformat(),

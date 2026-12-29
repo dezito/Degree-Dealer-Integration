@@ -159,6 +159,23 @@ alongside implementing the request. Point out assumptions that look wrong.
 - House-wide problems (`no_heat`, `uses_more`) have `area_id` and `room` None and raise no repair.
 - Cold snap (off by default) limits the night and the away periods, never a holiday; no early stop runs meanwhile.
 - `comfort.py` only measures: nothing may be controlled by it.
+- Do not add telemetry, undisclosed external services, credentials, or undocumented network endpoints.
+
+## AI tools (Home Assistant LLM API)
+
+`llm_tools.py` (read-only), `llm_control.py` (changes) and `llm_state.py`; what the user is told is in `docs/ai-tools.md`.
+
+- Two APIs: `degree_dealer` is read-only and must never get a write path; `degree_dealer_control` may make a few listed changes.
+- Register both first in entry setup and keep them over unload, reload and failed setup. Remove them only with the last
+  entry: an agent with an unregistered API fails completely.
+- Every change needs a preview and a single-use code bound to action, values, target, user and agent. If the state
+  changed, give a new preview.
+- Write in the entry's own task, shielded from cancellation, and read back before saying it changed. Undo only our own
+  values.
+- Check control permission on the matching dashboard entities. Codes and the change log stay in memory.
+- Missing or stale data is reported as such, never as a current value. Keep the AI docs page in step with the tools.
+- The tools never tell directly whether anyone is home: no presence, no learnt absences, and never the reason `nobody_home`.
+  What the answers can still show indirectly is stated in the docs.
 
 ## Dashboard cards (bundled frontend)
 
@@ -229,6 +246,9 @@ custom_components/degree_dealer/
 ├── datetime.py      The holiday's end
 ├── time.py          When the night starts and ends, per weekday
 ├── button.py        Learn from history, export debug file, reset dashboard (drops the edits made in the UI)
+├── llm_tools.py     The read-only AI API and its tools
+├── llm_control.py   The AI API that may make changes: holiday and boost, each with a preview and a code
+├── llm_state.py     The AI codes, change log and hourly limit, in memory only
 ├── debug_export.py  The debug file: diagnostics and 3 days of history, room names replaced, for administrators
 ├── entity.py        Base entity (device, translation key)
 ├── learning.py      Stored learning: daily records, time constant, room heat-up rates

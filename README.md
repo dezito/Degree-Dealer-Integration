@@ -592,6 +592,12 @@ not switch back and forth. A holiday is not changed, and no early stop runs duri
 The night's plan shows `cap_reason` (`cold_snap` when the cold spell is the lowest cap) and `cold_setback`.
 A night that is already running keeps its depth. The setback is still learnt from the nights as they were.
 
+## AI assistants
+
+An AI conversation agent in Assist can answer questions about the heating (why a room is cold, when the night setback
+ends, what it saved). Tick **Degree Dealer** under the agent's *Control Home Assistant* APIs. These read-only tools only read. A second API, **Degree Dealer (may make changes)**, is ticked separately and can change only the house mode and one room's boost; see [docs/ai-tools.md](docs/ai-tools.md).
+The setup, the example questions and the privacy note are in [docs/ai-tools.md](docs/ai-tools.md).
+
 ## Support
 
 When a room does not get warm or a night goes wrong, an administrator can press **Export debug file** (a diagnostic

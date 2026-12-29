@@ -1,6 +1,7 @@
 """Degree Dealer - district heating optimiser for Home Assistant."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import voluptuous as vol
@@ -53,8 +54,19 @@ from .heater_control import ISSUE_STUCK, heater_rooms
 from .plant_control import plant_entity
 from .valves import room_valves
 from .notifier import notify_store
+try:  # the AI tools (llm_tools.py): if they cannot be imported, the integration still sets up
+    from .llm_tools import async_register_llm_api, async_unregister_llm_api
+except Exception:  # noqa: BLE001
+    logging.getLogger(__name__).exception("Could not import the Degree Dealer AI tools")
+    async_register_llm_api = async_unregister_llm_api = None  # type: ignore[assignment]
+try:  # the AI change tools (llm_control.py): a second API, ticked on its own
+    from .llm_control import async_register_control_api, async_unregister_control_api
+except Exception:  # noqa: BLE001
+    logging.getLogger(__name__).exception("Could not import the Degree Dealer AI change tools")
+    async_register_control_api = async_unregister_control_api = None  # type: ignore[assignment]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+_LOGGER = logging.getLogger(__name__)
 
 type DegreeDealerConfigEntry = ConfigEntry[DegreeDealerCoordinator]
 
@@ -93,6 +105,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry) -> bool:
+    # the first step, before anything that can fail: Home Assistant fails a conversation agent that ticks an API
+    # which is not registered. It stays registered over unload, reload and a failed setup (see async_remove_entry)
+    if async_register_llm_api is not None:
+        async_register_llm_api(hass)
+    if async_register_control_api is not None:
+        async_register_control_api(hass)  # independent of the read-only API: a failure in one does not affect the other
     coordinator = DegreeDealerCoordinator(hass, entry)
     await coordinator.async_load()
     replay_pending = coordinator.history_replay_pending()
@@ -185,6 +203,18 @@ async def async_unload_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
 
 async def async_remove_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry) -> None:
     """Delete what was learnt about the house, the edited dashboard and the debug files together with the entry."""
+    if async_unregister_llm_api is not None:
+        # the AI tools go when the last entry is removed (not on unload: a conversation agent may still tick them).
+        # Guarded: a failure here must not skip the release of the thermostats below.
+        try:
+            async_unregister_llm_api(hass, entry.entry_id)
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Could not remove the Degree Dealer AI tools")
+    if async_unregister_control_api is not None:
+        try:
+            async_unregister_control_api(hass, entry.entry_id)
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("Could not remove the Degree Dealer AI change tools")
     coordinator = DegreeDealerCoordinator(hass, entry)
     await coordinator.control.async_load()
     if coordinator.control.enabled or coordinator.control.handing or any(room.valves for room in coordinator.control.rooms.values()) or any(state.on for state in coordinator.control.heaters.rooms.values()):

@@ -192,6 +192,8 @@ class ThermostatController:
         self.away = False
         self.rooms: dict[str, RoomControl] = {}
         self.plans: dict[str, Plan] = {}
+        # per room: what set its target at the last update: "boost", "manual" or "plan" (read by llm_tools)
+        self.target_sources: dict[str, str] = {}
         # thermostats taken out of the control that have not got the day temperature yet
         self.handing: dict[str, HandBack] = {}
         self.heaters = HeaterControl(self)
@@ -567,7 +569,7 @@ class ThermostatController:
         """End the holiday early enough for the house to be warm when it ends."""
         if self.mode != MODE_HOLIDAY or self.holiday_end is None:
             return
-        lead = self._heat_up_lead(data, float(self.coordinator.options[CONF_HOLIDAY_TEMPERATURE]), HOLIDAY_LEAD_MAX)
+        lead = self.holiday_lead(data)
         if now >= self.holiday_end - timedelta(hours=lead):
             self.mode, self.home_until, self.holiday_end = MODE_AUTO, self.holiday_end + ARRIVAL_GRACE, None
 
@@ -770,7 +772,7 @@ class ThermostatController:
                 self.ahead = self.outlook(now, data)
             except Exception:  # noqa: BLE001 - only shown: it must not stop the control
                 _LOGGER.exception("Working out the plan for the next 3 days failed")
-                self.ahead = {"rows": [], "nobody_home": False}
+                self.ahead = {"rows": [], "nobody_home": False, "failed": True}
             if not self.closed:
                 self._store.async_delay_save(self.to_dict, SAVE_DELAY)
 
@@ -830,6 +832,7 @@ class ThermostatController:
         self.plans[area_id] = plan
         target = step_up(room, plan, now, temperature, options[CONF_RECOVERY_MODE] == RECOVERY_STEPS)
         set_target(room, next((value for value in (boost, held) if value is not None), target), now)
+        self.target_sources[area_id] = "boost" if boost is not None else "manual" if held is not None else "plan"
         # the heating is stopped, unless somebody wants the room warm
         resting = plan.reason == "summer" and boost is None and held is None
         if not self.enabled:
@@ -862,7 +865,7 @@ class ThermostatController:
             reading.valve_min if reading is not None else None,
         )
         if not window_open and not exercising:
-            self._take_manual(room, states, plan, now, resting)
+            self._take_manual(area_id, room, states, plan, now, resting)
             resting = resting and room.override is None
         backup, heater_calls = self._extra_heat(now, config, room, reading, status, window_open, resting, away_reason is not None)
         exact = room.target
@@ -987,7 +990,7 @@ class ThermostatController:
         except (KeyError, TypeError, ValueError):
             return None
 
-    def _take_manual(self, room: RoomControl, states: dict[str, State], plan: Plan, now: datetime, resting: bool) -> None:
+    def _take_manual(self, area_id: str, room: RoomControl, states: dict[str, State], plan: Plan, now: datetime, resting: bool) -> None:
         """A setpoint changed at the thermostat (or in its app) moves the room's target as much, until
         the plan's next change. One below 10 °C is the thermostat's own window mode or frost: it is
         left alone and is no wish for a 5 °C room. resting: the heating is stopped for the summer, so a
@@ -1011,6 +1014,8 @@ class ThermostatController:
             thermostat.sent, thermostat.sent_at = reported, now.isoformat()
             thermostat.confirmed, thermostat.pending, thermostat.asked, thermostat.held = True, [], None, False
             self._override(room, round(target + shown - was, 2), plan, now)
+            # the change by hand is what sets the target now (it may have ended a boost): told as manual, the target is unchanged
+            self.target_sources[area_id] = "manual"
             thermostat.target = room.target
             return  # the room's other thermostats follow
 
@@ -1240,6 +1245,37 @@ class ThermostatController:
         for area_id, room in self.rooms.items():
             self._release(room, controlled.get(area_id, set()))
 
+    def holiday_lead(self, data: DegreeDealerData | None) -> float:
+        """The hours before a holiday's end from which the house heats up early for it (as _update_holiday)."""
+        if data is None:
+            return 0.0
+        return self._heat_up_lead(data, float(self.coordinator.options[CONF_HOLIDAY_TEMPERATURE]), HOLIDAY_LEAD_MAX)
+
+    def house_fields(self) -> dict[str, Any]:
+        """What the change tool may write, as it is now: the house mode and its end, and each room's boost and hand change."""
+        keys = ("boost", "boost_until", "override", "override_key", "override_at", "override_until")
+        return {
+            "mode": self.mode,
+            "holiday_end": self.holiday_end,
+            "home_until": self.home_until,
+            "rooms": {area: {key: getattr(room, key) for key in keys} for area, room in self.rooms.items()},
+        }
+
+    async def async_set_holiday(self, end: datetime) -> None:
+        """The holiday and its end as one change with one update: the mode is never left without its end."""
+        self.mode, self.holiday_end, self.home_until = MODE_HOLIDAY, end, None
+        await self._async_changed()
+
+    async def async_restore_house(self, part: dict[str, Any]) -> None:
+        """Put back the parts of what house_fields() returned that a change wrote, with one update."""
+        if "mode" in part:
+            self.mode, self.holiday_end, self.home_until = part["mode"], part["holiday_end"], part["home_until"]
+        for area, fields in part.get("rooms", {}).items():
+            if (room := self.rooms.get(area)) is not None:
+                for key, value in fields.items():
+                    setattr(room, key, value)
+        await self._async_changed()
+
     async def async_set_mode(self, mode: str) -> None:
         self.mode = mode
         self.home_until = None
@@ -1268,15 +1304,20 @@ class ThermostatController:
         clear_override(self.room(area_id))
         await self._async_changed()
 
+    def boost_base(self, area_id: str) -> float | None:
+        """The base of a boost: the room's target now, or its day temperature when the heating rests (frost)."""
+        room, plan = self.room(area_id), self.plans.get(area_id)
+        if room.target is not None and room.target >= DROP_SETPOINT_MIN and (plan is None or plan.reason != "off"):
+            return room.target
+        return room.comfort
+
     async def async_set_boost(self, area_id: str, on: bool) -> None:
         """Extra heat for the chosen time, from the room's target now; then back to what it was."""
         room, options = self.room(area_id), self.coordinator.options
         if not on:
             room.boost = room.boost_until = None
         elif room.boost is None:
-            plan = self.plans.get(area_id)
-            # the heating may rest (frost): then from the day temperature
-            base = room.target if room.target is not None and room.target >= DROP_SETPOINT_MIN and (plan is None or plan.reason != "off") else room.comfort
+            base = self.boost_base(area_id)
             if base is not None:
                 room.boost = clamp(base + float(options[CONF_BOOST_RAISE]), 5.0, TARGET_MAX)
                 room.boost_until = (dt_util.now() + timedelta(minutes=float(options[CONF_BOOST_MINUTES]))).isoformat()

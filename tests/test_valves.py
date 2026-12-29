@@ -252,6 +252,8 @@ async def test_the_valve_control_survives_the_settings(hass: HomeAssistant, entr
         }
         result = await flow.async_configure(result["flow_id"], given)
         assert not result.get("errors")
+    # the reload the saved settings start: unfinished, it leaves a timer behind when the test ends
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.options["rooms"][0]["valve_control"] is True
 
 

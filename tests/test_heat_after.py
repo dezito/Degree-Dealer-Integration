@@ -203,7 +203,7 @@ def _rows(rows):  # type: ignore[no-untyped-def]
     return [(row["start"].astimezone(TZ).strftime("%a %H:%M"), row["temperature"], row["reason"], row["fixed"]) for row in rows]
 
 
-def test_the_next_24_hours_show_the_heat_up_after_the_night() -> None:
+def test_the_next_day_shows_the_heat_up_after_the_night() -> None:
     # day 21 °C, nights from 22:00 to 06:00; 2 K tonight, warm again at 08:30
     house = house_plan(default_options())
     now = datetime(2027, 1, 4, 12, 0, tzinfo=TZ)
@@ -211,7 +211,7 @@ def test_the_next_24_hours_show_the_heat_up_after_the_night() -> None:
         datetime(2027, 1, 4, 22, 0, tzinfo=TZ), datetime(2027, 1, 5, 6, 0, tzinfo=TZ), 2.0, datetime(2027, 1, 5, 6, 0, tzinfo=TZ), False,
         datetime(2027, 1, 5, 8, 30, tzinfo=TZ),
     )
-    assert _rows(outlook(now, house, {}, night, 16.0)) == [
+    assert _rows(outlook(now, house, {}, night, 16.0, hours=24)) == [
         ("Mon 12:00", 21.0, "day", True),
         ("Mon 22:00", 19.0, "night", False),
         ("Tue 06:00", 21.0, "recovery", False),
@@ -219,7 +219,7 @@ def test_the_next_24_hours_show_the_heat_up_after_the_night() -> None:
     ]
     # the morning after: the night that has ended heats up until 08:30
     ended = replace(night, fixed=True)
-    rows = _rows(outlook(datetime(2027, 1, 5, 7, 0, tzinfo=TZ), house, {}, None, 16.0, after=ended))
+    rows = _rows(outlook(datetime(2027, 1, 5, 7, 0, tzinfo=TZ), house, {}, None, 16.0, after=ended, hours=24))
     assert rows[:2] == [("Tue 07:00", 21.0, "recovery", True), ("Tue 08:30", 21.0, "day", True)]
 
 

@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Opi historiasta"
       },
+      "export_debug": {
+        "name": "Vie vianetsintätiedosto"
+      },
       "reset_dashboard": {
         "name": "Nollaa kojelauta"
       }

@@ -2152,7 +2152,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         """Fix the depth of the coming night an hour before it starts and keep it until it ends.
 
         The owner's automation applies it, so it must not move during the night. Trying setbacks
-        picks the test depth with the fewest nights; otherwise the most profitable depth within
+        picks the test depth step by step up (choose_test_depth); otherwise the most profitable depth within
         the cap that saves the minimum. Both stay within the settings and below a depth that kept
         missing comfort.
         """
@@ -2215,7 +2215,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             # skipped (it would never get a valid night) and the model picks instead
             rate = data.heat_up_rate or DEFAULT_HEAT_UP_RATE
             test_cap = min(cap, recoverable_depth(window_start, window_end, rate, data.dead_time, after))
-            if learner.exploring and (test := choose_test_depth(learner.nights, test_cap)) is not None:
+            # the first depth that loses money, once the return rise it is charged with is measured: no test from there on
+            losing = min((option.depth for option in data.setback_options if option.net < 0), default=None) if data.return_rise_learnt else None
+            if learner.exploring and (test := choose_test_depth(learner.nights, test_cap, losing)) is not None:
                 mode, depth = "test", test
             elif fixed and wished is not None:
                 # the owner's own night temperature, whatever it saves, but not deeper than the house can be

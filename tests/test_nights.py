@@ -286,6 +286,38 @@ def test_choose_test_depth_takes_fewest_then_shallowest_and_respects_cap():
     assert choose_test_depth([], 0.5) is None
 
 
+def test_test_depths_go_up_step_by_step_and_stop_at_the_first_limit():
+    # 1 K first; 2 K only once a 1 K night was warm in time
+    assert choose_test_depth([_record(1.0, None)], 3.0) == 1.0
+    assert choose_test_depth([_record(1.0)], 3.0) == 2.0
+    # 3 K not before 2 K went well, however few nights 3 K has
+    assert choose_test_depth([_record(1.0)] * 3 + [_record(2.0, None)], 3.0) == 2.0
+    assert choose_test_depth([_record(1.0)] * 3 + [_record(2.0)], 3.0) == 3.0
+    # mornings not judged (the owner's automation): all of a depth's nights without a cold one let the next one up
+    assert choose_test_depth([_record(1.0, None)] * 2, 3.0) == 1.0
+    assert choose_test_depth([_record(1.0, None)] * 3, 3.0) == 2.0
+    # the model's rule (user decision): a depth closes the deeper ones once at least half of two or more judged nights
+    # at it were cold in the morning; until then the depth itself is tried again
+    cold = [_record(1.0)] * 3 + [_record(2.0, False)]
+    assert choose_test_depth(cold, 3.0) == 2.0
+    # one of two: nothing deeper, and comfort_cap (the cap the coordinator passes) holds back the depth itself
+    assert choose_test_depth(cold + [_record(2.0)], 3.0) == 2.0
+    assert choose_test_depth(cold + [_record(2.0)], comfort_cap(cold + [_record(2.0)], 3.0)) is None
+    assert choose_test_depth(cold + [_record(2.0)] * 2, 3.0) == 3.0  # one of three
+    assert choose_test_depth(cold + [_record(2.0, False), _record(2.0)] * 2, 3.0) is None  # three of five
+    # one cold morning among many warm ones at 1 K does not stop the tests
+    assert choose_test_depth([_record(1.0)] * 26 + [_record(1.0, False)], 3.0) == 2.0
+    # a cold morning and the rest not judged: not known to go well, nothing deeper
+    assert choose_test_depth([_record(1.0, False), _record(1.0, None), _record(1.0, None)], 3.0) is None
+    # an invalid night tells nothing
+    assert choose_test_depth([_record(1.0, False, valid=False), _record(1.0)], 3.0) == 2.0
+    # the first depth the model says loses money (a learnt return rise): no test from there on
+    assert choose_test_depth([_record(1.0)] * 3, 3.0, losing=2.0) is None
+    assert choose_test_depth([_record(1.0)], 3.0, losing=1.5) == 1.0
+    assert choose_test_depth([_record(1.0)] * 3 + [_record(2.0)] * 3, 3.0, losing=3.0) is None
+    assert choose_test_depth([], 3.0, losing=1.0) is None
+
+
 def test_comfort_cap_lowers_below_a_depth_that_keeps_missing():
     assert comfort_cap([_record(3.0, False)], 3.0) == 3.0  # one night is not enough
     nights = [_record(3.0, False), _record(3.0, True), _record(2.0), _record(2.0)]

@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Lär från historik"
       },
+      "export_debug": {
+        "name": "Exportera felsökningsfil"
+      },
       "reset_dashboard": {
         "name": "Återställ instrumentpanel"
       }

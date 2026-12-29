@@ -474,23 +474,23 @@ async def test_a_cold_spell_keeps_an_away_period_warmer_and_begins_no_early_stop
     assert hass.states.get(LIVING).attributes["temperature"] == away or dict(thermostats.take())[LIVING] == away
 
 
-async def test_the_plan_for_the_next_24_hours(hass: HomeAssistant, entry, freezer) -> None:
+async def test_the_plan_for_the_next_days(hass: HomeAssistant, entry, freezer) -> None:
     """On the weekly plan sensor, before a room's offset, in the house's unit; also with the control off."""
     _options(hass, entry, away_periods={"saturday": [["13:00", "14:00"]]})
     await _setup(hass, entry)
     attributes = hass.states.get(PLAN).attributes
-    rows = attributes["next_24h"]
+    rows = attributes["next_days"]
     assert [(row["start"][11:16], row["temperature"], row["reason"]) for row in rows][:3] == [
         ("12:00", 21.0, "day"), ("13:00", 18.0, "away_period"), ("14:00", 21.0, "day")
     ]
-    assert rows[0]["start"] == "2026-01-10T12:00:00+01:00" and rows[-1]["end"] == "2026-01-11T12:00:00+01:00"
+    assert rows[0]["start"] == "2026-01-10T12:00:00+01:00" and rows[-1]["end"] == "2026-01-13T12:00:00+01:00"
     assert (attributes["applied"], attributes["nobody_home"]) == (False, False)
     hass.config.units = US_CUSTOMARY_SYSTEM
     await _tick(entry, freezer)
-    assert hass.states.get(PLAN).attributes["next_24h"][0]["temperature"] == 69.8
+    assert hass.states.get(PLAN).attributes["next_days"][0]["temperature"] == 69.8
 
 
-async def test_what_the_plan_for_the_next_24_hours_is_made_of(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+async def test_what_the_plan_for_the_next_days_is_made_of(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
     """The controller's inputs: the night's plan or preview, its limit, the house mode, the presence and the switch."""
     from dataclasses import replace
 

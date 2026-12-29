@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Навчитися з історії"
       },
+      "export_debug": {
+        "name": "Експортувати файл налагодження"
+      },
       "reset_dashboard": {
         "name": "Скинути панель"
       }

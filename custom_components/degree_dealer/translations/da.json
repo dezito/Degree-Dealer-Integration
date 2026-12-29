@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Lær fra historik"
       },
+      "export_debug": {
+        "name": "Eksportér debug-fil"
+      },
       "reset_dashboard": {
         "name": "Nulstil dashboard"
       }

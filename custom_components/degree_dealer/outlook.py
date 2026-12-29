@@ -18,7 +18,7 @@ from .control import Night, RoomControl, plan_room, plan_temperature
 from .model import next_window
 from .weekly import DAY_MINUTES, Change, HousePlan, Level, act_ahead, level_at, next_change, night_base, plan_date
 
-HOURS = 24
+HOURS = 72  # three days: the nights after tonight have no plan yet (night_unplanned)
 STEP = timedelta(minutes=5)  # as often as the control works out the targets
 UNPLANNED = "night_unplanned"
 

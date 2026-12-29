@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Ucz z historii"
       },
+      "export_debug": {
+        "name": "Eksportuj plik debugowania"
+      },
       "reset_dashboard": {
         "name": "Resetuj pulpit"
       }

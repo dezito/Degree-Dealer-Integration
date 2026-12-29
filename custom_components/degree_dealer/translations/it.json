@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Apprendi dalla cronologia"
       },
+      "export_debug": {
+        "name": "Esporta file di debug"
+      },
       "reset_dashboard": {
         "name": "Reimposta dashboard"
       }

@@ -634,7 +634,13 @@ Shown only, never used by the advice or the plan:
   the house (offset 0, no mould limit) every 5 minutes, stepped in UTC, and at each exact change
   (the nights, the recovery start, the away periods, midnight, the holiday's end), with the
   inputs `controller.async_update` puts together. Only what is known now: the night plan fixed or
-  previewed for the coming or running night (a later night has no setback, `night_unplanned`),
+  previewed for the coming or running night, and for the later nights the plan they would get if fixed now
+  (`coordinator._later_nights`: the same `_night_inputs`, `_night_economics`, `_night_caps` and `_night_choice` as
+  the coming night, on a copy of the data, with that night's own forecast and weekly plan; only a forecast gives its
+  outdoor temperature, else `night_unplanned`; with the control on its comfort is the coming night's moved by how much
+  that evening's day temperature differs, without it the setpoints now; a test night planned before counts as one more
+  unjudged night at its depth, so the tests step up as they would; stepped in UTC; nothing stored changes and the
+  rooms keep the coming night's mould limit),
   the house mode with the holiday ended its heat-up lead before its end, a cold spell and the
   summer stop as they are now, and the preheat at the house's learnt rate from the plan's own
   temperature (its earliest start). Not presence (not known ahead), not a day off found only on

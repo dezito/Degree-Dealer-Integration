@@ -637,6 +637,19 @@ class ThermostatController:
                 True,
                 dt_util.parse_datetime(ended.get("warm_at") or ""),
             )
+        # the nights after the coming one, as they would be planned now (coordinator._later_nights): previews
+        later = tuple(
+            PlannedNight(
+                start,
+                end,
+                float(item.get("depth") or 0.0),
+                dt_util.parse_datetime(item.get("recovery_start") or ""),
+                False,
+                dt_util.parse_datetime(item.get("warm_at") or ""),
+            )
+            for item in (data.later_nights if data is not None else [])
+            if (start := dt_util.parse_datetime(item.get("start") or "")) and (end := dt_util.parse_datetime(item.get("end") or ""))
+        )
         mode = None
         if self.mode == MODE_HOLIDAY:
             holiday = float(options[CONF_HOLIDAY_TEMPERATURE])
@@ -660,6 +673,7 @@ class ThermostatController:
             recovery_lead(data.dead_time if data is not None else None),
             bool(options[CONF_PREHEAT]),
             after=after,
+            later=later,
         )
         return {"rows": rows, "nobody_home": self.mode == MODE_AUTO and self._away() == "away"}
 

@@ -131,6 +131,100 @@ async def test_the_night_is_worked_out_with_the_forecast(hass: HomeAssistant, en
     assert len(weather.calls) == 2  # at 18:00 and again 30 minutes or more later (20:05)
 
 
+async def test_the_later_nights_are_planned_with_their_own_forecast(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    # 0 °C in the days; the night of the 10th -2 °C, of the 11th -6 °C; the forecast ends before the night of the 12th
+    temperatures = [0.0] * 3 + [-2.0] * 10 + [0.0] * 14 + [-6.0] * 10 + [0.0] * 14
+    FakeWeather(hass, _forecast(_at(10, 18), temperatures))
+    used = await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    coordinator = entry.runtime_data
+    statuses = {status.area_id: status.mould_min_temperature for status in coordinator.data.rooms}
+    used.clear()
+    await _refresh(hass, entry, freezer, _at(10, 18, 30))
+    data = coordinator.data
+    assert data.night_outdoor == -2.0
+    # the night of the 11th from its own forecast, as the coming night would be planned now; the 12th has none
+    [later] = data.later_nights
+    assert (later["start"], later["end"]) == (_at(11, 21).isoformat(), _at(12, 7).isoformat())
+    assert later["outdoor"] == -6.0 and later["mode"] == "advice" and later["depth"] > 0
+    assert used == [-2.0, -6.0]
+    # nothing stored changes: tonight has no plan yet, and the rooms show the coming night's mould limit
+    assert coordinator.learner.night_plan is None
+    assert {status.area_id: status.mould_min_temperature for status in data.rooms} == statuses
+    # the plan shown sets the night of the 11th back, as a preview, and the 12th is not planned yet
+    rows = hass.states.get("sensor.degree_dealer_weekly_plan").attributes["next_days"]
+    nights = {row["start"]: (row["reason"], row["fixed"]) for row in rows if row["reason"] in ("night", "night_unplanned")}
+    assert nights[_at(11, 21).isoformat()] == ("night", False)
+    assert nights[_at(12, 21).isoformat()] == ("night_unplanned", True)
+
+
+async def test_a_stale_forecast_plans_no_later_night(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    weather = FakeWeather(hass, _forecast(_at(10, 18), [0.0] * 3 + [-2.0] * 10 + [0.0] * 14 + [-6.0] * 10 + [0.0] * 14))
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    await _refresh(hass, entry, freezer, _at(10, 18, 5))
+    assert entry.runtime_data.data.later_nights
+    # the weather service fails: the last forecast is kept until it is three hours old, then nothing is planned ahead
+    weather.fail = True
+    await _refresh(hass, entry, freezer, _at(10, 21, 30))
+    assert entry.runtime_data.data.night_outdoor_source == "current"
+    assert entry.runtime_data.data.later_nights == []
+
+
+async def test_the_later_nights_step_the_tests_up_and_follow_the_weekly_plan(
+    hass: HomeAssistant, entry, freezer, monkeypatch
+) -> None:
+    # Saturday the 10th; Sunday's day temperature 2 K above Saturday's
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "day_temperature_sunday": 23.0, "day_temperature_saturday": 21.0})
+    FakeWeather(hass, _forecast(_at(10, 18), [-2.0] * 80))
+    await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)
+    coordinator = entry.runtime_data
+    coordinator.control.enabled = True
+    coordinator.learner.exploring = True
+    # 1 K went well (and learnt the heat-up rate); 2 K has two nights whose mornings were not judged
+    coordinator.learner.nights = [
+        {"start": _at(day, 21).isoformat(), "end": _at(day + 1, 7).isoformat(), "depth": 1.0, "valid": True,
+         "comfort_reached": True, "heat_up_rate": 1.0}
+        for day in (5, 6, 7)
+    ] + [
+        {"start": _at(day, 21).isoformat(), "end": _at(day + 1, 7).isoformat(), "depth": 2.0, "valid": True, "comfort_reached": None}
+        for day in (8, 9)
+    ]
+    await _refresh(hass, entry, freezer, _at(10, 18, 30))
+    data = coordinator.data
+    assert (data.night_preview["mode"], data.night_preview["depth"]) == ("test", 2.0)
+    # tonight is 2 K's third night: the next night tries 3 K, as the tests would after it
+    first, second = data.later_nights
+    assert (first["mode"], first["depth"]) == ("test", 3.0)
+    assert second["mode"] == "test"
+    # with the control on the night after Sunday sets back from Sunday's day temperature, Monday's from Saturday's
+    assert first["comfort"] == pytest.approx(data.comfort + 2.0)
+    assert second["comfort"] == pytest.approx(data.comfort)
+    assert coordinator.learner.nights[-1]["start"] == _at(9, 21).isoformat()  # nothing stored is added
+
+
+async def test_a_test_night_still_heating_up_counts_for_the_later_nights(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    FakeWeather(hass, _forecast(_at(10, 6), [-2.0] * 90))
+    await _setup(hass, entry, freezer, _at(10, 6), monkeypatch)
+    coordinator = entry.runtime_data
+    coordinator.learner.exploring = True
+    coordinator.learner.nights = [
+        {"start": _at(day, 21).isoformat(), "end": _at(day + 1, 7).isoformat(), "depth": 1.0, "valid": True,
+         "comfort_reached": True, "heat_up_rate": 1.0}
+        for day in (5, 6, 7)
+    ] + [{"start": _at(8, 21).isoformat(), "end": _at(9, 7).isoformat(), "depth": 2.0, "valid": True, "comfort_reached": None}]
+    # last night's 2 K test heats up after it until 10:00: its record comes when the watch ends
+    coordinator.learner.night = {"start": _at(9, 21).isoformat(), "end": _at(10, 7).isoformat(), "plan": "test"}
+    coordinator.learner.heat_after_plan = {
+        "start": _at(9, 21).isoformat(), "end": _at(10, 7).isoformat(), "depth": 2.0, "mode": "test", "heat_after": True,
+        "recovery_start": _at(10, 7).isoformat(), "warm_at": _at(10, 10).isoformat(),
+    }
+    monkeypatch.setattr(coordinator.learner, "observe_night", lambda *args, **kwargs: None)  # the watch goes on
+    await _refresh(hass, entry, freezer, _at(10, 8))
+    data = coordinator.data
+    assert (data.night_preview["mode"], data.night_preview["depth"]) == ("test", 2.0)
+    # 2 K: the stored night, last night and tonight make three: the next night tries 3 K
+    assert (data.later_nights[0]["mode"], data.later_nights[0]["depth"]) == ("test", 3.0)
+
+
 async def test_the_forecast_is_read_at_most_every_half_hour(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
     weather = FakeWeather(hass, _forecast(_at(10, 18), [-6.0] * 18))
     await _setup(hass, entry, freezer, _at(10, 18), monkeypatch)

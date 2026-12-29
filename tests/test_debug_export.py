@@ -22,7 +22,14 @@ from homeassistant.components.http.auth import async_sign_path
 from homeassistant.components.recorder import history as recorder_history
 
 from custom_components.degree_dealer import debug_export
-from custom_components.degree_dealer.const import CONF_ROOMS, ROOM_HEATER, ROOM_HEATER_METER
+from custom_components.degree_dealer.const import (
+    CONF_ROOMS,
+    CONF_WORKDAY,
+    ROOM_HEATER,
+    ROOM_HEATER_METER,
+    ROOM_MOTION,
+    ROOM_PRESENCE,
+)
 from custom_components.degree_dealer.debug_export import LINK_VALID, KEEP_FILES, _write, file_prefix, history_entity_ids
 
 from .conftest import SUPPLY, set_climate, set_plant
@@ -117,11 +124,36 @@ async def test_the_debug_file_has_the_history_without_names_or_presence(
         await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True, context=Context())
     finally:
         websocket_api.current_connection.reset(reset)
-    assert "<a href=" not in notifications[-1]["message"] and "degree_dealer_debug/" in notifications[-1]["message"]
+    # no download link (the GitHub issue link of the notification is always there)
+    assert "/api/degree_dealer/debug/" not in notifications[-1]["message"] and "degree_dealer_debug/" in notifications[-1]["message"]
     # pressed by an automation: no session to sign a link with, the file is named only
     await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True, context=Context())
-    assert "<a href=" not in notifications[-1]["message"] and "degree_dealer_debug/" in notifications[-1]["message"]
+    assert "/api/degree_dealer/debug/" not in notifications[-1]["message"] and "degree_dealer_debug/" in notifications[-1]["message"]
     assert "{" not in notifications[-1]["message"]
+
+
+async def test_the_file_leaves_out_motion_heater_presence_and_workday_ids(hass: HomeAssistant, entry, folder: Path) -> None:
+    """Through the real export: the options of the diagnostics and the rest of the file hold none of these ids."""
+    options = {**entry.options}
+    rooms = [dict(room) for room in options[CONF_ROOMS]]
+    rooms[0][ROOM_HEATER] = "switch.living_heater"
+    rooms[0][ROOM_HEATER_METER] = "sensor.living_heater_energy"
+    rooms[0][ROOM_PRESENCE] = ["person.someone_special"]
+    options[CONF_ROOMS] = rooms
+    options[CONF_WORKDAY] = "binary_sensor.workday_holiday"
+    hass.config_entries.async_update_entry(entry, options=options)
+    set_plant(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    name = await debug_export.async_export_debug(hass, entry.runtime_data)
+    text = gzip.decompress((folder / name).read_bytes()).decode("utf-8")
+    for leaked in ("living_motion", "living_heater", "heater_energy", "someone_special", "workday_holiday"):
+        assert leaked not in text, leaked
+    exported = json.loads(text)["diagnostics"]["options"]
+    assert exported[CONF_WORKDAY] == "**REDACTED**"  # still shows that a value is set
+    assert exported[CONF_ROOMS][0][ROOM_MOTION] == "**REDACTED**"
+    assert exported[CONF_ROOMS][0][ROOM_HEATER] == "**REDACTED**"
+    assert exported[CONF_ROOMS][0][ROOM_PRESENCE] == "**REDACTED**"
 
 
 async def test_a_recorder_error_still_gives_the_diagnostics(hass: HomeAssistant, entry, folder: Path, monkeypatch) -> None:

@@ -4,7 +4,9 @@ The Export debug file button writes <config>/degree_dealer_debug/degree_dealer_<
 diagnostics (the options, the latest calculation, what has been learnt, all redacted as in diagnostics.py) and the
 recorded history of the last HISTORY_HOURS: the thermostats, room temperatures, valves, humidity and windows of the
 rooms, the heating plant's sensors, the weather and Degree Dealer's own room thermostats and house sensors. It then
-creates a notification with a download link, when a person pressed the button.
+creates a notification with a download link, when a person pressed the button. The notification also links to a new
+GitHub issue, prefilled with the integration's version, Home Assistant's version and the heat source type only; the file
+is not in that link, the user attaches it in the form. The integration sends nothing.
 
 Room and area names are replaced by room_<n>, also inside entity ids, as in the diagnostics. Motion and presence
 sensors, the presence and distance entities and the extra heat sources (a heater switched by hand or held for nobody
@@ -31,6 +33,7 @@ import re
 from datetime import datetime, timedelta
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
 
 from aiohttp import web
 
@@ -47,6 +50,7 @@ from .const import (
     CONF_BOILER,
     CONF_EXPECTED_RETURN,
     CONF_HEAT_ENERGY,
+    CONF_HEAT_SOURCE,
     CONF_OUTDOOR,
     CONF_POWER_PRICE,
     CONF_RETURN,
@@ -58,11 +62,13 @@ from .const import (
     CONF_SUPPLY_REFERENCE,
     CONF_WEATHER,
     DOMAIN,
+    HEAT_SOURCES,
     ROOM_CLIMATES,
     ROOM_HUMIDITY,
     ROOM_OPENINGS,
     ROOM_TEMPERATURES,
     ROOM_VALVES,
+    SOURCE_DISTRICT,
 )
 from .diagnostics import _aliases, async_get_config_entry_diagnostics, redact_room_names
 
@@ -77,6 +83,9 @@ HISTORY_HOURS = 72
 KEEP_FILES = 5  # per entry
 LINK_VALID = timedelta(hours=1)
 VIEW_URL = f"/api/{DOMAIN}/debug"
+# the repository's issue tracker (manifest.json issue_tracker) and its form (.github/ISSUE_TEMPLATE/bug_report.yml)
+ISSUE_URL = "https://github.com/dezito/Degree-Dealer-Integration/issues/new"
+ISSUE_TEMPLATE = "bug_report.yml"
 # one export of an entry at a time: two writes would prune each other's temporary file
 _LOCKS: dict[str, asyncio.Lock] = {}
 _NAME_RE = re.compile(r"^degree_dealer_[0-9a-z]+_\d{8}_\d{6}\.json\.gz$")
@@ -262,6 +271,16 @@ def _session_token(hass: HomeAssistant) -> str | None:
     return token_id if token is not None and token.user.is_admin else None
 
 
+def issue_link(version: str, ha_version: str, heat_source: str | None) -> str:
+    """The GitHub form for a new issue, prefilled with the integration's version, Home Assistant's version and the heat
+    source type (only when it is one of HEAT_SOURCES). Nothing else: no names, entity ids, paths or times; the debug file
+    is attached by the user in the form."""
+    fields = {"template": ISSUE_TEMPLATE, "version": version, "ha_version": ha_version}
+    if heat_source in HEAT_SOURCES:
+        fields["heat_source"] = heat_source
+    return f"{ISSUE_URL}?{urlencode(fields)}"
+
+
 def _download_link(hass: HomeAssistant, name: str) -> str | None:
     """Link to the file signed with the session of who pressed, valid for LINK_VALID; None without one."""
     try:
@@ -289,6 +308,16 @@ async def async_notify_debug(hass: HomeAssistant, coordinator: DegreeDealerCoord
         message = texts["debug_exported"].format(download=download, **values)
     else:
         message = texts["debug_exported_file"].format(**values)
+    try:  # a failure drops only the paragraph with the GitHub link, never the message that the file is ready
+        issue = issue_link(
+            str((await async_get_integration(hass, DOMAIN)).version),
+            HA_VERSION,
+            coordinator.options.get(CONF_HEAT_SOURCE, SOURCE_DISTRICT),
+        )
+        anchor = f'<a href="{issue}" target="_blank" rel="noreferrer">{texts["debug_issue_link"]}</a>'
+        message += "\n\n" + texts["debug_issue"].format(issue=anchor)
+    except Exception as err:  # noqa: BLE001 - the notification is still worth showing
+        _LOGGER.debug("No GitHub issue link in the debug notification (%s)", type(err).__name__)
     persistent_notification.async_create(
         hass,
         message,

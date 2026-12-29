@@ -1,0 +1,62 @@
+name: Bug report
+description: Degree Dealer did something wrong or failed
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The easiest way: press **Export debug file** on the Degree Dealer device right after the
+        problem. The notification then has a link to this form with the versions and the heat source filled in.
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: What did Degree Dealer do, or what did a room or the heating do?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What should Degree Dealer have done instead?
+    validations:
+      required: true
+  - type: input
+    id: when
+    attributes:
+      label: When did it happen?
+      description: Date and time (as exact as possible), so the matching calculation can be found in the debug file.
+    validations:
+      required: true
+  - type: input
+    id: heat_source
+    attributes:
+      label: Heat source
+      description: "One of: District heating (district_heating), Gas boiler (gas_boiler), Heat pump (heat_pump), Boiler for oil, wood or pellets (boiler). The link fills in the key."
+    validations:
+      required: true
+  - type: input
+    id: thermostat
+    attributes:
+      label: Thermostat brand and model
+      description: Only the brand and model, for example Brand X, model Y. No room names.
+  - type: textarea
+    id: debug_file
+    attributes:
+      label: Debug file
+      description: "Drag the `.json.gz` file from the notification (or `degree_dealer_debug/` in the Home Assistant folder) into this field. GitHub issues are public: look through the file first. If it holds something you do not want to share, edit it as the README describes, or leave it out and say why here. Names that are not a room's own (a thermostat named after a person, a town in a weather entity) are not replaced."
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Degree Dealer version
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, changes you made just before, other integrations involved...

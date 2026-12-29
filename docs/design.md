@@ -1025,7 +1025,9 @@ JSON in `<config>/degree_dealer_debug`, the 5 newest per entry, removed with the
 never friendly names. Room names are replaced as in the diagnostics; motion and presence entities and the extra heat
 sources are left out, since they tell who is home. The recorder is read, its states turned into rows and redacted in the
 recorder's executor, the file written in Home Assistant's; only the diagnostics are gathered in the event loop. A recorder
-error still gives a file (history `error`). The button is for administrators. The view serves only names of the export's
+error still gives a file (history `error`). The notification also links a new GitHub issue (`issue_link`, form
+`.github/ISSUE_TEMPLATE/bug_report.yml`) prefilled with the integration's version, Home Assistant's version and the heat
+source type only; the file is not in that link and nothing is sent. The button is for administrators. The view serves only names of the export's
 own pattern, to an administrator or a signed link: the notification's link carries the session of who pressed for an
 hour (the websocket connection's or the request's refresh token, read by `_session_token`), and every user sees
 notifications, so the text says anyone who sees it can use it. Pressed by an automation (no session; the content user

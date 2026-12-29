@@ -342,16 +342,46 @@ depth must not move during the night:
   rate until it is at comfort (after holding for the dead time, when one is learnt), so a
   slowly cooling house saves less than a just-in-time recovery would suggest. The automation
   goes back to the day setpoint then.
+- That is with **Preheat** on, or without **Control thermostats** (the owner's automation). With the control on
+  and Preheat off (Preheat's default) the night heats up after its end instead (user
+  decision, `coordinator._heat_after`): `recovery_start` is the night's end, and the plan's `warm_at` (also on the sensor) is when a room
+  that cooled the whole depth is warm again, `model.heat_up_hours` (the depth ÷ the rate plus the same lead)
+  after it, at most until the weekly plan's next change (then `heat_cut`, and the plan's `rate_learnt` is
+  false); `heat_after` says which. The setback lasts until then everywhere: the economics simulate the cool
+  morning and its heat-up (`model.setback_hours`, `heat_after_until`), with the lower heat loss after the night
+  a saving only until sunrise (`saving_after`, `coordinator._morning`: the sun warms the house from then on, and
+  without the location none of it is; `savings.py` counts the measured kelvin below the day temperature of the
+  whole cool morning by its own rules, as for any heat-up, so the two differ by design), the mould limit counts the heat-up of the deepest setback
+  allowed after the night, the record measures and judges the night until `warm_at` (`nights._until`; its
+  outdoor temperature is still the night's own) and is watched three hours after it; a cut heat-up is not measured
+  beyond the cut, and a window opened after the night's end leaves the morning `unjudged` (no comfort verdict, no
+  heat-up rate, out of the model check) instead of making the night invalid (from the night's end: the night had
+  cooled by then, and airing on waking is common). The weekly plan's change is checked again on every update
+  (`nights.cut_heat_up`: the night moved, the plan edited in the morning), for the plan, the ended night's and
+  its record. Nights heated up after their end ran in the morning (the sun, people up), not like a heat-up within
+  the night: with the control off or
+  Preheat on, `learnt_heat_up` and `heat_up_rate_at` leave them out; their predicted saving leaves the morning
+  after sunrise out, so the model check does not compare it with the degree hours. The learning counts the
+  heat-up as night (`HouseLearner.heating_after`), and the control keeps the night (its recovery in steps, the
+  mould floor, the plant's recovery) until `warm_at` or until the weekly plan gives something else
+  (`controller.heating_after`; the coordinator keeps the ended night's plan in `data.heat_after`, stored as the
+  learner's `heat_after_plan`, so a restart in the heat-up goes on with it). The history replay has no plans: it
+  records nights until their end as before, and learns a past heat-up after the night as day (rare: the first
+  start or the button; a window on waking makes such a replayed night invalid). A setback whose heat-up would take longer than
+  `HEAT_AFTER_MAX_HOURS` (8 h) after the night is no option, also for a test. Switching Preheat before the night
+  plans it anew; a running night keeps its plan.
 
 Every night is recorded (live and in the history replay, through `learn()`), from the
-night's start to three hours after its end: the setback the thermostats really had (comfort
+night's start to three hours after its end (heated up after the night: after `warm_at`; the tail is real
+time from the night's end, a wall-clock shift at a clock change is accepted): the setback the thermostats really had (comfort
 − the lowest setpoint before the recovery), the lowest room temperature, when the setpoints
 went back up by at least 0.5 K (recovery start; the mean, or the median of the rooms with
 the mean up at least 0.25 K, so a heat-up in steps counts once most rooms went up), when the room was back within the setpoint
 margin of its temperature at the start (but not above comfort), the mean outdoor temperature
 and the return rise (peak after the recovery start − mean before it). A record only starts
 within 30 minutes of the night start, while the house is still at its day temperature. A
-window or door opened before the house is warm again (until 15 minutes after the night end;
+window or door opened before the house is warm again (until 15 minutes after the night end, heated up
+after the night: until 15 minutes after `warm_at`, where one after the end only leaves the morning unjudged;
 it counts as open once it has been open for 3 minutes, see the rooms below) leaves its room
 out for the rest of the night (`nights.house_sample`): the record keeps each room's
 temperature and setpoint at the start (a room without one starts at its first value), and
@@ -377,7 +407,7 @@ or outage in the night leaves a gap.
   guess's, and capping the depth for it would keep the house from measuring its rate. A later switch back (a
   fixed-time schedule, a night without a plan) is late by design, an earlier one (by hand)
   warm by design. A depth that missed comfort
-  (warm again later than 15 minutes after the night end) in at least half of two or more
+  (warm again later than 15 minutes after the night end, or after `warm_at`) in at least half of two or more
   judged nights caps the depth 0.5 K below it.
 - The return rise of a night needs six return samples before the recovery, three after it,
   and the house warm again; a window stops the peak (the valves open for the window), and
@@ -809,7 +839,8 @@ once after a change by the user.
   temperature (`night_mode` `plan`, the plan's mode is then `plan`), limited by the time the night leaves to heat up
   again, 1 K while the heat-up rate is not learnt, `comfort_cap`, and no setback without an outdoor temperature. A night that has started
   without a plan gets this one from then on; `economy` picks the best depth within it. Test nights go before both. Without the control the depth is economic only.
-- **Heat-up in steps** from `recovery_start`; the end of the night always gives the full target. The
+- **Heat-up in steps** from `recovery_start`; the end of the night (without Preheat: `warm_at`, or an earlier change
+  of the weekly plan) always gives the full target. The
   learnt heat-up rate follows the slower heat-up, so later starts move earlier.
 - **Regulation**: slow integral plus a small direct part, at most ±3 K, only from the room's own
   sensors that reported within 6 hours. It learns only near a target that has stood an hour, not

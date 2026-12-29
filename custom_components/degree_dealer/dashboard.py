@@ -388,7 +388,8 @@ SETBACK = (
 | [[comfort]] | {{ dc(state_attr(e, 'comfort_temperature'), f) }} |
 | [[outdoor]] | {{ dc(state_attr(e, 'outdoor_temperature'), f) }}{% if state_attr(e, 'outdoor_source') == 'forecast' %} ([[outdoor_forecast]]){% elif state_attr(e, 'outdoor_source') == 'current' %} ([[outdoor_now]]){% endif %} |
 | [[recovery_start]] | {{ as_timestamp(state_attr(e, 'recovery_start')) | timestamp_custom('%H:%M') if state_attr(e, 'recovery_start') else '-' }} |
-| [[model_best]] | {{ dk(state_attr(e, 'model_best'), f) }} |
+{% if state_attr(e, 'heat_after') and state_attr(e, 'warm_at') %}| [[warm_at]] | {{ as_timestamp(state_attr(e, 'warm_at')) | timestamp_custom('%H:%M') }} |
+{% endif %}| [[model_best]] | {{ dk(state_attr(e, 'model_best'), f) }} |
 | [[explore]] | {% if state_attr(e, 'exploring') %}[[explore_on]]{% else %}[[explore_off]]{% endif %} |
 | [[test_nights]] | {% for depth, count in (state_attr(e, 'test_nights') or {}).items() %}{{ dk(depth, f) }}: {{ count }}/{{ state_attr(e, 'test_nights_wanted') }}{% if not loop.last %}, {% endif %}{% endfor %} |
 | [[return_rise]] | {{ dk(state_attr(e, 'return_rise'), f) }} ({% if state_attr(e, 'return_rise_learnt') %}[[learnt]]{% else %}[[configured]]{% endif %}) |

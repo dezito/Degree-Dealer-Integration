@@ -236,8 +236,11 @@ def _setback(data: DegreeDealerData) -> dict[str, Any]:
         # what the night is worked out with: the forecast mean for the night, else the current one
         "outdoor_temperature": data.night_outdoor,
         "outdoor_source": data.night_outdoor_source,
-        # back to the day setpoint: early enough for a room that cooled to the night setpoint
+        # back to the day setpoint: early enough for a room that cooled to the night setpoint to be warm when the
+        # night ends, or without preheat when it ends (heat_after); warm_at: when such a room is warm again
         "recovery_start": night["recovery_start"] if night else None,
+        "heat_after": bool(night.get("heat_after")) if night else None,
+        "warm_at": night.get("warm_at") if night else None,
         "decided_at": plan["decided_at"] if plan else None,
         "model_best": data.model_best,
         "depth_cap": data.depth_cap,

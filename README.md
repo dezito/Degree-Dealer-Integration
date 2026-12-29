@@ -295,7 +295,7 @@ All off or as before from the start, on the dashboard's settings page, for admin
 
 | Option | What it does |
 |---|---|
-| Preheat | Heats up before an away period or the night ends, by each room's measured heat-up, at most 6 hours before |
+| Preheat | Heats up before an away period or the night ends, by each room's measured heat-up, at most 6 hours before; off: heating starts when they end, and the night's setback lasts until the rooms are warm again (only with *Control thermostats*) |
 | Stop early | Lowers up to 2 hours before an away period when the room stays within 0.5 °C until then, by its learnt cooling. Needs the outdoor temperature |
 | A change by hand holds | Until the plan's next change (the default), for some hours, or until the preset *Plan* is chosen. The two longer ones wait while nobody is home |
 | Boost: extra heat, duration | What a room's *Boost* does (2 K for an hour) |
@@ -477,7 +477,11 @@ With *Control thermostats* on, Degree Dealer applies the setback and this sectio
 Otherwise let your own automation apply it: at the
 start of the night set the night setpoint to the day setpoint minus the *Night setback*
 sensor, and go back to the day setpoint at its `recovery_start` attribute (or at the end of
-the night when there is none). When the sensor is unknown, keep your own setback. For example
+the night when there is none). `recovery_start` is then early enough for the rooms to be warm when the
+night ends. With *Control thermostats* on and *Preheat* off, Degree Dealer instead starts heating when the
+night ends, and the rooms are warm again at `warm_at` (at most 8 hours later, or when the weekly plan
+changes first): the setback, the mould limit and the record of the night then last until then, and the
+lower heat loss after the night counts as a saving only until sunrise. When the sensor is unknown, keep your own setback. For example
 (adjust the entities and the night window):
 
 ```yaml
@@ -505,7 +509,7 @@ actions:
 ```
 
 Every night is recorded (the setback the thermostats had, the lowest temperature, whether the
-house was warm again at the end of the night (within the setpoint margin of where it started, or
+house was warm again at the end of the night, or at `warm_at` when it heated up after it (within the setpoint margin of where it started, or
 of the setpoint it went back to if that is lower, `setpoint_morning`, which a thermostat gone
 in the morning does not lower; with a heat-up in steps the
 house is warm again only at its last step), and the return rise), so a setback that leaves

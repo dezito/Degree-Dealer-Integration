@@ -84,6 +84,15 @@ def _parse(value: Any) -> datetime | None:
         return None
 
 
+def night_plan_now(data: DegreeDealerData, night: bool) -> tuple[dict[str, Any], str | None]:
+    """The plan of the night the control runs now, and when that night ends (None: not in a night). While a night heats
+    up after its end (no preheat; coordinator data.heat_after) the ended night's, which ends when its plan has the
+    house warm again: its heat-up is a recovery, not a room short of water."""
+    if night and data.heat_after:
+        return data.heat_after, data.heat_after.get("warm_at")
+    return data.night_plan or {}, data.window[1].isoformat() if night and data.window is not None else None
+
+
 def _load(kind: type, data: Any) -> Any:
     known = {item.name for item in fields(kind)}
     return kind(**{key: value for key, value in data.items() if key in known}) if isinstance(data, dict) else kind()
@@ -471,10 +480,10 @@ class PlantControl:
         if shown is None or current is None:
             state.reason = "unavailable"
             return []
-        window, plan = data.window, data.night_plan or {}
+        plan, night_end = night_plan_now(data, night)
         recovery = _parse(plan.get("recovery_start"))
-        if night and window is not None:
-            state.night_end = window[1].isoformat()
+        if night_end is not None:
+            state.night_end = night_end
         end = _parse(state.night_end)
         recovering = night and recovery is not None and now >= recovery
         self._heating_up(now, readings, unsettled, recovering)

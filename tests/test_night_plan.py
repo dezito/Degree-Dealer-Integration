@@ -60,9 +60,10 @@ async def test_test_depth_is_fixed_before_the_night_and_kept(hass: HomeAssistant
     assert float(state.state) == 1.0
     assert state.attributes["mode"] == "test"
     assert state.attributes["preview_mode"] is None
-    # nothing learnt: 1 K at the default 1 K/h, plus 30 minutes
+    # nothing learnt: 1 K at the default 1 K/h, plus 30 minutes; for the owner's own automation warm when the night ends
     assert entry.runtime_data.data.heat_up_rate == DEFAULT_HEAT_UP_RATE == 1.0
     assert datetime.fromisoformat(state.attributes["recovery_start"]) == _at(11, 5, 30)
+    assert (state.attributes["heat_after"], datetime.fromisoformat(state.attributes["warm_at"])) == (False, _at(11, 7))
     plan = dict(entry.runtime_data.learner.night_plan)
 
     # switching off in the night does not move tonight's depth

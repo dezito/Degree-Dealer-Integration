@@ -11,6 +11,7 @@ from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import Template
+from homeassistant.util import dt as dt_util
 
 from custom_components.degree_dealer import dashboard as dd
 from custom_components.degree_dealer.dashboard import (
@@ -234,6 +235,13 @@ async def test_dashboard_is_added_to_the_sidebar_and_editable(hass: HomeAssistan
     rendered = Template(setback_text, hass).async_render(parse_result=False)
     for expected in ("Test setback tonight: 2.0 K", "Trying a depth", "1 K: 3/3, 2 K: 1/3, 3 K: 0/3", "cold morning", "3.5 K"):
         assert expected in rendered, expected
+    # warm again: only shown when the night heats up after its end (no preheat)
+    assert "| Warm again |" not in rendered
+    after = {**hass.states.get("sensor.test_setback").attributes, "recovery_start": "2026-01-11T07:00:00+01:00", "heat_after": True, "warm_at": "2026-01-11T09:30:00+01:00"}
+    hass.states.async_set("sensor.test_setback", "2.0", after)
+    rendered = Template(setback_text, hass).async_render(parse_result=False)
+    warm = dt_util.as_local(dt_util.parse_datetime("2026-01-11T09:30:00+01:00")).strftime("%H:%M")
+    assert f"| Warm again | {warm} |" in rendered
     preview = {
         **hass.states.get("sensor.test_setback").attributes,
         "mode": "preview",

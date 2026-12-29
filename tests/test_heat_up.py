@@ -329,6 +329,7 @@ async def test_the_plan_uses_the_dead_time_and_the_night_outdoor_temperature(has
     assert plan["depth"] > 0
     assert (plan["heat_up_rate"], plan["dead_time"]) == (1.0, 0.4)
     assert datetime.fromisoformat(plan["recovery_start"]) == recovery_start(_at(10, 21), _at(11, 7), plan["depth"], 1.0, 0.4)
+    assert (plan["heat_after"], datetime.fromisoformat(plan["warm_at"])) == (False, _at(11, 7))
     assert plan["predicted"]["dead_time"] == 0.4
     attributes = hass.states.get("sensor.degree_dealer_heat_up_rate").attributes
     assert float(hass.states.get("sensor.degree_dealer_heat_up_rate").state) == 1.0

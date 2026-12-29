@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Learn from history"
+      },
+      "reset_dashboard": {
+        "name": "Reset dashboard"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "The saved Degree Dealer dashboard uses old cards",
-      "description": "Degree Dealer's dashboard now uses its own cards. The dashboard you saved in Home Assistant still uses the old built-in cards, and that saved copy is shown instead of the new dashboard. To get the new dashboard, open the Degree Dealer dashboard, choose **Edit**, then the three dots (⋮) and **Raw configuration editor**. Delete everything and save: the generated dashboard is shown again. This repair goes away when the saved copy uses the new cards."
+      "description": "Degree Dealer's dashboard now uses its own cards. The dashboard you saved in Home Assistant still uses the old built-in cards, and that saved copy is shown instead of the new dashboard. To get the new dashboard, open the Degree Dealer dashboard, choose **Edit**, then the three dots (⋮) and **Raw configuration editor**. Delete everything and save: the generated dashboard is shown again. Or press the **Reset dashboard** button on Degree Dealer's device (**Settings** → **Devices & services** → Degree Dealer): it does the same. This repair goes away when the saved copy uses the new cards."
     },
     "thermostat_not_accepting": {
       "title": "A thermostat does not take its setpoint",

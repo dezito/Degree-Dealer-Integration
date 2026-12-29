@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Aprender del historial"
+      },
+      "reset_dashboard": {
+        "name": "Restablecer panel"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "El panel de Degree Dealer guardado usa tarjetas antiguas",
-      "description": "El panel de Degree Dealer ahora usa sus propias tarjetas. El panel que guardaste en Home Assistant sigue usando las tarjetas integradas antiguas, y esa copia guardada se muestra en lugar del nuevo panel. Para obtener el nuevo panel: abre el panel de Degree Dealer, elige **Editar**, luego los tres puntos (⋮) y **Editor de configuración sin procesar**. Borra todo y guarda: se vuelve a mostrar el panel generado. La reparación desaparece cuando la copia guardada usa las nuevas tarjetas."
+      "description": "El panel de Degree Dealer ahora usa sus propias tarjetas. El panel que guardaste en Home Assistant sigue usando las tarjetas integradas antiguas, y esa copia guardada se muestra en lugar del nuevo panel. Para obtener el nuevo panel: abre el panel de Degree Dealer, elige **Editar**, luego los tres puntos (⋮) y **Editor de configuración sin procesar**. Borra todo y guarda: se vuelve a mostrar el panel generado. O pulsa el botón **Restablecer panel** del dispositivo de Degree Dealer (**Ajustes** → **Dispositivos y servicios** → Degree Dealer): hace lo mismo. La reparación desaparece cuando la copia guardada usa las nuevas tarjetas."
     },
     "thermostat_not_accepting": {
       "title": "Un termostato no acepta su consigna",

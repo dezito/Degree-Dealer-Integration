@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Leren uit de geschiedenis"
+      },
+      "reset_dashboard": {
+        "name": "Dashboard resetten"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "Het opgeslagen Degree Dealer-dashboard gebruikt oude kaarten",
-      "description": "Het Degree Dealer-dashboard gebruikt nu eigen kaarten. Het dashboard dat je in Home Assistant hebt opgeslagen, gebruikt nog de oude ingebouwde kaarten, en die opgeslagen kopie wordt getoond in plaats van het nieuwe dashboard. Om het nieuwe dashboard te krijgen: open het Degree Dealer-dashboard, kies **Bewerken**, dan de drie puntjes (⋮) en **Editor voor ruwe configuratie**. Verwijder alles en sla op: het gegenereerde dashboard wordt weer getoond. Deze melding verdwijnt zodra de opgeslagen kopie de nieuwe kaarten gebruikt."
+      "description": "Het Degree Dealer-dashboard gebruikt nu eigen kaarten. Het dashboard dat je in Home Assistant hebt opgeslagen, gebruikt nog de oude ingebouwde kaarten, en die opgeslagen kopie wordt getoond in plaats van het nieuwe dashboard. Om het nieuwe dashboard te krijgen: open het Degree Dealer-dashboard, kies **Bewerken**, dan de drie puntjes (⋮) en **Editor voor ruwe configuratie**. Verwijder alles en sla op: het gegenereerde dashboard wordt weer getoond. Of druk op de knop **Dashboard resetten** op het apparaat van Degree Dealer (**Instellingen** → **Apparaten & diensten** → Degree Dealer): dat doet hetzelfde. Deze melding verdwijnt zodra de opgeslagen kopie de nieuwe kaarten gebruikt."
     },
     "thermostat_not_accepting": {
       "title": "Een thermostaat neemt zijn instelpunt niet over",

@@ -721,6 +721,7 @@ SETTINGS_GROUPS = (
                     ("button", "learn_from_history"),
                 ),
             ),
+            ("section_dashboard", "mdi:view-dashboard-edit", "easy_dashboard", (("button", "reset_dashboard"),)),
         ),
     ),
 )
@@ -744,10 +745,25 @@ def _view(texts: dict[str, str], path: str, sections: list[dict[str, Any]]) -> d
 def _overview(
     texts: dict[str, str], sensors: dict[str, str | None], plant: dict[str, str | None], rooms: list[dict[str, Any]], advice: str | None, values: dict[str, str], unit: str
 ) -> list[dict[str, Any]]:
-    """The short page: the house now, tonight, what to do, the rooms and what the heat costs, in plain words."""
+    """The short page in plain words: the house now with the next 24 hours (wide), the control of the rooms with tonight
+    and what to do, the extra heat sources, and what the heat costs."""
     sections = []
+    wide: list[dict[str, Any]] = []
     if chart := _house_chart(texts, sensors, {key: plant.get(key) for key in ("outdoor", "weather")}, None, None, "", unit):
-        sections.append(_section([_heading(texts["section_house"], "mdi:chart-line"), _read_more(texts, "easy_chart"), chart], 2))
+        wide += [_heading(texts["section_house"], "mdi:chart-line"), _read_more(texts, "easy_chart"), chart]
+    if sensors.get("weekly_plan"):
+        table = _markdown(_fill(OUTLOOK, texts, entity=sensors["weekly_plan"], unit=unit))
+        wide += [_heading(texts["section_outlook"], "mdi:calendar-clock"), _read_more(texts, "easy_outlook"), table]
+    if wide:
+        sections.append(_section(wide, 2))
+    # the control of the rooms first, then the house's status, in one column
+    rooms_now: list[dict[str, Any]] = []
+    control = [sensors.get(key) for key in ("control_thermostats", "house_mode", "holiday_end")]
+    # every controlled room's target (its climate entity) in one place
+    climates = [room["control"][0] for room in rooms if room.get("control")]
+    if any(control) or climates:
+        rows = [*_status([*control, sensors.get("weekly_plan")], own=True), *_status(climates, own=True)]
+        rooms_now = [_heading(texts["section_control"], "mdi:thermostat-auto"), _read_more(texts, "easy_house"), *rows]
     status = [
         _heading(texts["section_status"], "mdi:radiator"),
         _read_more(texts, "easy_status"),
@@ -758,22 +774,13 @@ def _overview(
     ]
     if sensors.get("problems"):
         status.append(_markdown(_fill(HEALTH, texts, **values)))
-    sections.append(_section(status))
-    if sensors.get("weekly_plan"):
-        table = _markdown(_fill(OUTLOOK, texts, entity=sensors["weekly_plan"], unit=unit))
-        sections.append(_section([_heading(texts["section_outlook"], "mdi:calendar-clock"), _read_more(texts, "easy_outlook"), table]))
-    control = [sensors.get(key) for key in ("control_thermostats", "house_mode", "holiday_end")]
-    # every controlled room's target (its climate entity) in one place
-    climates = [room["control"][0] for room in rooms if room.get("control")]
-    if any(control) or climates:
-        rows = [*_status([*control, sensors.get("weekly_plan")], own=True), *_status(climates, own=True)]
-        sections.append(_section([_heading(texts["section_control"], "mdi:thermostat-auto"), _read_more(texts, "easy_house"), *rows]))
+    sections.append(_section([*rooms_now, *status]))
     for index, room in enumerate(room for room in rooms if room.get("heater")):
         table = _markdown(_fill(HEATER, texts, entity=room["heater"], currency=values["currency"]))
         text = [_read_more(texts, "easy_heater")] if index == 0 else []
         sections.append(_section([_heading(f"{texts['section_heater']}: {room['name']}", "mdi:heat-wave"), *text, *_status([room["heater"]], own=True), table]))
     if sensors.get("lowering_saved"):
-        sections.append(_section([_heading(texts["section_history"], "mdi:history"), _read_more(texts, "easy_history"), _markdown(_fill(HISTORY, texts, **values))], 2))
+        sections.append(_section([_heading(texts["section_history"], "mdi:history"), _read_more(texts, "easy_history"), _markdown(_fill(HISTORY, texts, **values))]))
     return sections
 
 
@@ -1098,6 +1105,15 @@ async def async_setup_dashboard(hass: HomeAssistant, entry: ConfigEntry, options
             frontend.async_remove_panel(hass, url_path)
 
     entry.async_on_unload(_remove)
+
+
+async def async_reset_dashboard(hass: HomeAssistant, title: str) -> None:
+    """Drop the edits made in the UI: the generated dashboard is shown again, and the repair goes with the saved copy
+    (DegreeDealerDashboard.async_delete). Without the dashboard (another one holds its URL) the copy stays."""
+    lovelace = hass.data.get(LOVELACE_DATA)
+    dashboard = lovelace.dashboards.get(dashboard_url(title)) if lovelace else None
+    if isinstance(dashboard, DegreeDealerDashboard):
+        await dashboard.async_delete()
 
 
 async def async_remove_dashboard(hass: HomeAssistant, entry_id: str) -> None:

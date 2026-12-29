@@ -154,6 +154,32 @@ const ROWS = ['sensor.varme_indetemperatur', 'sensor.varme_varmebehov', 'sensor.
     'binary_sensor.window': st('binary_sensor.window', 'on', { friendly_name: 'Window', device_class: 'window' }),
   });
   check(!/class="gauge"/.test(html) && html.includes('Living room') && html.includes('Window'), 'thermostat and window contact: rows, no gauge');
+  // the thermostat shows its setpoint, and the room's temperature below it
+  check(html.includes('21.0<small>°C</small>') && html.includes('now 20.8 °C'), 'thermostat: setpoint and room temperature');
+  const da = render('da', ['climate.degree_dealer_demo_room'], {
+    'climate.degree_dealer_demo_room': st('climate.degree_dealer_demo_room', 'heat', { current_temperature: 20.8, temperature: 21.5, friendly_name: 'Stue' }),
+  });
+  check(da.includes('21,5<small>°C</small>') && da.includes('nu 20,8 °C'), 'da: thermostat setpoint and room temperature');
+  // switched off it keeps its setpoint (Degree Dealer's own room does): the tile says off, not the setpoint
+  const off = render('en', ['climate.degree_dealer_demo_room'], {
+    'climate.degree_dealer_demo_room': st('climate.degree_dealer_demo_room', 'off', { current_temperature: 20.8, temperature: 21, friendly_name: 'Living room' }),
+  });
+  check(/class="tile off"/.test(off) && /class="v txt">off</.test(off) && !off.includes('21.0<small>') && off.includes('now 20.8 °C'), 'thermostat off: off, with the room temperature');
+  // heat/cool: the range
+  const range = render('en', ['climate.degree_dealer_demo_room'], {
+    'climate.degree_dealer_demo_room': st('climate.degree_dealer_demo_room', 'heat_cool', { current_temperature: 20.8, temperature: null, target_temp_low: 20, target_temp_high: 24, friendly_name: 'Living room' }),
+  });
+  check(range.includes('20.0–24.0<small>°C</small>'), 'heat/cool thermostat: its range');
+  // in °F (Home Assistant has converted the attributes): whole degrees as whole degrees
+  const fEl = new defined['degree-dealer-status-card']();
+  fEl.setConfig({ entities: ['climate.degree_dealer_demo_room'] });
+  fEl.hass = Object.assign(baseHass('en', { 'climate.degree_dealer_demo_room': st('climate.degree_dealer_demo_room', 'heat', { current_temperature: 69.4, temperature: 70, friendly_name: 'Living room' }) }), { config: { unit_system: { temperature: '°F' } } });
+  const fHtml = fEl.shadowRoot.innerHTML;
+  check(fHtml.includes('70<small>°F</small>') && fHtml.includes('now 69.4 °F'), '°F: setpoint and room temperature in °F');
+  const bare = render('en', ['climate.degree_dealer_demo_room'], {
+    'climate.degree_dealer_demo_room': st('climate.degree_dealer_demo_room', 'heat', { temperature: 21, friendly_name: 'Living room' }),
+  });
+  check(bare.includes('21.0<small>°C</small>') && !/now -?\d/.test(bare), 'thermostat without a room temperature: the setpoint only');
 }
 // 9. the demo entities of the debug tab get the same tiles
 {

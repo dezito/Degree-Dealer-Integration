@@ -8,7 +8,8 @@ import re
 import pytest
 
 from homeassistant.components.lovelace.const import LOVELACE_DATA
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
@@ -92,10 +93,13 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     overview, settings_view, analysis = config["views"]
     assert [view["path"] for view in config["views"]] == ["overview", "settings", "analysis"]
     assert [view["title"] for view in config["views"]] == ["Oversigt", "Indstillinger", "Analyse"]
-    # the overview is short and in plain words: the graph, the status, the next 24 hours, the control and the history
-    assert _headings(overview) == [texts[key] for key in ("section_house", "section_status", "section_outlook", "section_control", "section_history")]
+    # the overview is short and in plain words: the graph with the next 24 hours (wide), the control with the status
+    # in one column, and the history
+    headings = [card["heading"] for section in overview["sections"] for card in section["cards"] if card["type"].endswith("heading-card")]
+    assert headings == [texts[key] for key in ("section_house", "section_outlook", "section_control", "section_status", "section_history")]
+    assert [(section.get("column_span", 1), len([card for card in section["cards"] if card["type"].endswith("heading-card")])) for section in overview["sections"]] == [(2, 2), (1, 2), (1, 1)]
     plain = [card["content"] for card in _cards({"views": [overview]}) if card["type"].endswith("markdown-card") and "<details><summary>Læs mere" in card["content"]]
-    easy = ("easy_chart", "easy_status", "easy_outlook", "easy_house", "easy_history")
+    easy = ("easy_chart", "easy_outlook", "easy_house", "easy_status", "easy_history")
     assert [texts[key] in content for key, content in zip(easy, plain, strict=True)] == [True] * 5
     assert [series["entity"] for series in _chart({"views": [overview]}, "4d")["series"]] == ["sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.dd_heat_demand"]
     assert {"Stue", "Bad"} <= set(_headings(analysis))
@@ -111,8 +115,8 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     assert "sensor.dd_return_limit_advice" not in entities
     assert {"button.dd_learn_from_history", "switch.dd_explore_setback"} <= set(entities)
     # Degree Dealer's own rows are named without the device, the plant's and the rooms' keep their names
-    own = next(card for card in _cards(config) if card["type"].endswith("status-card"))
-    assert own["insights"] is True and own["entities"][0] == {"entity": "sensor.dd_indoor_temperature", "name": {"type": "entity"}}
+    own = next(card for card in _cards(config) if card["type"].endswith("status-card") and card["insights"])
+    assert own["entities"][0] == {"entity": "sensor.dd_indoor_temperature", "name": {"type": "entity"}}
     assert {"entity": "sensor.supply"} in next(card for card in _cards(config) if {"entity": "sensor.supply"} in card.get("entities", []))["entities"]
     # the house's last 4 days: the nights, outdoor (not configured, so left out), indoor, supply, return, advice, demand
     house = _chart({"views": config["views"][-1:]}, "4d")
@@ -296,6 +300,36 @@ async def test_no_dashboard_when_turned_off(hass: HomeAssistant, entry) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert "degree-dealer" not in hass.data[LOVELACE_DATA].dashboards
+    # nor a button to reset it
+    assert er.async_get(hass).async_get_entity_id("button", "degree_dealer", f"{entry.entry_id}_reset_dashboard") is None
+
+
+async def test_the_reset_button_drops_the_edits(hass: HomeAssistant, entry, hass_admin_user) -> None:
+    set_plant(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    button = er.async_get(hass).async_get_entity_id("button", "degree_dealer", f"{entry.entry_id}_reset_dashboard")
+    assert button is not None
+    dashboard = hass.data[LOVELACE_DATA].dashboards["degree-dealer"]
+    # it is on the settings page
+    settings_view = (await dashboard.async_load(False))["views"][1]
+    assert button in _rows({"views": [settings_view]})
+    await dashboard.async_save({"views": [{"title": "Mine"}]})
+    # not for a user who is not an administrator: the edits stay
+    user = await hass.auth.async_create_user("Test user", group_ids=["system-users"])
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True, context=Context(user_id=user.id))
+    assert dashboard.customized
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True, context=Context(user_id=hass_admin_user.id))
+    assert not dashboard.customized
+    assert (await dashboard.async_load(False))["views"][0]["path"] == "overview"
+    # without a saved copy it does nothing
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
+    assert not dashboard.customized
+    # the dashboard turned off: the button goes too
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "dashboard": False})
+    await hass.async_block_till_done()
+    assert er.async_get(hass).async_get_entity_id("button", "degree_dealer", f"{entry.entry_id}_reset_dashboard") is None
 
 
 def test_room_graph_uses_the_sensors_and_shows_every_setpoint_and_valve() -> None:

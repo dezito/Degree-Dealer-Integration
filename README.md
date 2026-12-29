@@ -147,17 +147,18 @@ needed.
 
 The first two pages are short and in plain words; everything behind them is on the third.
 
-- **Overview**: a graph of the last 4 days (outdoor, indoor, heat demand and the nights), tonight's setback and the
-  advice for the heating plant in two boxes, what the lower temperatures have saved this year, what looks wrong with
-  the radiators and thermostats with suggested changes to the weekly plan, the next 24 hours (what the plan gives the
-  house from now on: day, away periods, tonight's setback and heat-up, a holiday; see *Weekly plan* below), the thermostat control (the
-  *Control thermostats* switch, the house mode, the holiday's end and each room), and the history: the last 10 days'
-  heat, its cost, what it would have cost without lowering the temperature and the saving, with older days and all
-  months folded away.
+- **Overview**: a graph of the last 4 days (outdoor, indoor, heat demand and the nights) with the next 24 hours below
+  it (what the plan gives the house from now on: day, away periods, tonight's setback and heat-up, a holiday; see
+  *Weekly plan* below); the thermostat control (the *Control thermostats* switch, the house mode, the holiday's end and
+  each room with its setpoint and temperature) with the status below it: tonight's setback and the advice for the
+  heating plant in two boxes, what the lower temperatures have saved this year, and what looks wrong with the radiators
+  and thermostats with suggested changes to the weekly plan; and the history: the last 10 days' heat, its cost, what it
+  would have cost without lowering the temperature and the saving, with older days and all months folded away.
 - **Settings**: every option in groups, to change right there (administrators only, except the house mode, the
   holiday's end and each room's boost and offset): temperatures and times (the weekly plan, home, away and holiday,
   days off), the control of the heating (thermostats, the night, warm in time, changes by hand and boost, summer,
-  windows and valves), one section per room, prices and messages, and advanced (the heating plant, learning). Only
+  windows and valves), one section per room, prices and messages, and advanced (the heating plant, learning, resetting
+  the dashboard). Only
   the choice of rooms, sensors and presence entities and the dashboard option itself are left under *Configure*.
 - **Analysis**: the tables, the detailed graphs and the full explanations:
   - *Economy*: the saving with a graph of the cost with and without the lower temperatures, and this year's return
@@ -182,8 +183,9 @@ The first two pages are short and in plain words; everything behind them is on t
   - *How it works*: the control, the automation and every setting in detail.
 
 Every section has a *Read more* explaining what is shown. The dashboard follows the rooms when
-you change them. You can edit it in the UI; your copy is then shown instead, until you delete it
-in the raw configuration editor. A copy saved before Degree Dealer had its own cards raises a
+you change them. You can edit it in the UI; your copy is then shown instead, until an administrator presses
+*Reset dashboard* (Settings page, Advanced; also a button entity) or deletes it in the raw configuration editor:
+the generated dashboard is shown again, with what newer versions add. A copy saved before Degree Dealer had its own cards raises a
 repair that tells you how to get the new dashboard. The cards are also in the card picker for
 your own dashboards (`custom:degree-dealer-chart-card`, `-status-card`, `-markdown-card`,
 `-heading-card`, `-weekly-plan-card`); the chart card has the dashboard's graphs as presets (`preset: house`,

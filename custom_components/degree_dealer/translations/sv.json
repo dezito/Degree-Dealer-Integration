@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Lär från historik"
+      },
+      "reset_dashboard": {
+        "name": "Återställ instrumentpanel"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "Den sparade Degree Dealer-instrumentpanelen använder gamla kort",
-      "description": "Degree Dealer-instrumentpanelen använder nu egna kort. Instrumentpanelen du sparade i Home Assistant använder fortfarande de gamla inbyggda korten, och den sparade kopian visas i stället för den nya instrumentpanelen. För att få den nya instrumentpanelen: öppna Degree Dealer-instrumentpanelen, välj **Redigera**, sedan de tre prickarna (⋮) och **Råkonfigurationsredigeraren**. Ta bort allt och spara: den genererade instrumentpanelen visas igen. Åtgärdspunkten försvinner när den sparade kopian använder de nya korten."
+      "description": "Degree Dealer-instrumentpanelen använder nu egna kort. Instrumentpanelen du sparade i Home Assistant använder fortfarande de gamla inbyggda korten, och den sparade kopian visas i stället för den nya instrumentpanelen. För att få den nya instrumentpanelen: öppna Degree Dealer-instrumentpanelen, välj **Redigera**, sedan de tre prickarna (⋮) och **Råkonfigurationsredigeraren**. Ta bort allt och spara: den genererade instrumentpanelen visas igen. Eller tryck på knappen **Återställ instrumentpanel** på Degree Dealers enhet (**Inställningar** → **Enheter & tjänster** → Degree Dealer): det gör samma sak. Åtgärdspunkten försvinner när den sparade kopian använder de nya korten."
     },
     "thermostat_not_accepting": {
       "title": "En termostat tar inte emot sitt börvärde",

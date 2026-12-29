@@ -163,6 +163,8 @@ def _remove_old_rooms(hass: HomeAssistant, entry: DegreeDealerConfigEntry, optio
         unwanted |= {f"{entry.entry_id}_{key}" for key in BOILER_KEYS}
     if plant_entity(options) is None:
         unwanted.add(f"{entry.entry_id}_{CONF_PLANT_CONTROL}")
+    if not options[CONF_DASHBOARD]:
+        unwanted.add(f"{entry.entry_id}_reset_dashboard")  # no dashboard to reset
     registry = er.async_get(hass)
     for item in er.async_entries_for_config_entry(registry, entry.entry_id):
         if item.unique_id in unwanted or (item.unique_id.startswith(f"{entry.entry_id}_room_") and item.unique_id not in wanted):

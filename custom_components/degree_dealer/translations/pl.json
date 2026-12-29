@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Ucz z historii"
+      },
+      "reset_dashboard": {
+        "name": "Resetuj pulpit"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "Zapisany pulpit Degree Dealer używa starych kart",
-      "description": "Pulpit Degree Dealer używa teraz własnych kart. Pulpit zapisany w Home Assistant nadal używa starych wbudowanych kart i ta zapisana kopia jest pokazywana zamiast nowego pulpitu. Aby otrzymać nowy pulpit: otwórz pulpit Degree Dealer, wybierz **Edytuj**, następnie trzy kropki (⋮) i **Edytor surowej konfiguracji**. Usuń wszystko i zapisz: ponownie pokaże się wygenerowany pulpit. Naprawa zniknie, gdy zapisana kopia będzie używać nowych kart."
+      "description": "Pulpit Degree Dealer używa teraz własnych kart. Pulpit zapisany w Home Assistant nadal używa starych wbudowanych kart i ta zapisana kopia jest pokazywana zamiast nowego pulpitu. Aby otrzymać nowy pulpit: otwórz pulpit Degree Dealer, wybierz **Edytuj**, następnie trzy kropki (⋮) i **Edytor surowej konfiguracji**. Usuń wszystko i zapisz: ponownie pokaże się wygenerowany pulpit. Możesz też nacisnąć przycisk **Resetuj pulpit** na urządzeniu Degree Dealer (**Ustawienia** → **Urządzenia oraz usługi** → Degree Dealer): działa to tak samo. Naprawa zniknie, gdy zapisana kopia będzie używać nowych kart."
     },
     "thermostat_not_accepting": {
       "title": "Termostat nie przyjmuje nastawy",

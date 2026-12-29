@@ -228,7 +228,7 @@ custom_components/degree_dealer/
 ├── select.py        House mode, settings that are a choice
 ├── datetime.py      The holiday's end
 ├── time.py          When the night starts and ends, per weekday
-├── button.py        Learn from history
+├── button.py        Learn from history, reset dashboard (drops the edits made in the UI)
 ├── entity.py        Base entity (device, translation key)
 ├── learning.py      Stored learning: daily records, time constant, room heat-up rates
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors

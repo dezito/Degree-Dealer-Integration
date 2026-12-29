@@ -1942,6 +1942,20 @@ class EmStatusCard extends HTMLElement {
         return { text: rtf.format(Math.round(n), u), sub: fmtDate(t, 'd/M HH:mm', this._lang), txt: true };
       }
     }
+    // a thermostat: its setpoint (a range for heat/cool), and the room's temperature below it (its mode alone says
+    // little); switched off it says so, as a thermostat keeps its setpoint then
+    if (st.entity_id.startsWith('climate.')) {
+      const u = ((h.config || {}).unit_system || {}).temperature || '°C', N = TXT[this._lang.slice(0, 2)] || TXT.en;
+      const f = (v) => this._num(v, u === '°F' && Number.isInteger(Number(v)) ? 0 : 1), cur = toNum(a.current_temperature);
+      const set = toNum(a.temperature), low = toNum(a.target_temp_low), high = toNum(a.target_temp_high);
+      const target = set !== null ? f(set) : low !== null && high !== null ? `${f(low)}–${f(high)}` : null;
+      const now = cur === null ? '' : `${N.now} ${f(cur)} ${u}`;
+      if (st.state === 'off' || target === null) {
+        const shown = h.formatEntityState ? h.formatEntityState(st) : st.state;
+        return { text: String(shown), txt: true, off: st.state === 'off', sub: now };
+      }
+      return { text: target, unit: u, sub: now };
+    }
     const num = Number(st.state);
     if (st.state !== '' && isFinite(num) && !['input_text', 'text', 'select', 'input_select'].includes(st.entity_id.split('.')[0])) {
       const reg = h.entities && h.entities[st.entity_id];

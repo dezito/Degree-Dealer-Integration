@@ -30,7 +30,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant, State
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.helpers.issue_registry import IssueSeverity, async_create_issue, async_delete_issue
@@ -111,6 +111,13 @@ from .health import SUPPLY_HOT, airing, leak_known, learning_state, parse, slowe
 from .open_window import OpenWindow, follow
 from .cold import cold_spell, coldest_forecast
 from .controller import SENSOR_SILENT, ThermostatController, controlled_rooms, room_unique_id
+from .control import ARRIVAL_GRACE, MODE_HOLIDAY
+from .llm_state import ChangeState
+try:  # the AI tools never stop the coordinator: a failed import is logged, and no snapshot is published
+    from .llm_tools import build_snapshot as _build_llm_snapshot
+except Exception:  # noqa: BLE001
+    logging.getLogger(__name__).exception("Could not import the Degree Dealer AI tools")
+    _build_llm_snapshot = None
 from .notifier import Notifier
 from .valves import percent, valve_readers
 from .weekly import house_plan, level_at, next_change, night_base
@@ -674,6 +681,14 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._sun_kinds: dict[str, str] = {}
         # whether a cold spell is on (cold.py); in memory, so a restart starts without it
         self._cold_on = False
+        # the AI lookup tools' snapshot (llm_tools.build_snapshot), published with each listener update, and when
+        # the data it is made from was calculated
+        self.llm_snapshot: dict[str, Any] | None = None
+        self.llm_calculated_at: datetime | None = None  # when the data was worked out
+        self.llm_control_at: datetime | None = None  # when the thermostat control last finished its update
+        self._llm_warned = False
+        # the AI change tools' pending codes, rate limit and change log (in memory: a reload drops them)
+        self.llm_control = ChangeState()
 
     @property
     def options(self) -> dict[str, Any]:
@@ -823,6 +838,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         if self._snapshot is not None:
             try:
                 await self.control.async_update(now, data, self._snapshot.rooms)
+                self.llm_control_at = now
             except Exception:  # noqa: BLE001 - a failing control must not stop the measuring and the advice
                 _LOGGER.exception("Controlling the thermostats failed")
                 await self.control.async_fail_safe()
@@ -835,7 +851,41 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             self.entry.async_create_background_task(
                 self.hass, self.notifier.async_update(now, data), "degree_dealer messages"
             )
+        self.llm_calculated_at = now
         return data
+
+    @callback
+    def async_update_listeners(self) -> None:
+        """Publish the AI tools' snapshot before the listeners are told (no I/O: only what is already worked out)."""
+        self._publish_llm_snapshot()
+        super().async_update_listeners()
+
+    def _publish_llm_snapshot(self) -> None:
+        now = dt_util.now()
+        if _build_llm_snapshot is None:
+            self.llm_snapshot = None
+            return
+        try:
+            self.llm_snapshot = _build_llm_snapshot(
+                self, self.data, now, self.llm_calculated_at, self.llm_control_at, self._llm_holiday_ending(now)
+            )
+        except Exception:  # noqa: BLE001 - the coordinator carries on without the AI tools' snapshot
+            self.llm_snapshot = None
+            if not self._llm_warned:
+                self._llm_warned = True
+                _LOGGER.warning("Could not publish the Degree Dealer AI tools' snapshot", exc_info=True)
+            else:
+                _LOGGER.debug("Could not publish the Degree Dealer AI tools' snapshot", exc_info=True)
+
+    def _llm_holiday_ending(self, now: datetime) -> datetime | None:
+        """The holiday's real end while the controller has ended the holiday early. It sets home_until to the end plus
+        ARRIVAL_GRACE (controller._update_holiday), so the end is home_until less that grace. None when there is no
+        such end any more: it has passed, or the holiday was cancelled by hand (that clears home_until)."""
+        control = self.control
+        if control.mode == MODE_HOLIDAY or control.home_until is None:
+            return None
+        end = control.home_until - ARRIVAL_GRACE
+        return end if now < end else None
 
     def _heat_loss_input(self, learner: HouseLearner) -> tuple[tuple[Any, ...], tuple[Any, ...]]:
         """The days of the heat loss fit, without and with the sun (of the source chosen now)."""
@@ -966,9 +1016,11 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             return
         now = dt_util.now()
         self.data = self.calculate(now, learn=False)
+        self.llm_calculated_at = now
         self.async_update_listeners()  # the new value at once: the thermostats can take a while
         if self._snapshot is not None:
             await self.control.async_update(now, self.data, self._snapshot.rooms)
+            self.llm_control_at = now
         self.async_update_listeners()
 
     # -- reading ----------------------------------------------------------------------

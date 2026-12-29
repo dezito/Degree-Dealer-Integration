@@ -44,6 +44,9 @@ RECOVERY_MARGIN_HOURS = 0.5
 # started; the owner's automation may run every 10 minutes, and the nights vary): 20 minutes, the
 # start a judged night may be late by (nights.JUDGE_SLACK)
 RECOVERY_SLACK_HOURS = 1 / 3
+# heating that starts when the night ends (without preheat): the rooms are below the day temperature this long after
+# the night at most, so a deeper setback is no option
+HEAT_AFTER_MAX_HOURS = 8.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -527,6 +530,12 @@ class SetbackInputs:
     slow_time_constant: float | None = None
     # the share of the heat put back that is lost to hotter water (a heat pump, a condensing boiler)
     recovery_loss: float = 0.0
+    # heating starts when the night ends (hours), not in time to be warm then: the morning's heat-up is in the setback,
+    # at most heat_after_until hours after the night (the weekly plan's next change; None: no limit), and its lower
+    # heat loss is a saving only for saving_after hours after it (until the sun is up; None: all of it)
+    heat_after: bool = False
+    heat_after_until: float | None = None
+    saving_after: float | None = None
 
     @property
     def two_stage(self) -> bool:
@@ -763,17 +772,46 @@ def recovery_offset(hours: float, depth: float, heat_up_rate: float, dead_time: 
     return max(hours - depth / heat_up_rate - recovery_lead(dead_time), 0.0)
 
 
+def heat_up_hours(depth: float, heat_up_rate: float, dead_time: float | None = None) -> float | None:
+    """Hours a room that cooled the whole depth needs to be warm again, with the same lead as the recovery start
+    (recovery_offset). None without a setback or a rate."""
+    if depth <= 0 or heat_up_rate <= 0:
+        return None
+    return depth / heat_up_rate + recovery_lead(dead_time)
+
+
+def heat_after_ok(depth: float, heat_up_rate: float, dead_time: float | None = None) -> bool:
+    """A setback that heats up after the night is warm again within HEAT_AFTER_MAX_HOURS."""
+    hours = heat_up_hours(depth, heat_up_rate, dead_time)
+    return hours is not None and hours <= HEAT_AFTER_MAX_HOURS + 1e-9
+
+
+def setback_hours(inputs: SetbackInputs, depth: float) -> tuple[float, float]:
+    """(hours from the night start when heating starts, hours the setback lasts until warm again): the recovery start
+    and the night's end, or with heat_after the night's end and the heat-up after it."""
+    if inputs.heat_after:
+        after = heat_up_hours(depth, inputs.heat_up_rate, inputs.dead_time) or 0.0
+        if inputs.heat_after_until is not None:
+            after = min(after, max(inputs.heat_after_until, 0.0))  # the plan gives something else then
+        return inputs.hours, inputs.hours + after
+    return recovery_offset(inputs.hours, depth, inputs.heat_up_rate, inputs.dead_time) or 0.0, inputs.hours
+
+
 def simulate_setback(
     inputs: SetbackInputs, depth: float, curve: list[tuple[float, float]] | None = None
 ) -> SetbackOption:
     """Let the house cool towards comfort - depth and heat it back up at the published time.
 
     curve: when given, it is filled with the predicted room temperature (hours from the window
-    start, °C) at the start, every CURVE_STEP_HOURS and at the window's end; the results do not
+    start, °C) at the start, every CURVE_STEP_HOURS and at the setback's end; the results do not
     change with it.
 
     Heating starts at recovery_offset (as if the house cooled the whole depth), so a house that
-    cools slowly is warm again early and saves less. With the two stages of cooling the house
+    cools slowly is warm again early and saves less. With heat_after it starts when the night ends
+    and the setback lasts until a room that cooled the whole depth is warm again (setback_hours), at
+    most until the weekly plan gives something else: the cooler morning saves too, but only until the
+    sun is up (saving_after: the sun and the day's own heat would lower the heating anyway, so in doubt
+    it is not counted), and its heat-up is paid for. kelvin_hours are of the whole setback. With the two stages of cooling the house
     falls fast_drop within a few fast time constants and then cools with the slow time constant
     (the shape fit_cooling_curve measures from the valve closing); otherwise with time_constant.
     The fast stage is the air and the radiators at the thermostats, not the walls the heat leaves
@@ -797,8 +835,10 @@ def simulate_setback(
     if two_stage:
         slow_decay = math.exp(-SIMULATION_STEP / inputs.slow_time_constant)  # type: ignore[operator]
         fast_decay = math.exp(-SIMULATION_STEP / inputs.fast_time_constant)  # type: ignore[operator]
-    steps = max(round(inputs.hours / SIMULATION_STEP), 0)
-    start = recovery_offset(inputs.hours, depth, inputs.heat_up_rate, inputs.dead_time) or 0.0
+    start, hours = setback_hours(inputs, depth)
+    steps = max(round(hours / SIMULATION_STEP), 0)
+    # heated up after the night: its lower heat loss is a saving only until the sun is up
+    saves_until = inputs.hours + inputs.saving_after if inputs.heat_after and inputs.saving_after is not None else math.inf
     rising = start + (inputs.dead_time or 0.0)
     temp = lowest = comfort
     kelvin_hours = saving_hours = 0.0
@@ -824,11 +864,12 @@ def simulate_setback(
             temp = max(floor, inputs.outdoor + (temp - inputs.outdoor) * decay) if temp > inputs.outdoor else temp
         lowest = min(lowest, temp)
         kelvin_hours += (comfort - temp) * SIMULATION_STEP
-        saving_hours += (min(comfort - temp, slow0 - slow_part) if two_stage else comfort - temp) * SIMULATION_STEP
-        if curve is not None and (step + 1) % CURVE_STEP == 0 and (step + 1) * SIMULATION_STEP <= inputs.hours + 1e-9:
+        if step * SIMULATION_STEP < saves_until - 1e-9:
+            saving_hours += (min(comfort - temp, slow0 - slow_part) if two_stage else comfort - temp) * SIMULATION_STEP
+        if curve is not None and (step + 1) % CURVE_STEP == 0 and (step + 1) * SIMULATION_STEP <= hours + 1e-9:
             curve.append((round((step + 1) * SIMULATION_STEP, 6), temp))
-    if curve is not None and curve[-1][0] < inputs.hours - 1e-9:
-        curve.append((inputs.hours, temp))
+    if curve is not None and curve[-1][0] < hours - 1e-9:
+        curve.append((hours, temp))
     saving_kwh = inputs.ua * saving_hours / 1000
     # stored heat (C = UA * tau) plus the normal heat loss while recovering
     stored = inputs.ua * inputs.time_constant * (comfort - lowest)
@@ -865,8 +906,12 @@ def plan_setback(
     options = []
     depth = step
     while depth <= max_setback + 1e-9:
-        # a depth that cannot be recovered within the night is no option
-        if recovery_offset(inputs.hours, depth, inputs.heat_up_rate, inputs.dead_time):
+        # a depth that cannot be recovered within the night (or, heated up after it, within HEAT_AFTER_MAX_HOURS) is no option
+        if (
+            heat_after_ok(depth, inputs.heat_up_rate, inputs.dead_time)
+            if inputs.heat_after
+            else recovery_offset(inputs.hours, depth, inputs.heat_up_rate, inputs.dead_time)
+        ):
             options.append(simulate_setback(inputs, round(depth, 2)))
         depth += step
     worth_it = [option for option in options if option.net >= min_saving]

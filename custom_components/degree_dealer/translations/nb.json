@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Lær fra historikk"
+      },
+      "reset_dashboard": {
+        "name": "Nullstill dashbord"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "Den lagrede Degree Dealer-dashbordet bruker gamle kort",
-      "description": "Degree Dealer-dashbordet bruker nå egne kort. Dashbordet du har lagret i Home Assistant, bruker fortsatt de gamle innebygde kortene, og den lagrede kopien vises i stedet for det nye dashbordet. For å få det nye dashbordet: åpne Degree Dealer-dashbordet, velg **Rediger**, deretter de tre prikkene (⋮) og **Editor for råkonfigurasjon**. Slett alt og lagre: det genererte dashbordet vises igjen. Reparasjonen forsvinner når den lagrede kopien bruker de nye kortene."
+      "description": "Degree Dealer-dashbordet bruker nå egne kort. Dashbordet du har lagret i Home Assistant, bruker fortsatt de gamle innebygde kortene, og den lagrede kopien vises i stedet for det nye dashbordet. For å få det nye dashbordet: åpne Degree Dealer-dashbordet, velg **Rediger**, deretter de tre prikkene (⋮) og **Editor for råkonfigurasjon**. Slett alt og lagre: det genererte dashbordet vises igjen. Eller trykk på knappen **Nullstill dashbord** på Degree Dealers enhet (**Innstillinger** → **Enheter og tjenester** → Degree Dealer): det gjør det samme. Reparasjonen forsvinner når den lagrede kopien bruker de nye kortene."
     },
     "thermostat_not_accepting": {
       "title": "En termostat tar ikke imot settpunktet sitt",

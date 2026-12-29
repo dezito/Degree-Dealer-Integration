@@ -154,6 +154,21 @@ def room_unique_id(entry_id: str, area_id: str, key: str) -> str:
     return f"{entry_id}_room_{area_id}_{key}"
 
 
+def heating_after(plan: dict[str, Any] | None, now: datetime, house: HousePlan, special: dict[date, int]) -> Night | None:
+    """The night that has ended while it heats up after it (no preheat; coordinator data.heat_after): still the night,
+    in its heat-up (control.plan_room's recovery, in steps), until the plan's warm_at or until the weekly plan gives
+    something else than at the night's end (an away period)."""
+    if not plan or not plan.get("depth"):
+        return None
+    start, end = dt_util.parse_datetime(plan.get("start") or ""), dt_util.parse_datetime(plan.get("end") or "")
+    until, recovery = dt_util.parse_datetime(plan.get("warm_at") or ""), dt_util.parse_datetime(plan.get("recovery_start") or "")
+    if start is None or end is None or until is None or recovery is None or not end <= now < until:
+        return None
+    if level_at(house, now, special) != level_at(house, end, special):
+        return None
+    return Night(start, end, float(plan["depth"]), recovery, night_base(house, start, special))
+
+
 def control_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.control")
 
@@ -443,7 +458,8 @@ class ThermostatController:
         options, special = self.coordinator.options, self.special_days()
         change: Change | None = None
         if options[CONF_PREHEAT] or options[CONF_EARLY_STOP]:
-            if night is None:
+            if night is None or now >= night.end:
+                # (a heat-up after the night: the plan's next change is after it)
                 change = next_change(house, now, special)
                 if change is not None and data.window is not None and now < data.window[0] <= change.at:
                     change = None  # the plan waits during the night
@@ -480,8 +496,8 @@ class ThermostatController:
                     cooling,
                     fast,
                     bool(options[CONF_PREHEAT]),
-                    # the night plan sets back itself
-                    bool(options[CONF_EARLY_STOP]) and night is None and cold is None,
+                    # the night plan sets back itself (until it ends: its heat-up after it may stop early)
+                    bool(options[CONF_EARLY_STOP]) and (night is None or now >= night.end) and cold is None,
                 )
         if kind is None or change is None:
             room.ahead = room.ahead_at = None
@@ -605,9 +621,22 @@ class ThermostatController:
         plan = (data.night_plan or data.night_preview) if data is not None else None
         if data is not None and data.window is not None and plan:
             recovery = dt_util.parse_datetime(plan.get("recovery_start") or "")
-            night = PlannedNight(*data.window, float(plan.get("depth") or 0.0), recovery, data.night_plan is not None)
+            night = PlannedNight(
+                *data.window, float(plan.get("depth") or 0.0), recovery, data.night_plan is not None, dt_util.parse_datetime(plan.get("warm_at") or "")
+            )
             if plan.get("lowest_room_temperature") is not None:
                 lowest = float(plan["lowest_room_temperature"])  # the limit the night is fixed with
+        after = None
+        if data is not None and (ended := data.heat_after) and (start := dt_util.parse_datetime(ended.get("start") or "")) and (end := dt_util.parse_datetime(ended.get("end") or "")):
+            # the night that has ended while it heats up after it (no preheat)
+            after = PlannedNight(
+                start,
+                end,
+                float(ended.get("depth") or 0.0),
+                dt_util.parse_datetime(ended.get("recovery_start") or ""),
+                True,
+                dt_util.parse_datetime(ended.get("warm_at") or ""),
+            )
         mode = None
         if self.mode == MODE_HOLIDAY:
             holiday = float(options[CONF_HOLIDAY_TEMPERATURE])
@@ -630,6 +659,7 @@ class ThermostatController:
             data.heat_up_rate if data is not None else None,
             recovery_lead(data.dead_time if data is not None else None),
             bool(options[CONF_PREHEAT]),
+            after=after,
         )
         return {"rows": rows, "nobody_home": self.mode == MODE_AUTO and self._away() == "away"}
 
@@ -682,6 +712,8 @@ class ThermostatController:
                 plan = data.night_plan or {}
                 recovery = dt_util.parse_datetime(plan.get("recovery_start") or "")
                 night = Night(data.window[0], data.window[1], float(plan.get("depth") or 0.0), recovery, night_base(house, data.window[0], special))
+            else:
+                night = heating_after(data.heat_after, now, house, special)
             level = level_at(house, now if night is None else night.start - timedelta(minutes=1), special)
             if night is not None:
                 # the night sets back from the evening's day temperature; an away period ends as it starts
@@ -761,8 +793,9 @@ class ThermostatController:
             away = float(options[CONF_HOLIDAY_TEMPERATURE])
         temperature = reading.temperature if reading is not None else None
         floor = hold_floor(room, status.mould_min_temperature if status is not None else None, now, night is not None)
-        # a running night keeps the limit it was fixed with
-        fixed = (data.night_plan or {}).get("lowest_room_temperature") if night is not None else None
+        # a running night keeps the limit it was fixed with, also while it heats up after its end
+        running = data.heat_after if night is not None and now >= night.end else data.night_plan
+        fixed = (running or {}).get("lowest_room_temperature") if night is not None else None
         lowest = float(options[CONF_MIN_ROOM_TEMP] if fixed is None else fixed)
         plan = plan_room(
             room,

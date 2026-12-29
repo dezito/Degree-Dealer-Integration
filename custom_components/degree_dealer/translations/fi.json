@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Opi historiasta"
+      },
+      "reset_dashboard": {
+        "name": "Nollaa kojelauta"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "Tallennettu Degree Dealer -kojelauta käyttää vanhoja kortteja",
-      "description": "Degree Dealer -kojelauta käyttää nyt omia kortteitaan. Home Assistantiin tallentamasi kojelauta käyttää yhä vanhoja sisäänrakennettuja kortteja, ja tallennettu kopio näytetään uuden kojelaudan sijaan. Uuden kojelaudan saat avaamalla Degree Dealer -kojelaudan, valitsemalla **Muokkaa**, sitten kolme pistettä (⋮) ja **Raakakokoonpanon editori**. Poista kaikki ja tallenna: luotu kojelauta näytetään taas. Korjaus poistuu, kun tallennettu kopio käyttää uusia kortteja."
+      "description": "Degree Dealer -kojelauta käyttää nyt omia kortteitaan. Home Assistantiin tallentamasi kojelauta käyttää yhä vanhoja sisäänrakennettuja kortteja, ja tallennettu kopio näytetään uuden kojelaudan sijaan. Uuden kojelaudan saat avaamalla Degree Dealer -kojelaudan, valitsemalla **Muokkaa**, sitten kolme pistettä (⋮) ja **Raakakokoonpanon editori**. Poista kaikki ja tallenna: luotu kojelauta näytetään taas. Tai paina painiketta **Nollaa kojelauta** Degree Dealerin laitteessa (**Asetukset** → **Laitteet ja palvelut** → Degree Dealer): se tekee saman. Korjaus poistuu, kun tallennettu kopio käyttää uusia kortteja."
     },
     "thermostat_not_accepting": {
       "title": "Termostaatti ei ota asetusarvoa vastaan",

@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Apprendre à partir de l’historique"
+      },
+      "reset_dashboard": {
+        "name": "Réinitialiser le tableau de bord"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "Le tableau de bord Degree Dealer enregistré utilise d'anciennes cartes",
-      "description": "Le tableau de bord Degree Dealer utilise désormais ses propres cartes. Le tableau de bord que vous avez enregistré dans Home Assistant utilise toujours les anciennes cartes intégrées, et cette copie enregistrée est affichée à la place du nouveau tableau de bord. Pour obtenir le nouveau : ouvrez le tableau de bord Degree Dealer, choisissez **Modifier**, puis les trois points (⋮) et **Éditeur de configuration brute**. Supprimez tout et enregistrez : le tableau de bord généré s'affiche à nouveau. La réparation disparaît lorsque la copie enregistrée utilise les nouvelles cartes."
+      "description": "Le tableau de bord Degree Dealer utilise désormais ses propres cartes. Le tableau de bord que vous avez enregistré dans Home Assistant utilise toujours les anciennes cartes intégrées, et cette copie enregistrée est affichée à la place du nouveau tableau de bord. Pour obtenir le nouveau : ouvrez le tableau de bord Degree Dealer, choisissez **Modifier**, puis les trois points (⋮) et **Éditeur de configuration brute**. Supprimez tout et enregistrez : le tableau de bord généré s'affiche à nouveau. Ou appuyez sur le bouton **Réinitialiser le tableau de bord** de l’appareil Degree Dealer (**Paramètres** → **Appareils et services** → Degree Dealer) : cela fait la même chose. La réparation disparaît lorsque la copie enregistrée utilise les nouvelles cartes."
     },
     "thermostat_not_accepting": {
       "title": "Un thermostat n’accepte pas sa consigne",

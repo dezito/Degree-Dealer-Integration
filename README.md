@@ -147,17 +147,18 @@ needed.
 
 The first two pages are short and in plain words; everything behind them is on the third.
 
-- **Overview**: a graph of the last 4 days (outdoor, indoor, heat demand and the nights), tonight's setback and the
-  advice for the heating plant in two boxes, what the lower temperatures have saved this year, what looks wrong with
-  the radiators and thermostats with suggested changes to the weekly plan, the next 24 hours (what the plan gives the
-  house from now on: day, away periods, tonight's setback and heat-up, a holiday; see *Weekly plan* below), the thermostat control (the
-  *Control thermostats* switch, the house mode, the holiday's end and each room), and the history: the last 10 days'
-  heat, its cost, what it would have cost without lowering the temperature and the saving, with older days and all
-  months folded away.
+- **Overview**: a graph of the last 4 days (outdoor, indoor, heat demand and the nights) with the next 24 hours below
+  it (what the plan gives the house from now on: day, away periods, tonight's setback and heat-up, a holiday; see
+  *Weekly plan* below); the thermostat control (the *Control thermostats* switch, the house mode, the holiday's end and
+  each room with its setpoint and temperature) with the status below it: tonight's setback and the advice for the
+  heating plant in two boxes, what the lower temperatures have saved this year, and what looks wrong with the radiators
+  and thermostats with suggested changes to the weekly plan; and the history: the last 10 days' heat, its cost, what it
+  would have cost without lowering the temperature and the saving, with older days and all months folded away.
 - **Settings**: every option in groups, to change right there (administrators only, except the house mode, the
   holiday's end and each room's boost and offset): temperatures and times (the weekly plan, home, away and holiday,
   days off), the control of the heating (thermostats, the night, warm in time, changes by hand and boost, summer,
-  windows and valves), one section per room, prices and messages, and advanced (the heating plant, learning). Only
+  windows and valves), one section per room, prices and messages, and advanced (the heating plant, learning, resetting
+  the dashboard). Only
   the choice of rooms, sensors and presence entities and the dashboard option itself are left under *Configure*.
 - **Analysis**: the tables, the detailed graphs and the full explanations:
   - *Economy*: the saving with a graph of the cost with and without the lower temperatures, and this year's return
@@ -182,8 +183,9 @@ The first two pages are short and in plain words; everything behind them is on t
   - *How it works*: the control, the automation and every setting in detail.
 
 Every section has a *Read more* explaining what is shown. The dashboard follows the rooms when
-you change them. You can edit it in the UI; your copy is then shown instead, until you delete it
-in the raw configuration editor. A copy saved before Degree Dealer had its own cards raises a
+you change them. You can edit it in the UI; your copy is then shown instead, until an administrator presses
+*Reset dashboard* (Settings page, Advanced; also a button entity) or deletes it in the raw configuration editor:
+the generated dashboard is shown again, with what newer versions add. A copy saved before Degree Dealer had its own cards raises a
 repair that tells you how to get the new dashboard. The cards are also in the card picker for
 your own dashboards (`custom:degree-dealer-chart-card`, `-status-card`, `-markdown-card`,
 `-heading-card`, `-weekly-plan-card`); the chart card has the dashboard's graphs as presets (`preset: house`,
@@ -295,7 +297,7 @@ All off or as before from the start, on the dashboard's settings page, for admin
 
 | Option | What it does |
 |---|---|
-| Preheat | Heats up before an away period or the night ends, by each room's measured heat-up, at most 6 hours before |
+| Preheat | Heats up before an away period or the night ends, by each room's measured heat-up, at most 6 hours before; off: heating starts when they end, and the night's setback lasts until the rooms are warm again (only with *Control thermostats*) |
 | Stop early | Lowers up to 2 hours before an away period when the room stays within 0.5 °C until then, by its learnt cooling. Needs the outdoor temperature |
 | A change by hand holds | Until the plan's next change (the default), for some hours, or until the preset *Plan* is chosen. The two longer ones wait while nobody is home |
 | Boost: extra heat, duration | What a room's *Boost* does (2 K for an hour) |
@@ -477,7 +479,11 @@ With *Control thermostats* on, Degree Dealer applies the setback and this sectio
 Otherwise let your own automation apply it: at the
 start of the night set the night setpoint to the day setpoint minus the *Night setback*
 sensor, and go back to the day setpoint at its `recovery_start` attribute (or at the end of
-the night when there is none). When the sensor is unknown, keep your own setback. For example
+the night when there is none). `recovery_start` is then early enough for the rooms to be warm when the
+night ends. With *Control thermostats* on and *Preheat* off, Degree Dealer instead starts heating when the
+night ends, and the rooms are warm again at `warm_at` (at most 8 hours later, or when the weekly plan
+changes first): the setback, the mould limit and the record of the night then last until then, and the
+lower heat loss after the night counts as a saving only until sunrise. When the sensor is unknown, keep your own setback. For example
 (adjust the entities and the night window):
 
 ```yaml
@@ -505,7 +511,7 @@ actions:
 ```
 
 Every night is recorded (the setback the thermostats had, the lowest temperature, whether the
-house was warm again at the end of the night (within the setpoint margin of where it started, or
+house was warm again at the end of the night, or at `warm_at` when it heated up after it (within the setpoint margin of where it started, or
 of the setpoint it went back to if that is lower, `setpoint_morning`, which a thermostat gone
 in the morning does not lower; with a heat-up in steps the
 house is warm again only at its last step), and the return rise), so a setback that leaves

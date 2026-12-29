@@ -57,6 +57,7 @@ from .const import (
     CONF_MIN_SAVING,
     CONF_NIGHT_MODE,
     CONF_OUTDOOR,
+    CONF_PREHEAT,
     CONF_RECOVERY_RETURN_RISE,
     CONF_RECOVERY_MODE,
     CONF_RETURN,
@@ -112,7 +113,7 @@ from .cold import cold_spell, coldest_forecast
 from .controller import SENSOR_SILENT, ThermostatController, controlled_rooms, room_unique_id
 from .notifier import Notifier
 from .valves import percent, valve_readers
-from .weekly import house_plan, level_at, night_base
+from .weekly import house_plan, level_at, next_change, night_base
 from .earlier import assumed_day
 from .learning import DROP_SETPOINT_MIN, HEATER_SHARE_MAX, HEATING_LIMIT, HouseLearner, day_setpoint, whole_day
 from .openings import OpeningMemory
@@ -138,6 +139,7 @@ from .meters import (
     return_tariff,
 )
 from .model import (
+    HEAT_AFTER_MAX_HOURS,
     Advice,
     HeatLossFit,
     ReturnTariff,
@@ -150,6 +152,7 @@ from .model import (
     fit_heat_loss,
     fit_heat_loss_sun,
     heat_by_month,
+    heat_up_hours,
     in_window,
     next_window,
     night_outdoor,
@@ -176,9 +179,11 @@ from .nights import (
     merge_nights,
     model_check,
     moved_night,
+    cut_heat_up,
     night_prediction,
     recoverable_depth,
     recovery_start,
+    warm_at,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -211,6 +216,22 @@ def _plain(value: Any) -> float | None:
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
 
+def _heating_after(plan: dict[str, Any], now: datetime) -> bool:
+    """The plan's night has ended and its heat-up after it (no preheat) runs until the plan's warm_at."""
+    if not plan.get("heat_after") or not plan.get("depth") or not plan.get("recovery_start"):
+        return False
+    try:
+        return datetime.fromisoformat(plan["end"]) <= now < datetime.fromisoformat(plan["warm_at"])
+    except (KeyError, TypeError, ValueError):
+        return False  # stored by another version
+
+
+def _heats_after(learner: HouseLearner, now: datetime) -> bool:
+    """A heat-up after the night runs: by its record, or by the stored plan when no record runs (one started late
+    after a restart)."""
+    return learner.heating_after(now) or (learner.heat_after_plan is not None and _heating_after(learner.heat_after_plan, now))
+
+
 def _same_day_last_year(day: date) -> date:
     """The same calendar day last year (28 February for a 29 February)."""
     try:
@@ -221,7 +242,8 @@ def _same_day_last_year(day: date) -> date:
 
 def _night_curve(inputs: SetbackInputs | None, window: tuple[datetime, datetime], depth: float) -> list[list[Any]] | None:
     """The room temperature the night at this depth is predicted to follow, for the plan: [[time
-    with offset, °C]] at the window's start, every half hour and at its end (simulate_setback).
+    with offset, °C]] at the window's start, every half hour and at its end, heated up after the night: until warm
+    again (simulate_setback).
     Worked out in real time (UTC) and shown in local time. None without a depth or the model."""
     if not depth or inputs is None:
         return None
@@ -578,6 +600,8 @@ class DegreeDealerData:
     night_plan: dict[str, Any] | None = None
     # what the plan would be if it were fixed now (before the night only)
     night_preview: dict[str, Any] | None = None
+    # the plan of the night that has ended while its heat-up after it (no preheat) runs, until its warm_at
+    heat_after: dict[str, Any] | None = None
     model_best: float | None = None
     depth_cap: float | None = None
     # during a cold spell (cold.py): the deepest setback it allows, else None
@@ -867,6 +891,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             else:
                 # not learnt: the switch and tonight's plan as they are now (they can change meanwhile)
                 learner.exploring, learner.night_plan = self.learner.exploring, self.learner.night_plan
+                learner.heat_after_plan = self.learner.heat_after_plan
                 # the units are noted live only (the replay read the states with them)
                 learner.unit_changes, learner.unit_seen_at = self.learner.unit_changes, self.learner.unit_seen_at
                 # a level held over a holiday longer than the recorder keeps is not in the history
@@ -1168,7 +1193,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
 
     def learn(self, learner: HouseLearner, now: datetime, snapshot: Snapshot) -> None:
         options = self.options
-        night = in_window(now, *night_times(options))
+        # a heat-up after the night (no preheat) is still the night's: its lower setpoints are not the day's
+        night = in_window(now, *night_times(options)) or _heats_after(learner, now)
         margin = float(options[CONF_SETPOINT_MARGIN])
         if snapshot.meter_days:
             learner.add_meter_days(snapshot.meter_days)
@@ -1294,7 +1320,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         indoor = _mean([reading.temperature for _, reading in snapshot.rooms if reading.temperature is not None])
         learner.observe_night(
             now,
-            recent_window(now, *night_times(options), NIGHT_TAIL),
+            recent_window(now, *night_times(options), learner.night_tail(NIGHT_TAIL)),
             indoor,
             setpoint,
             snapshot.return_temperature,
@@ -1551,7 +1577,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         setpoints: list[float] = []
         day_values: list[float | None] = []
         factor = float(options[CONF_SURFACE_FACTOR])
-        night = in_window(now, *night_times(options))
+        night = in_window(now, *night_times(options)) or _heats_after(learner, now)
         outdoor_water = self._outdoor_water(now)
         # the rooms the mould limit of the night is worked out with
         humid: list[HumidRoom] = []
@@ -1700,7 +1726,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         elif data.heat_loss:
             data.ua, data.ua_source = data.heat_loss.ua, "learnt"
         data.time_constant = learner.time_constant()
-        heat_up = learnt_heat_up(learner.nights, now)
+        # a heat-up after the night ran in the morning (the sun, people up): not for one that must be warm by the night's end
+        rated = learner.nights if self._heat_after() else [night for night in learner.nights if not night.get("heat_after")]
+        heat_up = learnt_heat_up(rated, now)
         data.heat_up_rate_learnt = heat_up is not None
         data.heat_up_rate = DEFAULT_HEAT_UP_RATE
         data.fast_drop = learner.fast_drop()
@@ -1720,7 +1748,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             # the learnt heat-up at the night's outdoor temperature, after the learnt dead time
             # only a forecast may make it faster: the evening's temperature is warmer than the night's
             tonight = heat_up_rate_at(
-                heat_up, learner.nights, now, data.night_outdoor, data.time_constant, data.night_outdoor_source == "forecast"
+                heat_up, rated, now, data.night_outdoor, data.time_constant, data.night_outdoor_source == "forecast"
             )
             data.heat_up_rate, data.dead_time = tonight.rate, heat_up.dead_time
             data.heat_up_base, data.heat_up_outdoor = heat_up.rate, heat_up.outdoor
@@ -1765,6 +1793,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         if not data.setback_missing and None not in (ua, time_constant, comfort, outdoor):
             # real time: a night with a clock change is an hour shorter or longer
             hours = (data.window[1].astimezone(dt_util.UTC) - data.window[0].astimezone(dt_util.UTC)).total_seconds() / 3600
+            heat_after = self._heat_after()
+            until, dark = self._morning(data.window[1]) if heat_after else (None, None)
             inputs = (
                 SetbackInputs(
                     comfort=data.comfort,
@@ -1781,6 +1811,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     min_room_temperature=data.min_room_temperature,
                     tariff=tariff,
                     year_kwh=year_kwh,
+                    heat_after=heat_after,
+                    heat_after_until=until,
+                    saving_after=dark,
                 )
             )
             two_stage = (
@@ -1991,6 +2024,12 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             return
         window_start, window_end = data.window
         hours = (window_end.astimezone(dt_util.UTC) - window_start.astimezone(dt_util.UTC)).total_seconds() / 3600
+        if self._heat_after():
+            # the rooms stay cool while they heat up after the night: as long as the deepest setback allowed needs
+            hours += min(
+                heat_up_hours(float(self.options[CONF_MAX_SETBACK]), data.heat_up_rate or DEFAULT_HEAT_UP_RATE, data.dead_time) or 0.0,
+                HEAT_AFTER_MAX_HOURS,
+            )
         limits: list[tuple[float, float, str, str]] = []
         evening_away = self._evening_comfort(window_start) is not None
         for room in humid:
@@ -2083,6 +2122,29 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         evening = level_at(house, start - timedelta(minutes=1), special)
         return max(round(evening.day - night_base(house, start, special), 2), 0.0)
 
+    def _heat_after(self) -> bool:
+        """While Degree Dealer controls the thermostats without preheat the night's heating starts when the night ends
+        (its setback lasts until the rooms are warm again); with preheat, or for the owner's own automation, the rooms
+        are warm again by then."""
+        return self.control.enabled and not self.options[CONF_PREHEAT]
+
+    def _morning(self, window_end: datetime) -> tuple[float, float]:
+        """For a night heated up after its end: (hours after the end until the weekly plan gives something else, at
+        most HEAT_AFTER_MAX_HOURS: the setback ends then; hours after the end until the sun is up, at most those: the
+        saving counts only until then, as the sun and the day's own heat would lower the heating anyway)."""
+        change = next_change(house_plan(self.options), window_end, self.control.special_days())
+        until = HEAT_AFTER_MAX_HOURS
+        if change is not None:
+            until = min(until, max((change.at - window_end.astimezone(dt_util.UTC)).total_seconds() / 3600, 0.0))
+        latitude, longitude = self.hass.config.latitude, self.hass.config.longitude
+        if latitude is None or longitude is None:
+            return until, 0.0  # not known when the sun is up: no saving after the night
+        # stepped in real time (UTC)
+        end, dark = window_end.astimezone(dt_util.UTC), 0.0
+        while dark < until and sun_elevation(end + timedelta(hours=dark), latitude, longitude) <= 0.0:
+            dark += 1 / 6
+        return until, min(dark, until)
+
     def _away_morning(self, end: datetime) -> bool:
         return level_at(house_plan(self.options), end, self.control.special_days()).away
 
@@ -2110,14 +2172,26 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 depth_cap(data.comfort, data.min_room_temperature, float(options[CONF_MAX_SETBACK])),
             )
             if not data.heat_up_rate_learnt:
-                # the start time rests on a guessed heat-up rate: no deeper than the shallowest
-                # test, for a test night and the model's pick alike
+                # the start time (or, heated up after the night, how long the morning is cool) rests on a guessed
+                # heat-up rate: no deeper than the shallowest test, for a test night and the model's pick alike
                 data.depth_cap = min(data.depth_cap, TEST_DEPTHS[0])
         plan = learner.night_plan
         if plan is not None and (plan.get("start"), plan.get("end", window_end.isoformat())) != (window_start.isoformat(), window_end.isoformat()):
+            if _heating_after(plan, now):
+                learner.heat_after_plan = plan  # the night has ended, its heat-up after it has not
             # an earlier night, or the night's times were changed: a running one keeps its depth
             plan = learner.night_plan = moved_night(plan, window_start, window_end, now)
+        # the weekly plan changes before a heat-up after the night is warm again (the night moved, the plan edited):
+        # it ends there, for the plan, the ended night's and its record
+        for running in (learner.night_plan, learner.heat_after_plan, learner.night):
+            if running and running.get("heat_after") and (end := dt_util.parse_datetime(running.get("end") or "")) is not None:
+                change = next_change(house_plan(options), end, self.control.special_days())
+                cut_heat_up(running, change.at if change is not None else None)
+        if learner.heat_after_plan is not None and not _heating_after(learner.heat_after_plan, now):
+            learner.heat_after_plan = None
+        data.heat_after = learner.heat_after_plan
         data.night_running = now >= window_start
+        after = self._heat_after()
         # what the plan would be now: shown before the night, fixed once in time for the automation
         choice = None
         wished = self._wished_depth(window_start)
@@ -2140,13 +2214,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             # a test depth must leave time to cool before heating starts; one that does not is
             # skipped (it would never get a valid night) and the model picks instead
             rate = data.heat_up_rate or DEFAULT_HEAT_UP_RATE
-            test_cap = min(cap, recoverable_depth(window_start, window_end, rate, data.dead_time))
+            test_cap = min(cap, recoverable_depth(window_start, window_end, rate, data.dead_time, after))
             if learner.exploring and (test := choose_test_depth(learner.nights, test_cap)) is not None:
                 mode, depth = "test", test
             elif fixed and wished is not None:
                 # the owner's own night temperature, whatever it saves, but not deeper than the house can be
                 # heated up from, or than is safe: a guessed heat-up rate, cold mornings, an unknown mould limit
-                possible = min(recoverable_depth(window_start, window_end, rate, data.dead_time), comfort_cap(learner.nights, wished))
+                possible = min(recoverable_depth(window_start, window_end, rate, data.dead_time, after), comfort_cap(learner.nights, wished))
                 if not data.heat_up_rate_learnt:
                     possible = min(possible, TEST_DEPTHS[0])
                 if data.night_outdoor is None:
@@ -2162,10 +2236,18 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 ]
                 mode, depth = "advice", max(allowed, key=lambda option: option.net).depth if allowed else 0.0
             if mode is not None and depth is not None:
-                recovery = recovery_start(window_start, window_end, depth, rate, data.dead_time)
+                recovery = recovery_start(window_start, window_end, depth, rate, data.dead_time, after)
                 if recovery is None:
-                    # cannot be recovered within the night
+                    # cannot be recovered within the night (or, after it, within HEAT_AFTER_MAX_HOURS)
                     mode, depth = NIGHT_PLAN if mode == NIGHT_PLAN else "advice", 0.0
+                warm = warm_at(window_end, depth, rate, data.dead_time, after)
+                # the weekly plan gives something else (an away period) before the house is warm again: the heat-up ends
+                # then, and the morning is not judged (nor is its heat-up measured beyond it)
+                cut = False
+                if after and warm > window_end:
+                    change = next_change(house_plan(options), window_end, self.control.special_days())
+                    if change is not None and change.at < warm.astimezone(dt_util.UTC):
+                        warm, cut = change.at.astimezone(window_end.tzinfo), True
                 # what the model says this depth does, checked against the night afterwards
                 predicted = None
                 option = next((option for option in data.setback_options if abs(option.depth - depth) < 1e-6), None)
@@ -2192,12 +2274,17 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                     "depth": depth,
                     "mode": mode,
                     "recovery_start": recovery.isoformat() if recovery else None,
+                    # without preheat heating starts when the night ends: warm again a room that cooled the whole
+                    # depth needs after it; with preheat at the night's end
+                    "heat_after": after,
+                    "warm_at": warm.isoformat(),
+                    "heat_cut": cut,
                     "model_best": data.model_best,
                     # the cap that held the depth back, when it is a cold spell (cold.py), and the cold spell's deepest setback
                     "cap_reason": cap_reason,
                     "cold_setback": cold,
                     # the comfort is judged by it: not of a morning that begins with an away period
-                    "rate_learnt": data.heat_up_rate_learnt and not (wished is not None and self._away_morning(window_end)),
+                    "rate_learnt": data.heat_up_rate_learnt and not cut and not (wished is not None and self._away_morning(window_end)),
                     # the heat-up the recovery start rests on
                     "heat_up_rate": rate,
                     "dead_time": data.dead_time,
@@ -2225,6 +2312,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             unknown = plan.get("mode") == NIGHT_PLAN and plan.get("outdoor") is None
             if data.night_outdoor is not None and (not data.night_running or unknown):
                 plan = learner.night_plan = None
+        if plan is not None and choice is not None and not data.night_running and bool(plan.get("heat_after")) != after:
+            # preheat was switched before the night: when to heat up is planned anew
+            plan = learner.night_plan = None
         # a night without a plan by its start gets none: the automation has applied its own by then. The weekly
         # plan's temperature is applied by Degree Dealer itself: also from now on, once it is known outdoors
         deciding = window_start - PLAN_LEAD <= now < window_start or (data.night_running and fixed and data.night_outdoor is not None)

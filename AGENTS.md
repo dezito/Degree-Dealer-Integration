@@ -125,6 +125,11 @@ alongside implementing the request. Point out assumptions that look wrong.
   least as well (`nights.model_check` → `two_stage.better`); with two stages only
   the slow stage's degree hours are a saving. A model that predicts a more
   profitable setback must never be used without measured nights.
+  With *Control thermostats* on and *Preheat* off (user decision) the night heats up after its end:
+  `recovery_start` is the night's end and the setback lasts until `warm_at` (at most `HEAT_AFTER_MAX_HOURS`,
+  8 h, or the weekly plan's next change: `heat_cut`, not judged). The economics count its saving only until
+  sunrise; a window after the end leaves the morning `unjudged`, never the night invalid; those nights are
+  learnt apart (`coordinator._heat_after`). With Preheat on or the control off the house is warm by the night's end.
 - The heat loss coefficient is the one of the fit with the sun (`model.fit_heat_loss_sun`)
   only once `model.energy_check` shows it predicted the meter's recent days better than the
   fit without the sun (`energy_check.sun.better`); a fit that makes a setback pay more must
@@ -191,7 +196,8 @@ alongside implementing the request. Point out assumptions that look wrong.
 ```text
 custom_components/degree_dealer/
 ├── __init__.py      Entry setup/unload, stored learning removed with the entry
-├── config_flow.py   Plant, rooms (areas), one page per room, meter, economy, dashboard
+├── config_flow.py   Plant, rooms (areas), one page per room, meter, economy, dashboard; editing an entry
+│                    opens a menu with one choice per page (or all of them)
 ├── dashboard.py     Generated sidebar dashboard (Degree Dealer's own cards), editable in the UI
 ├── dashboard_repair.py  Repair for a saved dashboard copy that still has the old built-in cards
 ├── cards.py         Serves frontend/degree-dealer-cards.js (static path + extra JS url)
@@ -204,6 +210,7 @@ custom_components/degree_dealer/
 ├── control.py       Pure logic of the thermostat control: targets, heat-up in steps, regulation, what is written
 ├── controller.py    Thermostat control: reads, writes and stores (behind the Control thermostats switch)
 ├── weekly.py        Pure logic of the house's weekly plan: what it gives now and next, preheat and early stop
+├── outlook.py       Pure logic: the plan for the next 24 hours shown on the Overview, by the control's own rules
 ├── automation.py    Pure logic of the control's options: summer stop, way home, valve exercise
 ├── heat_source.py   Pure logic of an extra heat source: prices, when it runs, what it has saved
 ├── heater_control.py  Runs the extra heat sources: prices, calls, BattMind's battery hold, repair
@@ -221,7 +228,7 @@ custom_components/degree_dealer/
 ├── select.py        House mode, settings that are a choice
 ├── datetime.py      The holiday's end
 ├── time.py          When the night starts and ends, per weekday
-├── button.py        Learn from history
+├── button.py        Learn from history, reset dashboard (drops the edits made in the UI)
 ├── entity.py        Base entity (device, translation key)
 ├── learning.py      Stored learning: daily records, time constant, room heat-up rates
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors

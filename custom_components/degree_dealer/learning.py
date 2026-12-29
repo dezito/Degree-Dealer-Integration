@@ -870,6 +870,9 @@ class HouseLearner:
     # the nights recorded (nights.py)
     exploring: bool = False
     night_plan: dict[str, Any] | None = None
+    # the plan of a night that has ended while it heats up after it (no preheat; coordinator data.heat_after), until
+    # its warm_at: stored, so a restart in the heat-up keeps it
+    heat_after_plan: dict[str, Any] | None = None
     night: dict[str, Any] | None = None
     nights: list[dict[str, Any]] = field(default_factory=list)
     # the mean setpoint last seen and when it last changed (for the comfort temperature)
@@ -1016,6 +1019,9 @@ class HouseLearner:
                 plan.get("outdoor") if plan else None,
                 plan.get("outdoor_source") if plan else None,
                 curve=plan.get("curve") if plan else None,
+                warm_at=plan.get("warm_at") if plan else None,
+                heat_after=bool(plan.get("heat_after")) if plan else False,
+                heat_cut=bool(plan.get("heat_cut")) if plan else False,
             )
             if rooms:
                 start_rooms(night, self._standing_in(now, rooms))
@@ -1029,6 +1035,27 @@ class HouseLearner:
             )
         except (KeyError, TypeError, ValueError):
             self.night = None  # stored by another version
+
+    def heating_after(self, now: datetime) -> bool:
+        """The night being recorded heats up after its end (no preheat) and is not warm again by its plan yet: it is
+        still the night's, for the learning as for the control."""
+        night = self.night
+        if not night or not night.get("warm_at"):
+            return False
+        try:
+            return datetime.fromisoformat(night["end"]) <= now < datetime.fromisoformat(night["warm_at"])
+        except (KeyError, TypeError, ValueError):
+            return False  # stored by another version
+
+    def night_tail(self, tail: timedelta) -> timedelta:
+        """How long the night being recorded is watched after its end: tail, after the heat-up its plan has after the
+        night."""
+        night = self.night
+        try:
+            extra = datetime.fromisoformat(night["warm_at"]) - datetime.fromisoformat(night["end"]) if night and night.get("warm_at") else timedelta()
+        except (KeyError, TypeError, ValueError):
+            extra = timedelta()
+        return tail + max(extra, timedelta())
 
     def _standing_in(self, now: datetime, rooms: dict[str, RoomSample]) -> dict[str, RoomSample]:
         """The rooms as the night starts, with the setpoint they count with in the comfort
@@ -1311,6 +1338,7 @@ class HouseLearner:
             "last_tariff": self.last_tariff,
             "exploring": self.exploring,
             "night_plan": self.night_plan,
+            "heat_after_plan": self.heat_after_plan,
             "night": self.night,
             "nights": self.nights,
             "setpoint_last": self.setpoint_last,
@@ -1351,6 +1379,7 @@ class HouseLearner:
             meter_factor=float(data.get("meter_factor") or 1.0),
             meter_entity=data.get("meter_entity"),
             night_plan=_night_plan(data.get("night_plan")),
+            heat_after_plan=_night_plan(data.get("heat_after_plan")),
             night=data.get("night") if isinstance(data.get("night"), dict) else None,
             nights=[night for night in data.get("nights") or [] if isinstance(night, dict)],
             setpoint_last=data["setpoint_last"] if isinstance(data.get("setpoint_last"), (int, float)) else None,

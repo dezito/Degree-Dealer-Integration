@@ -3,6 +3,9 @@
     "button": {
       "learn_from_history": {
         "default": "mdi:history"
+      },
+      "reset_dashboard": {
+        "default": "mdi:view-dashboard-edit"
       }
     },
     "climate": {

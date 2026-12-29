@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Aus Verlauf lernen"
+      },
+      "reset_dashboard": {
+        "name": "Dashboard zurücksetzen"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "Das gespeicherte Degree-Dealer-Dashboard verwendet alte Karten",
-      "description": "Das Degree-Dealer-Dashboard verwendet jetzt eigene Karten. Das in Home Assistant gespeicherte Dashboard verwendet noch die alten eingebauten Karten, und diese gespeicherte Kopie wird statt des neuen Dashboards angezeigt. Um das neue Dashboard zu bekommen: Öffne das Degree-Dealer-Dashboard, wähle **Bearbeiten**, dann die drei Punkte (⋮) und **Rohkonfigurations-Editor**. Lösche alles und speichere: Das erzeugte Dashboard wird wieder angezeigt. Die Reparatur verschwindet, sobald die gespeicherte Kopie die neuen Karten verwendet."
+      "description": "Das Degree-Dealer-Dashboard verwendet jetzt eigene Karten. Das in Home Assistant gespeicherte Dashboard verwendet noch die alten eingebauten Karten, und diese gespeicherte Kopie wird statt des neuen Dashboards angezeigt. Um das neue Dashboard zu bekommen: Öffne das Degree-Dealer-Dashboard, wähle **Bearbeiten**, dann die drei Punkte (⋮) und **Rohkonfigurations-Editor**. Lösche alles und speichere: Das erzeugte Dashboard wird wieder angezeigt. Oder drücke die Schaltfläche **Dashboard zurücksetzen** am Gerät von Degree Dealer (**Einstellungen** → **Geräte & Dienste** → Degree Dealer): Das bewirkt dasselbe. Die Reparatur verschwindet, sobald die gespeicherte Kopie die neuen Karten verwendet."
     },
     "thermostat_not_accepting": {
       "title": "Ein Thermostat übernimmt seinen Sollwert nicht",

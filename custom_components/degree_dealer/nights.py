@@ -12,7 +12,7 @@ from statistics import median, quantiles
 from typing import Any
 
 from .const import DEFAULT_HEAT_UP_RATE
-from .model import SetbackOption, recovery_lead, recovery_offset
+from .model import HEAT_AFTER_MAX_HOURS, SetbackOption, heat_after_ok, heat_up_hours, recovery_lead, recovery_offset
 
 # the depths tried while trying setbacks is switched on, and the valid nights wanted of each
 TEST_DEPTHS = (1.0, 2.0, 3.0)
@@ -122,11 +122,21 @@ PLAN_FIELDS = (
     "curve",
     "outdoor_planned",
     "outdoor_planned_source",
+    "warm_at",
+    "heat_after",
+    "heat_cut",
 )
 
 
 def _time(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
+
+
+def _until(night: dict[str, Any]) -> datetime:
+    """Until when the night's setback lasts: the plan's warm_at when it heats up after the night, else its end."""
+    end = datetime.fromisoformat(night["end"])
+    planned = _time(night.get("warm_at"))
+    return planned if planned is not None and planned > end else end
 
 
 def new_night(
@@ -141,13 +151,21 @@ def new_night(
     outdoor_planned: float | None = None,
     outdoor_planned_source: str | None = None,
     curve: list[list[Any]] | None = None,
+    warm_at: str | None = None,
+    heat_after: bool = False,
+    heat_cut: bool = False,
 ) -> dict[str, Any]:
     """A record for the night from start to end; indoor is the house before it cooled.
 
     predicted: what the model said the plan's depth would do (night_prediction), and
     outdoor_planned: the outdoor temperature the plan was worked out with, for the model check.
     curve: the room temperature the plan's depth was predicted to follow ([[time, °C]]); kept on
-    the newest night only (learning.HouseLearner._finish_night).
+    the newest night only (learning.HouseLearner._finish_night). warm_at: when the plan has the
+    house warm again; later than the end when it heats up after the night (no preheat, heat_after):
+    the night is then measured and judged until then (_until), as the model works it out. heat_cut:
+    the weekly plan gives something else at warm_at, before the house is warm again: the heat-up is
+    not measured beyond it (the plan is not judged either: its rate_learnt is false). A heat-up after
+    the night is not that of one within it (the morning, the sun): learnt apart (coordinator).
     """
     return {
         "start": start.isoformat(),
@@ -162,6 +180,9 @@ def new_night(
         "curve": curve,
         "outdoor_planned": outdoor_planned,
         "outdoor_planned_source": outdoor_planned_source,
+        "warm_at": warm_at,
+        "heat_after": heat_after,
+        "heat_cut": heat_cut,
         "setpoint_min": None,
         "setpoint_median_min": None,
         "setpoint_morning": None,
@@ -195,6 +216,32 @@ def new_night(
 _SAME = object()
 
 
+def cut_heat_up(night: dict[str, Any] | None, change: datetime | None) -> bool:
+    """End a heat-up after the night (a plan or a record) at the weekly plan's next change, when that comes before the
+    house is warm again: a night moved, or a plan edited in the morning, after the cut was worked out. As a cut planned
+    (coordinator._plan_night): heat_cut, and its rate not learnt, so a cold morning there is not judged. True when cut."""
+    # a record already warm again keeps its verdict
+    if not night or not night.get("heat_after") or change is None or not night.get("warm_at") or night.get("comfort_at"):
+        return False
+    try:
+        end, warm = datetime.fromisoformat(night["end"]), datetime.fromisoformat(night["warm_at"])
+    except (KeyError, TypeError, ValueError):
+        return False  # stored by another version
+    if not end <= change < warm:
+        return False
+    night["warm_at"] = change.astimezone(warm.tzinfo).isoformat()
+    night["heat_cut"], night["rate_learnt"] = True, False
+    return True
+
+
+def _airing_invalidates(night: dict[str, Any], now: datetime) -> bool:
+    """Whether a window opened now makes the night invalid (house_sample: leaves its room out): until the night's end
+    and its grace, or, heated up after the night, until its end; a window after that leaves the morning unjudged
+    (airing on waking: the night had cooled by then)."""
+    end = datetime.fromisoformat(night["end"])
+    return now < end if night.get("heat_after") else now <= end + COMFORT_GRACE
+
+
 def observe_night(
     night: dict[str, Any],
     now: datetime,
@@ -219,12 +266,21 @@ def observe_night(
     setpoint the house went back to where it is higher than setpoint.
     """
     end = datetime.fromisoformat(night["end"])
-    in_night = now < end
+    until = _until(night)
+    # the setback until warm again: with a heat-up after the night its morning too, as the model has it
+    in_night = now < until
     recovering = night["recovery_start"] is not None
+    # a heat-up after the night cut by the weekly plan: not measured beyond it
+    measuring = not (night.get("heat_cut") and now >= until)
     if window_open:
         # until the comfort verdict: a window opened after it must not hide a cold morning
-        if (window_open if invalidating is None else invalidating) and night["comfort_at"] is None and now <= end + COMFORT_GRACE:
-            night["invalid"] = "window"
+        if (window_open if invalidating is None else invalidating) and night["comfort_at"] is None and now <= until + COMFORT_GRACE:
+            if _airing_invalidates(night, now):
+                night["invalid"] = "window"
+            else:
+                # aired while it heats up after the night: the morning is not judged (nor its heat-up measured,
+                # return_cut), the night itself is
+                night["unjudged"] = True
         # the valves open for the window, not for the recovery; before the house is warm again
         # the peak is not complete yet
         night["return_stopped"] = True
@@ -245,7 +301,8 @@ def observe_night(
             # .get: a night stored by an earlier version has no sum yet (and no prediction to check)
             night["deficit_sum"] = night.get("deficit_sum", 0.0) + max(night["indoor_start"] - indoor, 0.0)
             night["deficit_count"] = night.get("deficit_count", 0) + 1
-        if outdoor is not None:
+        if outdoor is not None and now < end:
+            # the night's own: the plan and the heat-up rate's fit go by the night's outdoor temperature
             night["outdoor_sum"] += outdoor
             night["outdoor_count"] += 1
     low = night["setpoint_min"]
@@ -275,7 +332,7 @@ def observe_night(
             night["setpoint_morning"] = live
             if night["comfort_at"] is not None and night["indoor_comfort"] < _comfort_target(night, margin):
                 night["comfort_at"] = night["indoor_comfort"] = None
-    if recovering and night["comfort_at"] is None and indoor is not None:
+    if recovering and measuring and night["comfort_at"] is None and indoor is not None:
         # the house when heating started (the first sample with a temperature) and the latest
         # one, for the heat-up rate of a recovery that is not warm again before the watch ends
         if night.get("indoor_recovery") is None:
@@ -297,7 +354,7 @@ def observe_night(
         night["return_sum"] += return_temperature
         night["return_count"] += 1
     target = _comfort_target(night, margin)
-    if recovering and night["comfort_at"] is None and indoor is not None and indoor >= target:
+    if recovering and measuring and night["comfort_at"] is None and indoor is not None and indoor >= target:
         night["comfort_at"] = now.isoformat()
         night["indoor_comfort"] = indoor
 
@@ -327,7 +384,7 @@ def _measured(night: dict[str, Any], recovery: datetime | None, comfort_at: date
     it took at least that long).
     """
     lowest = night["lowest"]
-    hours = _hours_between(datetime.fromisoformat(night["start"]), datetime.fromisoformat(night["end"]))
+    hours = _hours_between(datetime.fromisoformat(night["start"]), _until(night))
     count = night.get("deficit_count") or 0
     recovery_hours, reached, bound = None, None, False
     if recovery is not None and comfort_at is not None:
@@ -470,9 +527,14 @@ def house_sample(
     members: list[list[str] | None] = night.setdefault("members", [None, None])
     opened = set(night.get("opened") or [])
     newly: set[str] = set()
-    if night["comfort_at"] is None and now <= datetime.fromisoformat(night["end"]) + COMFORT_GRACE:
+    if night["comfort_at"] is None and _airing_invalidates(night, now):
         newly = {area for area, sample in samples.items() if sample[2] and area in start and area not in opened}
         night["opened"] = sorted(opened | newly)
+    elif night["comfort_at"] is None and now <= _until(night) + COMFORT_GRACE and any(
+        sample[2] and area in start and area not in opened for area, sample in samples.items()
+    ):
+        # aired while it heats up after the night: the morning is not judged (observe_night)
+        night["unjudged"] = True
     # what each room reads now: a contact on or a sensor gone keeps its last reading
     now_values: dict[str, list[float | None]] = {}
     filled: set[str] = set()  # a setpoint that starts from this sample
@@ -549,6 +611,7 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
     """What the night did: depth, lowest temperature, recovery, comfort and return rise."""
     start = datetime.fromisoformat(night["start"])
     end = datetime.fromisoformat(night["end"])
+    until = _until(night)  # warm again by then: the night's end, or after a heat-up after the night
     low = night["setpoint_min"]
     depth = round(night["comfort"] - low, 1) if low is not None else None
     recovery = _time(night["recovery_start"])
@@ -565,9 +628,10 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         and night.get("rate_learnt") is True
         and abs(recovery - planned) <= JUDGE_SLACK
     ):
-        comfort_reached = comfort_at is not None and comfort_at <= end + COMFORT_GRACE
-    # samples the night should have had (a restart or an outage leaves a gap)
-    expected = max(round((end.astimezone(UTC) - start.astimezone(UTC)) / SAMPLE_INTERVAL), 1)
+        comfort_reached = None if night.get("unjudged") else comfort_at is not None and comfort_at <= until + COMFORT_GRACE
+    # samples the night should have had (a restart or an outage leaves a gap); the outdoor ones are the night's own
+    expected = max(round((until.astimezone(UTC) - start.astimezone(UTC)) / SAMPLE_INTERVAL), 1)
+    expected_outdoor = max(round((end.astimezone(UTC) - start.astimezone(UTC)) / SAMPLE_INTERVAL), 1)
     missing = night["missing"] + max(expected - night["samples"], 0)
     return_rise = None
     # the whole recovery must be seen: until the house was warm again, without a window cutting it
@@ -597,6 +661,12 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         "lowest": round(lowest, 2) if lowest is not None else None,
         "drop": round(night["indoor_start"] - lowest, 2) if lowest is not None else None,
         "planned_recovery": night["planned_recovery"],
+        # when the plan had the house warm again (later than the end: heated up after the night, heat_after; heat_cut:
+        # by the weekly plan's change), and whether a window opened in that heat-up left it unjudged
+        "warm_at": night.get("warm_at"),
+        "heat_after": bool(night.get("heat_after")),
+        "heat_cut": bool(night.get("heat_cut")),
+        "unjudged": bool(night.get("unjudged")),
         "recovery_start": night["recovery_start"],
         "comfort_at": night["comfort_at"],
         "comfort_reached": comfort_reached,
@@ -612,7 +682,7 @@ def finish_night(night: dict[str, Any]) -> dict[str, Any]:
         # the night's outdoor temperature only from most of the night (its length, as for the
         # missing samples): an outdoor value lost halfway (a weather entity that stopped) is not the night's
         "outdoor": round(night["outdoor_sum"] / night["outdoor_count"], 1)
-        if night["outdoor_count"] and night["outdoor_count"] >= (1 - MAX_MISSING_SHARE) * expected
+        if night["outdoor_count"] and night["outdoor_count"] >= (1 - MAX_MISSING_SHARE) * expected_outdoor
         else None,
         "valid": reason is None,
         "reason": reason,
@@ -677,8 +747,9 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
             last = night.get("date")
         if not (
             night.get("valid")
-            # a room left out for a window: its draught may have cooled the others
+            # a room left out for a window: its draught may have cooled the others; as one aired in the heat-up after it
             and not night.get("rooms_left_out")
+            and not night.get("unjudged")
             and isinstance(measured, dict)
             and isinstance(predicted, dict)
             and _number(predicted.get("depth"))
@@ -692,7 +763,8 @@ def model_check(nights: list[dict[str, Any]]) -> dict[str, Any]:
         last = night.get("date")
         if _number(predicted.get("drop")) and _number(measured.get("drop")):
             pairs["drop"].append((predicted["drop"], measured["drop"]))
-        if _number(predicted.get("saving_kwh")) and _number(predicted.get("ua")) and _number(measured.get("kelvin_hours")):
+        # heated up after the night the predicted saving leaves the morning after sunrise out, the degree hours do not
+        if not night.get("heat_after") and _number(predicted.get("saving_kwh")) and _number(predicted.get("ua")) and _number(measured.get("kelvin_hours")):
             pairs["saving_kwh"].append((predicted["saving_kwh"], predicted["ua"] * measured["kelvin_hours"] / 1000))
         rate, rise = predicted.get("heat_up_rate"), measured.get("recovery_rise")
         dead = predicted.get("dead_time") if _number(predicted.get("dead_time")) else 0.0
@@ -862,6 +934,9 @@ def _usable_rate(night: dict[str, Any]) -> bool:
     """A rate within today's rules (an earlier version clamped instead of dropping)."""
     rate = night.get("heat_up_rate")
     if not isinstance(rate, int | float):
+        return False
+    # aired while it heated up after the night, or not warm when the weekly plan cut that heat-up: not the house's rate
+    if night.get("unjudged") or (night.get("heat_cut") and night.get("heat_up_rate_bound")):
         return False
     low, high = RECOVERY_RATE_RANGE
     # a bound at the floor is an earlier version's night that did not warm up at all
@@ -1068,11 +1143,18 @@ def _hours(window_start: datetime, window_end: datetime) -> float:
 
 
 def recoverable_depth(
-    window_start: datetime, window_end: datetime, heat_up_rate: float, dead_time: float | None = None
+    window_start: datetime, window_end: datetime, heat_up_rate: float, dead_time: float | None = None, after: bool = False
 ) -> float:
-    """The deepest test that still leaves the house time to cool before heating starts."""
+    """The deepest test that still leaves the house time to cool before heating starts. after: heating starts when
+    the night ends: the whole night cools, and the house must be warm again within HEAT_AFTER_MAX_HOURS after it."""
+    if heat_up_rate <= 0:
+        return 0.0
+    if after:
+        if _hours(window_start, window_end) < TEST_MIN_COOLING_HOURS:
+            return 0.0
+        return _half_degrees(max(HEAT_AFTER_MAX_HOURS - recovery_lead(dead_time), 0.0) * heat_up_rate)
     hours = _hours(window_start, window_end) - recovery_lead(dead_time) - TEST_MIN_COOLING_HOURS
-    return _half_degrees(hours * heat_up_rate) if heat_up_rate > 0 else 0.0
+    return _half_degrees(hours * heat_up_rate)
 
 
 def trim_nights(nights: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1127,19 +1209,34 @@ def merge_nights(kept: list[dict[str, Any]], replayed: list[dict[str, Any]]) -> 
 
 
 def recovery_start(
-    window_start: datetime, window_end: datetime, depth: float, heat_up_rate: float, dead_time: float | None = None
+    window_start: datetime,
+    window_end: datetime,
+    depth: float,
+    heat_up_rate: float,
+    dead_time: float | None = None,
+    after: bool = False,
 ) -> datetime | None:
     """When to go back to the day setpoint: early enough for a room that cooled the whole depth.
 
     The same rule as the setback economics (model.recovery_offset), on real time (a night with a
-    clock change is an hour shorter or longer). None: no setback, or one that cannot be
-    recovered within the night.
+    clock change is an hour shorter or longer). after: when the night ends (no preheat). None: no
+    setback, or one that cannot be recovered within the night (after it: within HEAT_AFTER_MAX_HOURS).
     """
+    if after:
+        return window_end if heat_after_ok(depth, heat_up_rate, dead_time) else None
     start = window_start.astimezone(UTC)
     offset = recovery_offset(_hours(window_start, window_end), depth, heat_up_rate, dead_time)
     if not offset:
         return None
     return (start + timedelta(hours=offset)).astimezone(window_start.tzinfo)
+
+
+def warm_at(window_end: datetime, depth: float, heat_up_rate: float, dead_time: float | None = None, after: bool = False) -> datetime:
+    """When a room that cooled the whole depth is warm again: the night's end, or heated up after it (in real time)."""
+    hours = heat_up_hours(depth, heat_up_rate, dead_time) if after else None
+    if not hours:
+        return window_end
+    return (window_end.astimezone(UTC) + timedelta(hours=hours)).astimezone(window_end.tzinfo)
 
 
 def moved_night(plan: dict[str, Any], start: datetime, end: datetime, now: datetime) -> dict[str, Any] | None:
@@ -1154,6 +1251,15 @@ def moved_night(plan: dict[str, Any], start: datetime, end: datetime, now: datet
     moved = {**plan, "start": start.isoformat(), "end": end.isoformat(), "predicted": None, "curve": None}
     if plan.get("depth") and plan.get("recovery_start"):
         rate = plan.get("heat_up_rate") or DEFAULT_HEAT_UP_RATE
-        recovery = recovery_start(start, end, plan["depth"], rate, plan.get("dead_time"))
+        after = bool(plan.get("heat_after"))
+        recovery = recovery_start(start, end, plan["depth"], rate, plan.get("dead_time"), after)
+        if after:
+            recovery = end  # it was planned to heat up after the night: still when it ends
         moved["recovery_start"] = (recovery or now).isoformat()  # too short to recover in: heat now
+        warm = warm_at(end, plan["depth"], rate, plan.get("dead_time"), after)
+        if plan.get("heat_cut") and (cut := _time(plan.get("warm_at"))) is not None and end <= cut < warm:
+            warm = cut  # the weekly plan's change still ends the heat-up
+        moved["warm_at"] = warm.isoformat()
+    elif "warm_at" in plan:
+        moved["warm_at"] = end.isoformat()
     return moved

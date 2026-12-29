@@ -386,6 +386,9 @@
     "button": {
       "learn_from_history": {
         "name": "Apprendi dalla cronologia"
+      },
+      "reset_dashboard": {
+        "name": "Reimposta dashboard"
       }
     },
     "sensor": {
@@ -849,7 +852,7 @@
   "issues": {
     "dashboard_saved_copy_old": {
       "title": "La dashboard Degree Dealer salvata usa schede vecchie",
-      "description": "La dashboard Degree Dealer ora usa le proprie schede. La dashboard salvata in Home Assistant usa ancora le vecchie schede integrate, e quella copia salvata viene mostrata al posto della nuova dashboard. Per ottenere la nuova dashboard: apri la dashboard Degree Dealer, scegli **Modifica**, poi i tre puntini (⋮) e **Editor configurazione grezza**. Elimina tutto e salva: viene mostrata di nuovo la dashboard generata. La segnalazione scompare quando la copia salvata usa le nuove schede."
+      "description": "La dashboard Degree Dealer ora usa le proprie schede. La dashboard salvata in Home Assistant usa ancora le vecchie schede integrate, e quella copia salvata viene mostrata al posto della nuova dashboard. Per ottenere la nuova dashboard: apri la dashboard Degree Dealer, scegli **Modifica**, poi i tre puntini (⋮) e **Editor configurazione grezza**. Elimina tutto e salva: viene mostrata di nuovo la dashboard generata. Oppure premi il pulsante **Reimposta dashboard** sul dispositivo di Degree Dealer (**Impostazioni** → **Dispositivi e servizi** → Degree Dealer): fa lo stesso. La segnalazione scompare quando la copia salvata usa le nuove schede."
     },
     "thermostat_not_accepting": {
       "title": "Un termostato non accetta il suo setpoint",

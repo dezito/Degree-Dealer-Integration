@@ -7,9 +7,12 @@ that link.
 """
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import os
 import re
+from collections.abc import AsyncIterator
 from datetime import timedelta
 from http import HTTPStatus
 
@@ -17,6 +20,7 @@ from aiohttp import web
 
 from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.http import KEY_HASS
 
 from .const import DOMAIN
@@ -42,6 +46,32 @@ def remove_files(folder: str, prefix: str, pattern: re.Pattern[str]) -> None:
             os.remove(os.path.join(folder, file))
     if not os.listdir(folder):
         os.rmdir(folder)
+
+
+def _check_entry(hass: HomeAssistant, entry_id: str) -> None:
+    """Home Assistant takes the entry out before async_remove_entry: from then on nothing more is written for it."""
+    if hass.config_entries.async_get_entry(entry_id) is None:
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="export_stopped")
+
+
+@contextlib.asynccontextmanager
+async def exporting(hass: HomeAssistant, locks: dict[str, asyncio.Lock], entry_id: str) -> AsyncIterator[None]:
+    """One export of an entry at a time, and none once the entry is removed: not one that waited for the removal either."""
+    _check_entry(hass, entry_id)  # before the lock: a removed entry gets no new one
+    async with locks.setdefault(entry_id, asyncio.Lock()):
+        _check_entry(hass, entry_id)
+        yield
+
+
+async def async_remove_exports(
+    hass: HomeAssistant, locks: dict[str, asyncio.Lock], entry_id: str, folder: str, pattern: re.Pattern[str]
+) -> None:
+    """Remove the files of an entry that is removed, after an export that is being written, and the entry's lock."""
+    async with locks.setdefault(entry_id, asyncio.Lock()):
+        try:
+            await hass.async_add_executor_job(remove_files, folder, file_prefix(entry_id), pattern)
+        finally:
+            locks.pop(entry_id, None)
 
 
 def session_token(hass: HomeAssistant) -> str | None:

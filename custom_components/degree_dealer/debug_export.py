@@ -66,7 +66,7 @@ from .const import (
     SOURCE_DISTRICT,
 )
 from .diagnostics import _aliases, async_get_config_entry_diagnostics, redact_room_names
-from .download import KEEP_FILES, FileDownloadView, file_prefix, remove_files, signed_link
+from .download import KEEP_FILES, FileDownloadView, async_remove_exports, exporting, file_prefix, signed_link
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator
@@ -213,16 +213,15 @@ def _write(folder: str, name: str, prefix: str, data: dict[str, Any]) -> int:
 async def async_remove_debug_files(hass: HomeAssistant, entry_id: str) -> None:
     """The entry's debug files hold its rooms' history: they go with the entry."""
     try:
-        await hass.async_add_executor_job(remove_files, debug_dir(hass), file_prefix(entry_id), _NAME_RE)
+        await async_remove_exports(hass, _LOCKS, entry_id, debug_dir(hass), _NAME_RE)
     except OSError as err:
         _LOGGER.warning("The Degree Dealer debug files could not all be removed from %s (%s)", DEBUG_DIR, type(err).__name__)
-    _LOCKS.pop(entry_id, None)
 
 
 async def async_export_debug(hass: HomeAssistant, coordinator: DegreeDealerCoordinator) -> str:
     """Write the debug file, returns its name (in debug_dir)."""
     entry_id = coordinator.entry.entry_id
-    async with _LOCKS.setdefault(entry_id, asyncio.Lock()):
+    async with exporting(hass, _LOCKS, entry_id):
         data = await async_debug_data(hass, coordinator)
         prefix = file_prefix(entry_id)
         name = f"{prefix}{dt_util.now().strftime('%Y%m%d_%H%M%S')}.json.gz"

@@ -8,8 +8,9 @@ the cost and the saving of the dashboard's history, unrounded, from the coordina
 (coordinator.saving_days); the nights are the recorded ones (nights.trim_nights). Only what is stored is exported: nothing
 is read from the recorder and nothing is worked out again. Months are not stored, the days add up to the dashboard's.
 
-What is not known is an empty cell, never 0, and an estimate says so in its header. The numbers and the separator follow
-the language of the dashboard's texts, which are also the headers. No room names: the days and nights are the house's.
+What is not known is an empty cell, never 0, and an estimate says so in its header or in a column beside it. The numbers
+and the separator follow the language of the dashboard's texts, which are also the headers. No room names: the days and
+nights are the house's.
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ import os
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components import persistent_notification
@@ -33,7 +34,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
-from .download import KEEP_FILES, FileDownloadView, file_prefix, remove_files, signed_link
+from .download import KEEP_FILES, FileDownloadView, async_remove_exports, exporting, file_prefix, signed_link
 from .savings import Day
 
 if TYPE_CHECKING:
@@ -54,7 +55,7 @@ NIGHT_REASONS = ("window", "missing")  # nights.finish_night
 
 DAY_COLUMNS = (
     "day", "kwh", "cost", "cost_without", "saved_kwh", "saved_cost", "saving_source", "heat_price", "outdoor", "indoor",
-    "setpoint_mean", "setpoint_drop", "setpoint_assumed", "lowered",
+    "setpoint_mean", "setpoint_drop", "setpoint_assumed", "lowered", "lowered_estimated",
 )
 NIGHT_COLUMNS = (
     "night", "start", "start_offset", "end", "end_offset", "planned", "depth", "lowest", "drop", "outdoor", "recovery_start",
@@ -181,6 +182,8 @@ def day_rows(price: float, days: list[Day], records: list[dict[str, Any]], today
             style.difference(drop),
             style.flag(assumed) if setpoint is not None else "",
             style.difference(record.get("lowered")),
+            # the mark is stored with the value (history.py, earlier.py): it is known on a day without a saving too
+            style.flag(bool(record.get("estimated"))) if _finite(record.get("lowered"), float) is not None else "",
         ]
         if any(values):
             rows.append([day.isoformat(), *values])
@@ -197,6 +200,8 @@ def night_rows(nights: list[dict[str, Any]], style: Style) -> list[list[str]]:
             str(night.get("date") or ""),
             *local_time(night.get("start")),
             *local_time(night.get("end")),
+            # what the model foresaw for the plan: also empty without a setback in the plan, at a depth the model has not
+            # worked out (it does in half degrees), and for a night whose times were changed while it ran
             style.difference(predicted.get("depth") if isinstance(predicted, dict) else None, 1),
             style.difference(night.get("depth"), 1),
             style.temperature(night.get("lowest")),
@@ -223,27 +228,38 @@ def csv_bytes(header: list[str], rows: list[list[str]], style: Style, texts: tup
     return buffer.getvalue().encode("utf-8-sig")
 
 
-_DAY_TEXTS = tuple(DAY_COLUMNS.index(key) for key in ("day", "saving_source", "setpoint_assumed"))
+_DAY_TEXTS = tuple(DAY_COLUMNS.index(key) for key in ("day", "saving_source", "setpoint_assumed", "lowered_estimated"))
 _NIGHT_TEXTS = tuple(
     index for index, key in enumerate(NIGHT_COLUMNS) if key not in ("planned", "depth", "lowest", "drop", "outdoor", "return_rise")
 )
 
 
+def _free_stamp(folder: str, prefix: str, now: datetime) -> str:
+    """The time in the names of a new export; a second later while there is one with that time (blocking)."""
+    while True:
+        stamp = now.strftime("%Y%m%d_%H%M%S")
+        if not any(os.path.exists(os.path.join(folder, f"{prefix}{stamp}_{kind}.csv")) for kind in (DAYS, NIGHTS)):
+            return stamp
+        now += timedelta(seconds=1)
+
+
 def _write(folder: str, prefix: str, stamp: str, contents: dict[str, bytes]) -> None:
     """Write the files of one export, all or none, and remove the entry's oldest exports (blocking)."""
     paths = {os.path.join(folder, f"{prefix}{stamp}_{kind}.csv"): content for kind, content in contents.items()}
+    written: list[str] = []  # by this call: a failure removes nothing else
     try:
         os.makedirs(folder, exist_ok=True)
         for path, content in paths.items():
+            written.append(f"{path}.tmp")
             with open(f"{path}.tmp", "wb") as file:
                 file.write(content)
         for path in paths:
             os.replace(f"{path}.tmp", path)
+            written.append(path)
     except OSError:
-        for path in paths:
-            for left in (f"{path}.tmp", path):
-                with contextlib.suppress(OSError):
-                    os.remove(left)
+        for left in written:
+            with contextlib.suppress(OSError):
+                os.remove(left)
         raise
     try:
         _prune(folder, prefix, stamp)
@@ -263,16 +279,16 @@ def _prune(folder: str, prefix: str, stamp: str) -> None:
 
 
 def _build(
-    folder: str, prefix: str, stamp: str, language: str, currency: str, fahrenheit: bool, today: date,
+    folder: str, prefix: str, now: datetime, language: str, currency: str, fahrenheit: bool,
     price: float, days: list[Day], records: list[dict[str, Any]], nights: list[dict[str, Any]],
 ) -> list[HistoryFile]:
     """Format and write the files of what there is; [] when there is nothing (blocking)."""
     from .dashboard import load_texts
 
-    style = Style(load_texts(language), language == "en", currency, fahrenheit)
+    style, stamp = Style(load_texts(language), language == "en", currency, fahrenheit), _free_stamp(folder, prefix, now)
     contents, files = {}, []
     for kind, columns, rows, texts in (
-        (DAYS, DAY_COLUMNS, day_rows(price, days, records, today, style), _DAY_TEXTS),
+        (DAYS, DAY_COLUMNS, day_rows(price, days, records, now.date(), style), _DAY_TEXTS),
         (NIGHTS, NIGHT_COLUMNS, night_rows(nights, style), _NIGHT_TEXTS),
     ):
         if rows:
@@ -288,18 +304,17 @@ async def async_export_history(hass: HomeAssistant, coordinator: DegreeDealerCoo
     from .dashboard import dashboard_language
 
     entry_id = coordinator.entry.entry_id
-    async with _LOCKS.setdefault(entry_id, asyncio.Lock()):
+    async with exporting(hass, _LOCKS, entry_id):
         now, (price, days) = dt_util.now(), coordinator.saving_days
         try:
             files = await hass.async_add_executor_job(
                 _build,
                 history_dir(hass),
                 file_prefix(entry_id),
-                now.strftime("%Y%m%d_%H%M%S"),
+                now,
                 dashboard_language(hass.config.language),
                 hass.config.currency,
                 hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT,
-                now.date(),
                 price,
                 list(days),
                 # copies: the learning goes on in the event loop
@@ -338,10 +353,9 @@ async def async_notify_history(hass: HomeAssistant, coordinator: DegreeDealerCoo
 async def async_remove_history_files(hass: HomeAssistant, entry_id: str) -> None:
     """The entry's exported history goes with the entry, as its debug files."""
     try:
-        await hass.async_add_executor_job(remove_files, history_dir(hass), file_prefix(entry_id), _NAME_RE)
+        await async_remove_exports(hass, _LOCKS, entry_id, history_dir(hass), _NAME_RE)
     except OSError as err:
         _LOGGER.warning("The Degree Dealer history files could not all be removed from %s (%s)", HISTORY_DIR, type(err).__name__)
-    _LOCKS.pop(entry_id, None)
 
 
 class HistoryDownloadView(FileDownloadView):

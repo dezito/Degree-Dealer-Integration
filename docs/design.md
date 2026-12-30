@@ -1004,7 +1004,8 @@ saved money = saved kWh * heat price - return tariff of the heat put back
   less hot water per K to the outside, never above a known UA. A day without a record of the lowering takes the thermostats' usual
   setback (`earlier.assumed_day`), without the heating up after it and with a slow house (`SLOW_TIME_CONSTANT`) until its time
   constant is learnt. Not from the first measured day on, not at 12 °C or more outdoors, and not without any setpoints seen: then it stays unknown.
-- `setpoint_mean` and `setpoint_drop` in the daily record are the thermostats' mean setpoint and how far it was below the day temperature.
+- `setpoint_mean` and `setpoint_drop` in the daily record are the thermostats' mean setpoint over the day and how far it was below the
+  day temperature while any room was lowered, over the lowered rooms: not a mean of the day (21 °C and 8 hours at 18 °C is 20 and 3).
 - The days before the recorded states (`earlier.py`): the replay notes each room's setpoints while Degree Dealer did not
   control it, and `usual_setbacks` makes the usual start, end, day and night temperature per weekday of them (at least 3 nights,
   and half of those seen; stored as `HouseLearner.own_setbacks`, as a later replay may only see Degree Dealer's own). The hourly
@@ -1034,13 +1035,15 @@ source type only; the file is not in that link and nothing is sent. The button i
 own pattern, to an administrator or a signed link: the notification's link carries the session of who pressed for an
 hour (the websocket connection's or the request's refresh token, read by `download.session_token`), and every user sees
 notifications, so the text says anyone who sees it can use it. Pressed by an automation (no session; the content user
-would be refused) the notification names the file only. One export of an entry runs at a time. The link, the view's checks
-and the removal are shared with the history files (`download.py`).
+would be refused) the notification names the file only. One export of an entry runs at a time. The removal of the entry
+waits for one that is being written; one that waited for the removal, or comes after it, is refused. The link, the view's checks,
+the lock and the removal are shared with the history files (`download.py`).
 
 ### The history as CSV (`history_export.py`)
 
 The columns and the format are described for the user in `docs/history-csv.md`. Two files per export in
-`<config>/degree_dealer_history`, the 5 newest exports per entry, removed with the entry; written all or none.
+`<config>/degree_dealer_history`, the 5 newest exports per entry, removed with the entry; written all or none. An
+export in the same second as another gets the next second in its names, and one that fails removes only what it wrote.
 
 - Only what is stored: the days (`HouseLearner.days`, `meter_days`, at most `MAX_DAYS`) and the nights (`trim_nights`).
   Months are not stored. No recorder is read.
@@ -1049,6 +1052,8 @@ The columns and the format are described for the user in `docs/history-csv.md`. 
 - Days without the meter's heat are rows too, with the heat and money empty. Unknown is an empty cell, never 0.
 - English texts give `,` and a decimal point, the others `;` and a decimal comma. The UTC offset is written `UTC+01:00`, as
   a spreadsheet would work out `+01:00`. Texts that look like a formula get a `'`; the columns of numbers do not.
+- `lowered` has a column that says when it comes from the hourly statistics (the record's `estimated`): a day without a saving has
+  no other mark. The planned setback is `predicted.depth`, so it is empty whenever the model had no calculation for the plan.
 - No room names, no presence and no extra heat sources. The setpoints can still show when nobody was home, so the button is
   for administrators and the notification asks to look first.
 - The data is copied in the event loop, formatted and written in the executor.

@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "Historiken kunde inte skrivas till Home Assistant-mappen. Kontrollera det lediga utrymmet och loggen."
     },
+    "export_stopped": {
+      "message": "Inget exporterades: den här Degree Dealer-posten har tagits bort."
+    },
     "control_off": {
       "message": "Slå på Styr termostaterna först: Degree Dealer styr inte termostaterna nu."
     },

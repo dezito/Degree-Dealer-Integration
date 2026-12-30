@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "No se pudo escribir el historial en la carpeta de Home Assistant. Comprueba el espacio libre y el registro."
     },
+    "export_stopped": {
+      "message": "No se exportó nada: esta entrada de Degree Dealer se ha eliminado."
+    },
     "control_off": {
       "message": "Activa primero Controlar los termostatos: Degree Dealer no controla ahora los termostatos."
     },

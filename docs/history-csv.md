@@ -63,9 +63,10 @@ Months are not stored: the dashboard adds up the days, and so can you (see [belo
 | Outdoor temperature | °C | The day's mean | it was not recorded |
 | Indoor temperature | °C | The day's mean over the rooms | it was not recorded |
 | Setpoint, mean | °C | What the thermostats were set to on average | it is not known |
-| Setpoint lowered by, mean | K | How far that was below the day temperature | the setpoint is not known |
+| Setpoint lowered by, while it was lowered | K | How far below the day temperature it was set in the time it was lowered, on average over the rooms that were lowered. It is not a mean of the day: 21 °C by day and 18 °C for 8 hours gives a mean setpoint of 20.00 and 3.00 here. 0: it was not lowered that day | the setpoint is not known |
 | Setpoint assumed | yes/no | *Yes*: the thermostats' usual setpoints, not that day's | the setpoint is not known |
-| Rooms below their day temperature, mean | K | How much colder than their day temperature the rooms were over the whole day | it was not measured the whole day |
+| Rooms below their day temperature, mean | K | How much colder than their day temperature the rooms were over the whole day | it is not known for the whole day |
+| Rooms below their day temperature: estimated from hourly temperatures | yes/no | *Yes*: the column before is an estimate from the rooms' hourly temperatures (from before the recorded states). *No*: it was measured | the column before is empty |
 
 The estimates are worked out with what is known about the house now, today's prices and today's return tariff. So the same
 day can have slightly other numbers in a later export, as on the dashboard. A day whose saving is not known counts as
@@ -78,7 +79,7 @@ Home Assistant was stopped) are the mean of the part that was recorded.
 | --- | --- | --- | --- |
 | Night | date | The day the night started | never |
 | Night starts, Night ends | time | | not stored (a night from an older version) |
-| Planned setback | K | The setback Degree Dealer had planned | there was no plan for the night |
+| Planned setback | K | The setback in the plan, when the model had worked out what it would do | there was no plan, the plan was no setback, or the model had not worked it out ([more](#an-empty-planned-setback)) |
 | Setback | K | How far the setpoint was lowered. 0 is a night without a setback | the setpoint is not known |
 | Lowest indoor temperature | °C | The lowest mean of the rooms | it was not recorded |
 | Cooled by | K | From the start of the night to the lowest | it was not recorded |
@@ -91,6 +92,20 @@ Home Assistant was stopped) are the mean of the part that was recorded.
 | Why not used | text | *window or door open* or *data missing* | the night was used |
 
 *Night starts*, *Night ends*, *Heating started* and *Warm again* each have a *UTC offset* column after them.
+
+#### An empty planned setback
+
+An empty *Planned setback* does not mean that there was no plan. The plan is stored together with what the model expected of
+it, and the cell is empty when there is no such calculation:
+
+- there was no plan for the night, for example a night from before Degree Dealer was set up;
+- the plan was no setback, for example because it would not save enough or could not be heated up in time;
+- the planned depth is not one the model works out, which it does in steps of half a degree (in °C): a night temperature you
+  chose yourself can lie between them;
+- the model could not work anything out yet, also when it was a test night;
+- the times of the night were changed while it was running.
+
+*Setback* shows what the setpoint was really lowered by.
 
 ## Open it in a spreadsheet
 
@@ -116,5 +131,14 @@ a month in a free cell, for example `2026-01-01` in Q2, and beside it:
 
 Use `;` between the arguments where your spreadsheet does. `B:B` instead of `F:F` gives the month's heat. The sums are the
 dashboard's months, apart from the rounding of each day. A pivot table with the day grouped by month does the same.
+
+A sum skips the empty cells. When a day has a saving in kWh (column E) but none in money (F), the sum of F is not the whole
+month: the dashboard shows `-` for the money of such a month. This counts those days:
+
+```text
+=COUNTIFS(A:A, ">="&Q2, A:A, "<"&EDATE(Q2,1), E:E, "<>", F:F, "")
+```
+
+With 0 the sum in money covers every day with a known saving. With anything else, use the sum in kWh (`E:E`).
 
 To compare days, do not fill the empty cells with 0: a mean over them would then be too low.

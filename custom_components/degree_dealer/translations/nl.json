@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "De geschiedenis kon niet naar de Home Assistant-map worden geschreven. Controleer de vrije ruimte en het logboek."
     },
+    "export_stopped": {
+      "message": "Er is niets geëxporteerd: deze Degree Dealer-vermelding is verwijderd."
+    },
     "control_off": {
       "message": "Zet eerst Thermostaten bedienen aan: Degree Dealer bedient de thermostaten nu niet."
     },

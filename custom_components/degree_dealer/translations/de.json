@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "Der Verlauf konnte nicht in den Home-Assistant-Ordner geschrieben werden. Prüfe den freien Speicherplatz und das Protokoll."
     },
+    "export_stopped": {
+      "message": "Es wurde nichts exportiert: Dieser Degree-Dealer-Eintrag wurde entfernt."
+    },
     "control_off": {
       "message": "Schalte zuerst Thermostate steuern ein: Degree Dealer steuert die Thermostate gerade nicht."
     },

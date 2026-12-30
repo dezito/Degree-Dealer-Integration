@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "Nie udało się zapisać historii w folderze Home Assistant. Sprawdź wolne miejsce i dziennik."
     },
+    "export_stopped": {
+      "message": "Nic nie wyeksportowano: ten wpis Degree Dealer został usunięty."
+    },
     "control_off": {
       "message": "Najpierw włącz Steruj termostatami: Degree Dealer nie steruje teraz termostatami."
     },

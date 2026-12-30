@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "Historiaa ei voitu kirjoittaa Home Assistantin kansioon. Tarkista vapaa tila ja loki."
     },
+    "export_stopped": {
+      "message": "Mitään ei viety: tämä Degree Dealer -merkintä on poistettu."
+    },
     "control_off": {
       "message": "Kytke ensin päälle Ohjaa termostaatteja: Degree Dealer ei nyt ohjaa termostaatteja."
     },

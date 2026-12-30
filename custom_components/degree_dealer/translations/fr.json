@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "L’historique n’a pas pu être écrit dans le dossier de Home Assistant. Vérifiez l’espace libre et le journal."
     },
+    "export_stopped": {
+      "message": "Rien n’a été exporté : cette entrée Degree Dealer a été supprimée."
+    },
     "control_off": {
       "message": "Activez d’abord Commander les thermostats: Degree Dealer ne commande pas les thermostats actuellement."
     },

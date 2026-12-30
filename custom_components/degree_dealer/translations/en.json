@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "The history could not be written to the Home Assistant folder. Check the free space and the log."
     },
+    "export_stopped": {
+      "message": "Nothing was exported: this Degree Dealer entry has been removed."
+    },
     "control_off": {
       "message": "Turn on Control thermostats first: Degree Dealer does not control the thermostats now."
     },

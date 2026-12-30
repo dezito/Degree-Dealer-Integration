@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "Не вдалося записати історію в теку Home Assistant. Перевірте вільне місце та журнал."
     },
+    "export_stopped": {
+      "message": "Нічого не експортовано: цей запис Degree Dealer видалено."
+    },
     "control_off": {
       "message": "Спершу увімкніть Керувати термостатами: Degree Dealer зараз не керує термостатами."
     },

@@ -940,6 +940,9 @@
     "export_failed": {
       "message": "Impossibile scrivere la cronologia nella cartella di Home Assistant. Controlla lo spazio libero e il registro."
     },
+    "export_stopped": {
+      "message": "Non è stato esportato nulla: questa voce di Degree Dealer è stata rimossa."
+    },
     "control_off": {
       "message": "Attiva prima Controlla i termostati: ora Degree Dealer non controlla i termostati."
     },

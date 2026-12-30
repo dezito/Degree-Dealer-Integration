@@ -1,12 +1,14 @@
 """The history as CSV files: the format per language, what is unknown, the times, the download and the totals."""
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
 import json
 import os
 import re
 import threading
+import time
 from datetime import date, datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
@@ -22,7 +24,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError,
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from custom_components.degree_dealer import history_export
+from custom_components.degree_dealer import debug_export, download, history_export
 from custom_components.degree_dealer.const import CONF_HEAT_PRICE, CONF_MANUAL_UA
 from custom_components.degree_dealer.dashboard import LANGUAGES, load_texts
 from custom_components.degree_dealer.download import KEEP_FILES, LINK_VALID, file_prefix
@@ -182,7 +184,7 @@ def test_unknown_is_empty_and_zero_is_zero() -> None:
     ]
     assert zero["saving_source"] == "measured room temperatures" and zero["setpoint_assumed"] == "No"
     assert metered["cost"] == "25.00" and metered["heat_price"] == "0.5000"
-    unknown = ("cost_without", "saved_kwh", "saved_cost", "saving_source", "outdoor", "indoor", "setpoint_mean", "setpoint_drop", "setpoint_assumed", "lowered")
+    unknown = ("cost_without", "saved_kwh", "saved_cost", "saving_source", "outdoor", "indoor", "setpoint_mean", "setpoint_drop", "setpoint_assumed", "lowered", "lowered_estimated")
     assert {metered[key] for key in unknown} == {""}
     assert no_tariff["saved_kwh"] == "3.000" and no_tariff["saved_cost"] == no_tariff["cost_without"] == ""
     assert damaged["kwh"] == damaged["cost"] == damaged["saved_kwh"] == ""
@@ -204,6 +206,18 @@ def test_estimates_say_how_rough_they_are() -> None:
     assert _day(day_rows(0.5, [guessed], [], TODAY, _style()))["setpoint_assumed"] == "Yes"
 
 
+def test_how_far_the_rooms_were_below_says_when_it_is_estimated() -> None:
+    """Also on a day without a saving, which has no mark of its own."""
+    records = [
+        {"date": "2026-01-01", "indoor": 20.0, "outdoor": 13.0, "lowered": 0.5, "estimated": True},
+        {"date": "2026-01-02", "indoor": 20.0, "outdoor": 13.0, "lowered": 0.5},
+        {"date": "2026-01-03", "indoor": 20.0, "outdoor": 13.0},
+    ]
+    rows = day_rows(0.5, [Day(date(2026, 1, 1), 20.0)], records, TODAY, _style())
+    found = [(_day(rows, index)["lowered"], _day(rows, index)["lowered_estimated"], _day(rows, index)["saving_source"]) for index in range(3)]
+    assert found == [("0.50", "Yes", ""), ("0.50", "No", ""), ("", "", "")]
+
+
 def test_a_text_is_never_a_formula_and_a_number_stays_a_number() -> None:
     for start in ("=", "+", "-", "@", "\t", "\r"):
         assert safe_text(f"{start}1+1") == f"'{start}1+1"
@@ -216,7 +230,7 @@ def test_a_text_is_never_a_formula_and_a_number_stays_a_number() -> None:
     assert row[NIGHT_COLUMNS.index("outdoor")] == "-3.5"
     # every column of text is one of those guarded
     texts = {DAY_COLUMNS[index] for index in history_export._DAY_TEXTS}
-    assert texts == {"day", "saving_source", "setpoint_assumed"}
+    assert texts == {"day", "saving_source", "setpoint_assumed", "lowered_estimated"}
     assert {NIGHT_COLUMNS[index] for index in history_export._NIGHT_TEXTS} >= {"night", "start", "start_offset", "not_used", "used"}
 
 
@@ -304,7 +318,7 @@ async def test_the_files_are_made_outside_the_event_loop(hass: HomeAssistant, en
 
     def watched(*args):  # type: ignore[no-untyped-def]
         threads.append(threading.get_ident())
-        records = args[9]
+        records = args[8]
         assert records == days and records is not days and records[0] is not days[0]  # a copy: the learning goes on
         return build(*args)
 
@@ -337,6 +351,108 @@ async def test_a_failed_write_says_so_and_leaves_nothing(hass: HomeAssistant, en
         await hass.services.async_call("button", "press", _button(hass, entry), blocking=True)
     assert error.value.translation_key == "export_failed" and len(calls) == 2
     assert not list(folder.iterdir()) and not notifications
+
+
+async def test_two_presses_in_the_same_second_are_two_exports(hass: HomeAssistant, entry, folder: Path, freezer) -> None:
+    await _setup(hass, entry, freezer, days=2)
+    first, second = await asyncio.gather(*(async_export_history(hass, entry.runtime_data) for _ in range(2)))
+    names = [file.name for file in (*first, *second)]
+    assert len(set(names)) == 4 and sorted(names) == sorted(path.name for path in folder.iterdir())
+    assert all(history_export._NAME_RE.match(name) for name in names)  # the view serves both
+
+
+@pytest.mark.parametrize("fails_at", [1, 2])
+async def test_a_failed_press_leaves_the_files_of_the_one_before(hass: HomeAssistant, entry, folder: Path, freezer, monkeypatch, fails_at: int) -> None:
+    """In the same second as an export that went well: only what the failed one wrote is removed."""
+    await _setup(hass, entry, freezer, days=2)
+    files = await async_export_history(hass, entry.runtime_data)
+    before = {file.name: (folder / file.name).read_bytes() for file in files}
+    calls, replace = [], os.replace
+
+    def full(source, target):  # type: ignore[no-untyped-def]
+        calls.append(target)
+        if len(calls) == fails_at:
+            raise OSError(28, "No space left on device")
+        return replace(source, target)
+
+    monkeypatch.setattr(history_export.os, "replace", full)
+    with pytest.raises(HomeAssistantError):
+        await async_export_history(hass, entry.runtime_data)
+    assert len(calls) == fails_at
+    assert {path.name: path.read_bytes() for path in folder.iterdir()} == before
+
+
+async def _real_wait(*tasks, seconds: float) -> bool:
+    """Whether the tasks got done within the seconds, in real time: the loop's own clock stands still (freezer)."""
+    for _ in range(round(seconds / 0.05)):
+        if all(task.done() for task in tasks):
+            return True
+        await asyncio.to_thread(time.sleep, 0.05)
+    return all(task.done() for task in tasks)
+
+
+EXPORTS = [(history_export, "history_dir", async_export_history), (debug_export, "debug_dir", debug_export.async_export_debug)]
+
+
+@pytest.mark.parametrize(("module", "folder_of", "export"), EXPORTS, ids=["history", "debug"])
+async def test_removing_the_entry_waits_for_an_export(hass: HomeAssistant, entry, tmp_path: Path, freezer, monkeypatch, module, folder_of: str, export) -> None:
+    """An export going on as the entry is removed: its files go too, and so does its lock."""
+    target = tmp_path / "exports"
+    monkeypatch.setattr(module, folder_of, lambda hass: str(target))
+    await _setup(hass, entry, freezer, days=2)
+    writing, go_on, write = threading.Event(), threading.Event(), module._write
+
+    def slow(*args):  # type: ignore[no-untyped-def]
+        writing.set()
+        assert go_on.wait(10)
+        return write(*args)
+
+    monkeypatch.setattr(module, "_write", slow)
+    task = hass.async_create_task(export(hass, entry.runtime_data))
+    assert await asyncio.to_thread(writing.wait, 10)
+    queued = hass.async_create_task(export(hass, entry.runtime_data))
+    await asyncio.sleep(0)  # the second press waits for the first
+    removal = hass.async_create_task(hass.config_entries.async_remove(entry.entry_id))
+    done = await _real_wait(removal, seconds=0.5)
+    go_on.set()
+    assert await _real_wait(task, queued, removal, seconds=10), "deadlock"
+    assert not done, "removed while the export was writing"
+    assert task.result() and removal.result()
+    error = queued.exception()  # its turn came after the entry was gone
+    assert isinstance(error, HomeAssistantError) and error.translation_key == "export_stopped"
+    assert not target.exists() or not list(target.iterdir())
+    assert entry.entry_id not in module._LOCKS
+
+
+@pytest.mark.parametrize(("module", "folder_of", "export"), EXPORTS, ids=["history", "debug"])
+async def test_no_export_once_the_entry_is_being_removed(hass: HomeAssistant, entry, tmp_path: Path, freezer, monkeypatch, module, folder_of: str, export) -> None:
+    """A press that comes while the files are removed, or after: nothing is written and no lock is left."""
+    target = tmp_path / "exports"
+    monkeypatch.setattr(module, folder_of, lambda hass: str(target))
+    await _setup(hass, entry, freezer, days=2)
+    coordinator = entry.runtime_data
+    removing, go_on, remove = threading.Event(), threading.Event(), download.remove_files
+
+    def slow(folder, *args):  # type: ignore[no-untyped-def]
+        if folder == str(target):
+            removing.set()
+            assert go_on.wait(10)
+        return remove(folder, *args)
+
+    for place in (download, history_export, debug_export):
+        monkeypatch.setattr(place, "remove_files", slow, raising=False)
+    removal = hass.async_create_task(hass.config_entries.async_remove(entry.entry_id))
+    assert await asyncio.to_thread(removing.wait, 10)
+    task = hass.async_create_task(export(hass, coordinator))
+    await _real_wait(task, seconds=0.5)
+    go_on.set()
+    assert await _real_wait(task, removal, seconds=10), "deadlock"
+    results = await asyncio.gather(task, removal, return_exceptions=True)
+    late = (await asyncio.gather(export(hass, coordinator), return_exceptions=True))[0]
+    for error in (results[0], late):
+        assert isinstance(error, HomeAssistantError) and error.translation_key == "export_stopped"
+    assert not isinstance(results[1], BaseException)
+    assert not target.exists() and entry.entry_id not in module._LOCKS
 
 
 def test_only_the_newest_exports_of_the_entry_are_kept(tmp_path: Path) -> None:
@@ -457,7 +573,7 @@ def test_every_language_names_the_files_and_the_errors(language: str) -> None:
     translations = Path(history_export.__file__).parent / "translations" / f"{language}.json"
     strings = json.loads(translations.read_text(encoding="utf-8"))
     assert strings["entity"]["button"]["export_history"]["name"] in texts["easy_export"]
-    assert strings["exceptions"]["export_empty"]["message"] and strings["exceptions"]["export_failed"]["message"]
+    assert strings["exceptions"]["export_stopped"]["message"] and strings["exceptions"]["export_empty"]["message"] and strings["exceptions"]["export_failed"]["message"]
 
 
 def test_a_time_with_seconds_is_shown_to_the_minute() -> None:

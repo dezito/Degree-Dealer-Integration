@@ -14,7 +14,7 @@ import logging
 import math
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.const import ATTR_ENTITY_ID, ATTR_UNIT_OF_MEASUREMENT, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfTemperature
+from homeassistant.const import ATTR_ENTITY_ID, ATTR_UNIT_OF_MEASUREMENT, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.unit_conversion import TemperatureConverter
@@ -43,6 +43,7 @@ from .const import (
     ROOM_EXCLUDE,
 )
 from .model import DEMAND_HIGH, STARVED_MINUTES
+from .temperature_units import CELSIUS, temperature_unit
 
 if TYPE_CHECKING:
     from .controller import ThermostatController
@@ -214,13 +215,22 @@ def floor_now(state: PlantState, now: datetime) -> float | None:
     return state.floor if until is not None and now < until else None
 
 
+def _plant_unit(state: State) -> str | None:
+    """The plant's temperature unit: as for sensors, but a lone degree sign is °C here (as it was before units were read)."""
+    raw = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    if isinstance(raw, str) and raw.strip() == "°":
+        return CELSIUS
+    return temperature_unit(raw)
+
+
 def to_entity(state: State, value: float, up: bool, low: float | None = None, high: float | None = None) -> float:
     """The value in the entity's own unit and step, on the side of the change: a whole step may be more than the change.
     Rounding never takes it outside low and high (°C)."""
-    unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    unit = _plant_unit(state)
 
     def native(celsius_value: float) -> float:
-        return TemperatureConverter.convert(celsius_value, UnitOfTemperature.CELSIUS, unit) if unit == UnitOfTemperature.FAHRENHEIT else celsius_value
+        # every unit other than °C (°F, K): the entity takes its own unit
+        return celsius_value if unit in (None, CELSIUS) else TemperatureConverter.convert(celsius_value, CELSIUS, unit)
 
     value, least, most = native(value), None if low is None else native(low), None if high is None else native(high)
 
@@ -250,14 +260,18 @@ def celsius(state: State | None) -> float | None:
         return None
     if not math.isfinite(value):
         return None
-    unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-    return TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS) if unit == UnitOfTemperature.FAHRENHEIT else value
+    # a unit that is no temperature gives no value (the plant is then not written, as when it is unavailable)
+    unit = _plant_unit(state)
+    if unit is None:
+        return None
+    return value if unit == CELSIUS else TemperatureConverter.convert(value, unit, CELSIUS)
 
 
 def _celsius_of(state: State, native: float) -> float:
-    if state.attributes.get(ATTR_UNIT_OF_MEASUREMENT) == UnitOfTemperature.FAHRENHEIT:
-        return TemperatureConverter.convert(native, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS)
-    return native
+    unit = _plant_unit(state)
+    if unit in (None, CELSIUS):
+        return native
+    return TemperatureConverter.convert(native, unit, CELSIUS)
 
 
 def _is_on(state: State | None) -> bool | None:

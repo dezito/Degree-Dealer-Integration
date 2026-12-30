@@ -81,9 +81,9 @@
       },
       "meter": {
         "title": "Mittaritiedot",
-        "description": "Valinnainen tieto lämpömittarista tai energiayhtiöstä. Sitä käytetään oppimaan, kuinka paljon lämpöä talo menettää asteelta.",
+        "description": "Valinnainen tieto lämpöenergiamittarista tai energiayhtiöstä. Sitä käytetään oppimaan, kuinka paljon lämpöä talo menettää asteelta.",
         "data": {
-          "heat_energy_entity_id": "Lämpömittari (valinnainen)",
+          "heat_energy_entity_id": "Lämpöenergiamittari (valinnainen)",
           "heat_per_unit": "Lämpö mittarin yksikköä kohti",
           "meter_lag_days": "Mittaritietojen viive",
           "expected_return_entity_id": "Odotettu paluulämpötila (valinnainen)",
@@ -267,9 +267,9 @@
       },
       "meter": {
         "title": "Mittaritiedot",
-        "description": "Valinnainen tieto lämpömittarista tai energiayhtiöstä. Sitä käytetään oppimaan, kuinka paljon lämpöä talo menettää asteelta.",
+        "description": "Valinnainen tieto lämpöenergiamittarista tai energiayhtiöstä. Sitä käytetään oppimaan, kuinka paljon lämpöä talo menettää asteelta.",
         "data": {
-          "heat_energy_entity_id": "Lämpömittari (valinnainen)",
+          "heat_energy_entity_id": "Lämpöenergiamittari (valinnainen)",
           "heat_per_unit": "Lämpö mittarin yksikköä kohti",
           "meter_lag_days": "Mittaritietojen viive",
           "expected_return_entity_id": "Odotettu paluulämpötila (valinnainen)",
@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "Menoveden lämpötilan anturi ei anna käyttökelpoista arvoa",
+      "description": "{entity} puuttuu, on poistettu käytöstä, ei ole käytettävissä tai on tuntematon, tai ei anna lämpötilaa (tarkista sen yksikkö). Ilman menoveden lämpötilaa Degree Dealer ei löydä kylmäksi jääviä pattereita eikä voi näyttää menon ja paluun eroa. Jos neuvo koskee menoveden lämpötilaa eikä ”Menoveden lämpötilan viite” ole valittu, myös tämä neuvo loppuu. Tarkista anturi tai valitse toinen asetuksista. Tämä viesti on vain tiedoksi; se poistuu, kun anturi toimii taas."
+    },
+    "house_sensor_return": {
+      "title": "Paluuveden lämpötilan anturi ei anna käyttökelpoista arvoa",
+      "description": "{entity} puuttuu, on poistettu käytöstä, ei ole käytettävissä tai on tuntematon, tai ei anna lämpötilaa (tarkista sen yksikkö). Ilman paluuveden lämpötilaa Degree Dealer ei voi näyttää menon ja paluun eroa, ja ”Paluu yli tavoitteen” näytetään vain, jos paluulämpötilan tariffi antaa vuoden paluulämpötilan. Jos Degree Dealer säätää paluurajaa, säätö loppuu, ja rajaa koskeva neuvo voi jäädä pois. Tarkista anturi tai valitse toinen asetuksista. Tämä viesti on vain tiedoksi; se poistuu, kun anturi toimii taas."
+    },
+    "house_sensor_outdoor": {
+      "title": "Ulkolämpötilan anturi ei anna käyttökelpoista arvoa",
+      "description": "{entity} puuttuu, on poistettu käytöstä, ei ole käytettävissä tai on tuntematon, tai ei anna lämpötilaa (tarkista sen yksikkö). Jos mikään sää-entiteettikään ei anna ulkolämpötilaa, lämpöhäviöarvio ei saa uusia päiviä, ja uusiin öihin tehdään yöalennus mukavuuslämpötilan alapuolelle vain sääennusteen kanssa. Tarkista anturi tai valitse toinen tai sää-entiteetti asetuksista. Tämä viesti on vain tiedoksi; se poistuu, kun anturi toimii taas."
+    },
+    "house_sensor_room": {
+      "title": "Huoneen lämpötila-anturi ei anna käyttökelpoista arvoa",
+      "description": "Nämä huoneanturit eivät anna käyttökelpoista lämpötilaa (puuttuu, pois käytöstä, ei saatavilla tai tuntematon, ei anna lukua tai yksikkö ei ole lämpötila): {sensors}. Huone käyttää muita anturejaan niiden toimiessa. Kun niitä ei ole jäljellä, Degree Dealer käyttää termostaatin omaa lämpötilaa, mutta ei hienosäädä huonetta sen mukaan. Jos sekin puuttuu, huoneella ei ole lämpötilaa. Termostaatti seuraa suunnitelmaa, jos Degree Dealer ohjaa sitä. Tarkista anturit tai valitse muut asetuksista. Tämä ilmoitus on vain tiedoksi; se poistuu, kun anturit toimivat taas."
+    },
+    "house_sensor_reference": {
+      "title": "Menoveden lämpötilan viite ei anna käyttökelpoista arvoa",
+      "description": "{entity} puuttuu, on pois käytöstä, ei ole saatavilla tai on tuntematon, ei anna lukua tai käyttää yksikköä, joka ei ole lämpötila. Degree Dealer käyttää sen sijaan mitattua menoveden lämpötilaa, kun se neuvoo menoveden lämpötilasta. Ilman mitattua menoveden lämpötilaa neuvonta loppuu. Tarkista anturi tai valitse toinen asetuksista. Tämä ilmoitus on vain tiedoksi; se poistuu, kun anturi toimii taas."
+    },
+    "house_sensor_limit": {
+      "title": "Paluun rajan anturi ei anna käyttökelpoista arvoa",
+      "description": "{entity} puuttuu, on pois käytöstä, ei ole saatavilla tai on tuntematon, ei anna lukua tai käyttää yksikköä, joka ei ole lämpötila. Degree Dealer käyttää sen sijaan mitattua paluulämpötilaa, kun se neuvoo paluun rajasta. Tarkista anturi tai valitse toinen asetuksista. Tämä ilmoitus on vain tiedoksi; se poistuu, kun anturi toimii taas."
+    },
+    "house_sensor_meter": {
+      "title": "Lämpöenergiamittari ei anna käyttökelpoista arvoa",
+      "description": "{entity} puuttuu, on poistettu käytöstä, ei ole käytettävissä tai on tuntematon, ei anna lukua tai käyttää yksikköä, jota ei voi lukea. Päivät ilman mittarin arvoja jätetään pois lämpöhäviöarviosta ja säästöstä; jo opittu säilyy. Tarkista mittari tai valitse toinen asetuksista. Polttoainemittari (m³, litrat, kg) tarvitsee lisäksi ”Lämpö mittarin yksikköä kohti”. Tämä viesti on vain tiedoksi; se poistuu, kun mittari toimii taas."
+    },
     "dashboard_saved_copy_old": {
       "title": "Tallennettu Degree Dealer -kojelauta käyttää vanhoja kortteja",
       "description": "Degree Dealer -kojelauta käyttää nyt omia kortteitaan. Home Assistantiin tallentamasi kojelauta käyttää yhä vanhoja sisäänrakennettuja kortteja, ja tallennettu kopio näytetään uuden kojelaudan sijaan. Uuden kojelaudan saat avaamalla Degree Dealer -kojelaudan, valitsemalla **Muokkaa**, sitten kolme pistettä (⋮) ja **Raakakokoonpanon editori**. Poista kaikki ja tallenna: luotu kojelauta näytetään taas. Tai paina painiketta **Nollaa kojelauta** Degree Dealerin laitteessa (**Asetukset** → **Laitteet ja palvelut** → Degree Dealer): se tekee saman. Korjaus poistuu, kun tallennettu kopio käyttää uusia kortteja."

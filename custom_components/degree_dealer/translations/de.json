@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "Der Sensor für die Vorlauftemperatur liefert keinen brauchbaren Wert",
+      "description": "{entity} fehlt, ist deaktiviert, nicht verfügbar oder unbekannt oder liefert keine Temperatur (prüfe die Einheit). Ohne Vorlauftemperatur kann Degree Dealer keine Heizkörper finden, die kalt bleiben, und die Spreizung zwischen Vorlauf und Rücklauf nicht zeigen. Wenn die Empfehlung die Vorlauftemperatur betrifft und kein „Vorlauf-Sollwert“ gewählt ist, entfällt auch diese Empfehlung. Prüfe den Sensor oder wähle in den Einstellungen einen anderen. Diese Meldung dient nur zur Information; sie verschwindet, sobald der Sensor wieder funktioniert."
+    },
+    "house_sensor_return": {
+      "title": "Der Sensor für die Rücklauftemperatur liefert keinen brauchbaren Wert",
+      "description": "{entity} fehlt, ist deaktiviert, nicht verfügbar oder unbekannt oder liefert keine Temperatur (prüfe die Einheit). Ohne Rücklauftemperatur kann Degree Dealer die Spreizung zwischen Vorlauf und Rücklauf nicht zeigen, und „Rücklauf über Ziel“ erscheint nur, wenn ein Rücklauftarif den Rücklauf des Jahres liefert. Falls Degree Dealer eine Rücklaufgrenze anpasst, geschieht das nicht mehr, und die Empfehlung dazu kann entfallen. Prüfe den Sensor oder wähle in den Einstellungen einen anderen. Diese Meldung dient nur zur Information; sie verschwindet, sobald der Sensor wieder funktioniert."
+    },
+    "house_sensor_outdoor": {
+      "title": "Der Sensor für die Außentemperatur liefert keinen brauchbaren Wert",
+      "description": "{entity} fehlt, ist deaktiviert, nicht verfügbar oder unbekannt oder liefert keine Temperatur (prüfe die Einheit). Liefert auch keine Wetter-Entität eine Außentemperatur, bekommt die Wärmeverlust-Schätzung keine neuen Tage, und neue Nächte werden nur mit einer Wettervorhersage unter die Komforttemperatur abgesenkt. Prüfe den Sensor oder wähle in den Einstellungen einen anderen oder eine Wetter-Entität. Diese Meldung dient nur zur Information; sie verschwindet, sobald der Sensor wieder funktioniert."
+    },
+    "house_sensor_room": {
+      "title": "Ein Raumtemperatursensor liefert keinen brauchbaren Wert",
+      "description": "Diese Raumsensoren liefern keine brauchbare Temperatur (fehlen, sind deaktiviert, nicht verfügbar oder unbekannt, liefern keine Zahl oder nutzen eine Einheit, die keine Temperatur ist): {sensors}. Ein Raum nutzt seine anderen Sensoren, solange sie funktionieren. Ist keiner mehr da, nutzt Degree Dealer die eigene Temperatur des Thermostats, feinreguliert den Raum damit aber nicht. Fehlt auch diese, hat der Raum keine Temperatur. Das Thermostat folgt dem Plan weiterhin, wenn Degree Dealer es steuert. Prüfen Sie die Sensoren oder wählen Sie andere in den Einstellungen. Diese Meldung dient nur der Information; sie verschwindet, sobald die Sensoren wieder funktionieren."
+    },
+    "house_sensor_reference": {
+      "title": "Der Vorlauf-Sollwert liefert keinen brauchbaren Wert",
+      "description": "{entity} fehlt, ist deaktiviert, nicht verfügbar oder unbekannt, liefert keine Zahl oder nutzt eine Einheit, die keine Temperatur ist. Degree Dealer nutzt stattdessen die gemessene Vorlauftemperatur, wenn es die Vorlauftemperatur berät. Ohne gemessene Vorlauftemperatur stoppt die Beratung. Prüfen Sie den Sensor oder wählen Sie einen anderen in den Einstellungen. Diese Meldung dient nur der Information; sie verschwindet, sobald der Sensor wieder funktioniert."
+    },
+    "house_sensor_limit": {
+      "title": "Der Sensor für die Rücklaufgrenze liefert keinen brauchbaren Wert",
+      "description": "{entity} fehlt, ist deaktiviert, nicht verfügbar oder unbekannt, liefert keine Zahl oder nutzt eine Einheit, die keine Temperatur ist. Degree Dealer nutzt stattdessen die gemessene Rücklauftemperatur, wenn es die Rücklaufgrenze berät. Prüfen Sie den Sensor oder wählen Sie einen anderen in den Einstellungen. Diese Meldung dient nur der Information; sie verschwindet, sobald der Sensor wieder funktioniert."
+    },
+    "house_sensor_meter": {
+      "title": "Der Wärmezähler liefert keinen brauchbaren Wert",
+      "description": "{entity} fehlt, ist deaktiviert, nicht verfügbar oder unbekannt, liefert keine Zahl oder verwendet eine Einheit, die nicht gelesen werden kann. Tage ohne Zählerwerte fließen nicht in die Wärmeverlust-Schätzung und die Einsparung ein; das bereits Gelernte bleibt. Prüfe den Zähler oder wähle in den Einstellungen einen anderen. Ein Brennstoffzähler (m³, Liter, kg) braucht außerdem „Wärme pro Einheit am Zähler“. Diese Meldung dient nur zur Information; sie verschwindet, sobald der Zähler wieder funktioniert."
+    },
     "dashboard_saved_copy_old": {
       "title": "Das gespeicherte Degree-Dealer-Dashboard verwendet alte Karten",
       "description": "Das Degree-Dealer-Dashboard verwendet jetzt eigene Karten. Das in Home Assistant gespeicherte Dashboard verwendet noch die alten eingebauten Karten, und diese gespeicherte Kopie wird statt des neuen Dashboards angezeigt. Um das neue Dashboard zu bekommen: Öffne das Degree-Dealer-Dashboard, wähle **Bearbeiten**, dann die drei Punkte (⋮) und **Rohkonfigurations-Editor**. Lösche alles und speichere: Das erzeugte Dashboard wird wieder angezeigt. Oder drücke die Schaltfläche **Dashboard zurücksetzen** am Gerät von Degree Dealer (**Einstellungen** → **Geräte & Dienste** → Degree Dealer): Das bewirkt dasselbe. Die Reparatur verschwindet, sobald die gespeicherte Kopie die neuen Karten verwendet."

@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "Sensorn för framledningstemperatur ger inget användbart värde",
+      "description": "{entity} saknas, är inaktiverad, otillgänglig eller okänd, eller ger ingen temperatur (kontrollera måttenheten). Utan framledningstemperatur kan Degree Dealer inte hitta radiatorer som förblir kalla eller visa skillnaden mellan framledning och retur. Om rådet gäller framledningstemperaturen och ingen ”Framledningsreferens” är vald, upphör också det rådet. Kontrollera sensorn eller välj en annan i inställningarna. Meddelandet är bara för information; det försvinner när sensorn fungerar igen."
+    },
+    "house_sensor_return": {
+      "title": "Sensorn för returtemperatur ger inget användbart värde",
+      "description": "{entity} saknas, är inaktiverad, otillgänglig eller okänd, eller ger ingen temperatur (kontrollera måttenheten). Utan returtemperatur kan Degree Dealer inte visa skillnaden mellan framledning och retur, och ”Retur över mål” visas bara om en returtariff ger årets retur. Om Degree Dealer justerar en returgräns slutar den med det, och rådet om gränsen kan falla bort. Kontrollera sensorn eller välj en annan i inställningarna. Meddelandet är bara för information; det försvinner när sensorn fungerar igen."
+    },
+    "house_sensor_outdoor": {
+      "title": "Sensorn för utetemperatur ger inget användbart värde",
+      "description": "{entity} saknas, är inaktiverad, otillgänglig eller okänd, eller ger ingen temperatur (kontrollera måttenheten). Om heller ingen väderentitet ger en utetemperatur, får värmeförlustberäkningen inga nya dagar, och nya nätter sänks under komforttemperaturen bara med en väderprognos. Kontrollera sensorn, eller välj en annan eller en väderentitet i inställningarna. Meddelandet är bara för information; det försvinner när sensorn fungerar igen."
+    },
+    "house_sensor_room": {
+      "title": "En rumstemperatursensor ger inget användbart värde",
+      "description": "Dessa rumssensorer ger ingen användbar temperatur (saknas, är inaktiverade, otillgängliga eller okända, ger inget tal eller använder en enhet som inte är en temperatur): {sensors}. Ett rum använder sina andra sensorer så länge de fungerar. Finns det inga kvar använder Degree Dealer termostatens egen temperatur, men finjusterar inte rummet efter den. Saknas den också har rummet ingen temperatur. Termostaten följer fortfarande planen om Degree Dealer styr den. Kontrollera sensorerna eller välj andra i inställningarna. Meddelandet är bara information; det försvinner när sensorerna fungerar igen."
+    },
+    "house_sensor_reference": {
+      "title": "Framledningsreferensen ger inget användbart värde",
+      "description": "{entity} saknas, är inaktiverad, otillgänglig eller okänd, ger inget tal eller använder en enhet som inte är en temperatur. Degree Dealer använder i stället den uppmätta framledningstemperaturen när den ger råd om framledningstemperaturen. Utan uppmätt framledningstemperatur upphör rådgivningen. Kontrollera sensorn eller välj en annan i inställningarna. Meddelandet är bara information; det försvinner när sensorn fungerar igen."
+    },
+    "house_sensor_limit": {
+      "title": "Sensorn för returgränsen ger inget användbart värde",
+      "description": "{entity} saknas, är inaktiverad, otillgänglig eller okänd, ger inget tal eller använder en enhet som inte är en temperatur. Degree Dealer använder i stället den uppmätta returtemperaturen när den ger råd om returgränsen. Kontrollera sensorn eller välj en annan i inställningarna. Meddelandet är bara information; det försvinner när sensorn fungerar igen."
+    },
+    "house_sensor_meter": {
+      "title": "Värmemätaren ger inget användbart värde",
+      "description": "{entity} saknas, är inaktiverad, otillgänglig eller okänd, ger inget tal eller använder en måttenhet som inte kan läsas. Dagar utan mätarvärden räknas inte med i värmeförlustberäkningen och besparingen; det som redan har lärts in finns kvar. Kontrollera mätaren eller välj en annan i inställningarna. En bränslemätare (m³, liter, kg) behöver också ”Värme per enhet på mätaren”. Meddelandet är bara för information; det försvinner när mätaren fungerar igen."
+    },
     "dashboard_saved_copy_old": {
       "title": "Den sparade Degree Dealer-instrumentpanelen använder gamla kort",
       "description": "Degree Dealer-instrumentpanelen använder nu egna kort. Instrumentpanelen du sparade i Home Assistant använder fortfarande de gamla inbyggda korten, och den sparade kopian visas i stället för den nya instrumentpanelen. För att få den nya instrumentpanelen: öppna Degree Dealer-instrumentpanelen, välj **Redigera**, sedan de tre prickarna (⋮) och **Råkonfigurationsredigeraren**. Ta bort allt och spara: den genererade instrumentpanelen visas igen. Eller tryck på knappen **Återställ instrumentpanel** på Degree Dealers enhet (**Inställningar** → **Enheter & tjänster** → Degree Dealer): det gör samma sak. Åtgärdspunkten försvinner när den sparade kopian använder de nya korten."

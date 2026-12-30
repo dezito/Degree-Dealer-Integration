@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 from datetime import date, datetime, timedelta
 from statistics import median, quantiles
 from typing import Any
@@ -843,6 +844,18 @@ def whole_day(record: dict[str, Any]) -> bool:
     return outdoor_samples is None or outdoor_samples >= max(MIN_DAY_SAMPLES, OUTDOOR_SHARE_MIN * record["samples"])
 
 
+def _house_sensor_gone(data: Any) -> dict[str, list[Any]]:
+    """The stored meter fault time, or nothing: a damaged entry is dropped, it must not stop the integration."""
+    if not isinstance(data, dict) or not isinstance(data.get("meter"), list) or len(data["meter"]) != 2:
+        return {}
+    entity_id, seconds = data["meter"]
+    if not isinstance(entity_id, str) or not entity_id or isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+        return {}
+    if not math.isfinite(seconds) or seconds < 0:
+        return {}
+    return {"meter": [entity_id, float(seconds)]}
+
+
 @dataclass
 class HouseLearner:
     """Daily means and meter readings (for the heat loss fit) plus the rooms."""
@@ -866,6 +879,8 @@ class HouseLearner:
     # and volume factor are still charged on the whole rise, so a missing tariff never makes a
     # setback cheaper
     last_tariff: dict[str, Any] | None = None
+    # the heat meter's fault time observed so far (house_sensors.py): {"meter": [entity_id, seconds]}, kept over restarts
+    house_sensor_gone: dict[str, list[Any]] = field(default_factory=dict)
     # trying setbacks of different depths (the switch), the plan fixed for the coming night and
     # the nights recorded (nights.py)
     exploring: bool = False
@@ -1336,6 +1351,7 @@ class HouseLearner:
             "meter_per_day": self.meter_per_day,
             "sun_source": self.sun_source,
             "last_tariff": self.last_tariff,
+            "house_sensor_gone": self.house_sensor_gone,
             "exploring": self.exploring,
             "night_plan": self.night_plan,
             "heat_after_plan": self.heat_after_plan,
@@ -1373,6 +1389,7 @@ class HouseLearner:
             meter_days={str(day): float(value) for day, value in (data.get("meter_days") or {}).items()},
             meter_per_day=data.get("meter_per_day"),
             last_tariff=data.get("last_tariff"),
+            house_sensor_gone=_house_sensor_gone(data.get("house_sensor_gone")),
             exploring=bool(data.get("exploring", False)),
             own_setbacks=data["own_setbacks"] if isinstance(data.get("own_setbacks"), dict) else {},
             own_levels=data["own_levels"] if isinstance(data.get("own_levels"), dict) else {},

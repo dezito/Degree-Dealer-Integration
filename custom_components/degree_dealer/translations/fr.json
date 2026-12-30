@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "Le capteur de température de départ ne donne pas de valeur utilisable",
+      "description": "{entity} est absent, désactivé, indisponible ou inconnu, ou ne donne pas de température (vérifiez son unité). Sans température de départ, Degree Dealer ne peut pas trouver les radiateurs qui restent froids ni afficher l’écart départ-retour. Si le conseil porte sur la température de départ et qu’aucune « Référence de température de départ » n’est choisie, ce conseil s’arrête aussi. Vérifiez le capteur ou choisissez-en un autre dans les réglages. Ce message est seulement informatif ; il disparaît quand le capteur fonctionne à nouveau."
+    },
+    "house_sensor_return": {
+      "title": "Le capteur de température de retour ne donne pas de valeur utilisable",
+      "description": "{entity} est absent, désactivé, indisponible ou inconnu, ou ne donne pas de température (vérifiez son unité). Sans température de retour, Degree Dealer ne peut pas afficher l’écart départ-retour, et « Retour au-dessus de la cible » n’apparaît que si un tarif de retour donne le retour de l’année. Si Degree Dealer ajuste une limite de retour, il cesse de le faire, et le conseil sur cette limite peut disparaître. Vérifiez le capteur ou choisissez-en un autre dans les réglages. Ce message est seulement informatif ; il disparaît quand le capteur fonctionne à nouveau."
+    },
+    "house_sensor_outdoor": {
+      "title": "Le capteur de température extérieure ne donne pas de valeur utilisable",
+      "description": "{entity} est absent, désactivé, indisponible ou inconnu, ou ne donne pas de température (vérifiez son unité). Si aucune entité météo ne donne non plus de température extérieure, l’estimation des pertes de chaleur ne reçoit aucun nouveau jour, et les nouvelles nuits ne sont abaissées sous la température de confort qu’avec une prévision météo. Vérifiez le capteur, ou choisissez-en un autre ou une entité météo dans les réglages. Ce message est seulement informatif ; il disparaît quand le capteur fonctionne à nouveau."
+    },
+    "house_sensor_room": {
+      "title": "Un capteur de température de pièce ne donne pas de valeur utilisable",
+      "description": "Ces capteurs de pièce ne donnent pas de température utilisable (manquants, désactivés, indisponibles ou inconnus, ne donnant pas de nombre, ou utilisant une unité qui n’est pas une température) : {sensors}. Une pièce utilise ses autres capteurs tant qu’ils fonctionnent. S’il n’en reste aucun, Degree Dealer utilise la température propre du thermostat, mais n’affine pas la pièce avec elle. Si celle-ci manque aussi, la pièce n’a pas de température. Le thermostat suit toujours le plan si Degree Dealer le pilote. Vérifiez les capteurs ou choisissez-en d’autres dans les paramètres. Ce message est seulement informatif ; il disparaît quand les capteurs refonctionnent."
+    },
+    "house_sensor_reference": {
+      "title": "La référence de température de départ ne donne pas de valeur utilisable",
+      "description": "{entity} manque, est désactivé, indisponible ou inconnu, ne donne pas de nombre ou utilise une unité qui n’est pas une température. Degree Dealer utilise à la place la température de départ mesurée lorsqu’il conseille sur la température de départ. Sans température de départ mesurée, les conseils s’arrêtent. Vérifiez le capteur ou choisissez-en un autre dans les paramètres. Ce message est seulement informatif ; il disparaît quand le capteur refonctionne."
+    },
+    "house_sensor_limit": {
+      "title": "Le capteur de limite de retour ne donne pas de valeur utilisable",
+      "description": "{entity} manque, est désactivé, indisponible ou inconnu, ne donne pas de nombre ou utilise une unité qui n’est pas une température. Degree Dealer utilise à la place la température de retour mesurée lorsqu’il conseille sur la limite de retour. Vérifiez le capteur ou choisissez-en un autre dans les paramètres. Ce message est seulement informatif ; il disparaît quand le capteur refonctionne."
+    },
+    "house_sensor_meter": {
+      "title": "Le compteur de chaleur ne donne pas de valeur utilisable",
+      "description": "{entity} est absent, désactivé, indisponible ou inconnu, ne donne pas de nombre, ou utilise une unité non reconnue. Les jours sans valeurs du compteur sont exclus de l’estimation des pertes de chaleur et des économies ; ce qui est déjà appris reste. Vérifiez le compteur ou choisissez-en un autre dans les réglages. Un compteur de combustible (m³, litres, kg) a aussi besoin de « Chaleur par unité du compteur ». Ce message est seulement informatif ; il disparaît quand le compteur fonctionne à nouveau."
+    },
     "dashboard_saved_copy_old": {
       "title": "Le tableau de bord Degree Dealer enregistré utilise d'anciennes cartes",
       "description": "Le tableau de bord Degree Dealer utilise désormais ses propres cartes. Le tableau de bord que vous avez enregistré dans Home Assistant utilise toujours les anciennes cartes intégrées, et cette copie enregistrée est affichée à la place du nouveau tableau de bord. Pour obtenir le nouveau : ouvrez le tableau de bord Degree Dealer, choisissez **Modifier**, puis les trois points (⋮) et **Éditeur de configuration brute**. Supprimez tout et enregistrez : le tableau de bord généré s'affiche à nouveau. Ou appuyez sur le bouton **Réinitialiser le tableau de bord** de l’appareil Degree Dealer (**Paramètres** → **Appareils et services** → Degree Dealer) : cela fait la même chose. La réparation disparaît lorsque la copie enregistrée utilise les nouvelles cartes."

@@ -438,15 +438,20 @@ def test_a_temperature_is_read_in_its_unit() -> None:
         "sensor.k": State("sensor.k", "294.15", {"unit_of_measurement": "K"}),
         "sensor.c": State("sensor.c", "21.0", {"unit_of_measurement": "°C"}),
         "sensor.plain": State("sensor.plain", "21.0"),
-        "sensor.other": State("sensor.other", "21.0", {"unit_of_measurement": "%"}),
         "sensor.gone": State("sensor.gone", "unavailable", {"unit_of_measurement": "°F"}),
         "climate.trv": State("climate.trv", "heat", {"temperature": 71.6, "unit_of_measurement": "°C"}),
+        # a number in a unit that is no temperature is no temperature (never read as °C)
+        "sensor.other": State("sensor.other", "21.0", {"unit_of_measurement": "%"}),
+        "sensor.watt": State("sensor.watt", "45", {"unit_of_measurement": "W"}),
+        "sensor.coulomb": State("sensor.coulomb", "45", {"unit_of_measurement": "C/s"}),
     }
     get = states.get
     assert _celsius(get, "sensor.f") == pytest.approx(21.0)
     assert _celsius(get, "sensor.k") == pytest.approx(21.0)
     # a value without a temperature unit is taken as °C, as before
-    assert _celsius(get, "sensor.c") == _celsius(get, "sensor.plain") == _celsius(get, "sensor.other") == 21.0
+    assert _celsius(get, "sensor.c") == _celsius(get, "sensor.plain") == 21.0
+    assert _celsius(get, "sensor.other") is None and _celsius(get, "sensor.watt") is None
+    assert _celsius(get, "sensor.coulomb") is None
     assert _celsius(get, "sensor.gone") is None and _celsius(get, "sensor.missing") is None and _celsius(get, None) is None
     # an attribute is in the unit given (a climate entity's: the system's), not the state's
     assert _celsius(get, "climate.trv", "temperature", "°F") == pytest.approx(22.0)

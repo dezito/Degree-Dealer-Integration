@@ -46,7 +46,7 @@ from .const import (
     WEEKDAYS,
 )
 from .controller import ISSUE, ISSUE_BOILER, ISSUE_PLANT, ISSUE_VALVE, control_store, controlled_rooms, room_unique_id
-from .coordinator import PROBLEM_ISSUES, DegreeDealerCoordinator
+from .coordinator import HOUSE_SENSOR_ISSUES, PROBLEM_ISSUES, DegreeDealerCoordinator
 from .dashboard import async_remove_dashboard, async_setup_dashboard
 from .dashboard_repair import async_clear_saved_copy_issue
 from .debug_export import DebugDownloadView, async_remove_debug_files
@@ -198,6 +198,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
         await entry.runtime_data.async_save()
         await entry.runtime_data.notifier.async_save()
         await entry.runtime_data.control.async_close()
+        # the house sensor repairs stay over an unload, as the other repairs do: the first update after a reload
+        # settles them, and they are deleted only with the entry (async_remove_entry)
     return unloaded
 
 
@@ -224,7 +226,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
     await coordinator.async_remove_store()
     await control_store(hass, entry.entry_id).async_remove()
     await notify_store(hass, entry.entry_id).async_remove()
-    for key in (ISSUE, ISSUE_VALVE, ISSUE_PLANT, ISSUE_BOILER, ISSUE_STUCK, *PROBLEM_ISSUES):
+    for key in (ISSUE, ISSUE_VALVE, ISSUE_PLANT, ISSUE_BOILER, ISSUE_STUCK, *PROBLEM_ISSUES, *HOUSE_SENSOR_ISSUES):
         async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
     await async_remove_dashboard(hass, entry.entry_id)
     await async_remove_debug_files(hass, entry.entry_id)

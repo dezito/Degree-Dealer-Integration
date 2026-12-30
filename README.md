@@ -466,6 +466,22 @@ These work without the *Control thermostats* switch, except the suggested change
 - **Slower heat-up**: the median of the last 14 days is at least 25 % lower than in the 45 days before, at
   about the same outdoor temperature and heated up in the same way, with six heat-ups in each.
 - **Thermostat**: no answer for an hour, nothing reported for a day, or a battery entity on its device below 20 %.
+- **House sensor gone**: a chosen supply or return temperature, outdoor temperature or heat meter is missing, disabled,
+  unavailable or unknown, gives no number (nan and inf count as no number), or, for a temperature, uses a unit that is no
+  temperature (W, %, …; `°C`, `°F`, `K` and the common spellings count, a sensor with no unit is °C), or, for the heat
+  meter, uses a unit it cannot read. Such a temperature is read as no value, never as °C. A temperature must be gone for 2 hours; the wait is counted from the first update after Home Assistant starts, so
+  a restart starts it again. The heat meter must be gone for 36 hours, counted only while Degree Dealer runs (time with
+  Home Assistant off does not count), and for at least 2 hours since the last start. The repair names the sensor and what
+  Degree Dealer can no longer do without it. It goes away when the sensor works again, and it stays over a reload like the
+  other repairs. Outdoor is no fault while a weather entity gives a temperature. Not checked: a sensor that stops but keeps its last value, and a heat meter read from its daily statistic.
+  Nothing is controlled by it; not in the list of problems on the dashboard.
+- **Room sensors, supply reference and return limit gone**: the same rules (no value for 2 hours, a unit that is no
+  temperature). One repair lists the room sensors that are gone, as `Room (sensor)`. A room uses its other sensors while
+  they work; with none left Degree Dealer uses the thermostat's own temperature, but does not fine-tune the room by it;
+  without that the room has no temperature. The thermostat still follows the plan if Degree Dealer controls it. The supply
+  reference and the return limit count only in their control mode and only when they are sensors (a number entity gets
+  no message); each repair says that the measured supply or return temperature is used instead, and without a measured
+  supply temperature the supply advice stops. While a message is ignored, a new sensor on the list is not announced.
 - **Extra heat**: 0.6 K in 15 minutes with a closed valve (a stove, the sun) or 8 percentage points more
   humidity (a shower) pauses the room's learning and regulation, until an hour after the room last got
   warmer, at most a day.

@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "De aanvoertemperatuursensor geeft geen bruikbare waarde",
+      "description": "{entity} ontbreekt, is uitgeschakeld, niet beschikbaar of onbekend, of geeft geen temperatuur (controleer de eenheid). Zonder aanvoertemperatuur kan Degree Dealer geen radiatoren vinden die koud blijven en het verschil tussen aanvoer en retour niet tonen. Als het advies over de aanvoertemperatuur gaat en geen ‘Referentie aanvoertemperatuur’ is gekozen, stopt ook dat advies. Controleer de sensor of kies in de instellingen een andere. Deze melding is alleen ter informatie; ze verdwijnt als de sensor weer werkt."
+    },
+    "house_sensor_return": {
+      "title": "De retourtemperatuursensor geeft geen bruikbare waarde",
+      "description": "{entity} ontbreekt, is uitgeschakeld, niet beschikbaar of onbekend, of geeft geen temperatuur (controleer de eenheid). Zonder retourtemperatuur kan Degree Dealer het verschil tussen aanvoer en retour niet tonen, en ‘Retour boven doel’ verschijnt alleen als een retourtarief de retour van het jaar geeft. Als Degree Dealer een retourlimiet aanpast, stopt dat, en het advies over de limiet kan vervallen. Controleer de sensor of kies in de instellingen een andere. Deze melding is alleen ter informatie; ze verdwijnt als de sensor weer werkt."
+    },
+    "house_sensor_outdoor": {
+      "title": "De buitentemperatuursensor geeft geen bruikbare waarde",
+      "description": "{entity} ontbreekt, is uitgeschakeld, niet beschikbaar of onbekend, of geeft geen temperatuur (controleer de eenheid). Als ook geen weerentiteit een buitentemperatuur geeft, krijgt de warmteverliesschatting geen nieuwe dagen, en nieuwe nachten worden alleen met een weersverwachting onder de comforttemperatuur verlaagd. Controleer de sensor of kies een andere of een weerentiteit in de instellingen. Deze melding is alleen ter informatie; ze verdwijnt als de sensor weer werkt."
+    },
+    "house_sensor_room": {
+      "title": "Een kamertemperatuursensor geeft geen bruikbare waarde",
+      "description": "Deze kamersensoren geven geen bruikbare temperatuur (ontbreken, zijn uitgeschakeld, onbeschikbaar of onbekend, geven geen getal of gebruiken een eenheid die geen temperatuur is): {sensors}. Een kamer gebruikt haar andere sensoren zolang die werken. Is er geen meer over, dan gebruikt Degree Dealer de eigen temperatuur van de thermostaat, maar stelt de kamer daar niet fijn op bij. Ontbreekt die ook, dan heeft de kamer geen temperatuur. De thermostaat volgt het plan nog steeds als Degree Dealer hem regelt. Controleer de sensoren of kies andere in de instellingen. Dit bericht is alleen ter informatie; het verdwijnt zodra de sensoren weer werken."
+    },
+    "house_sensor_reference": {
+      "title": "De aanvoertemperatuur-referentie geeft geen bruikbare waarde",
+      "description": "{entity} ontbreekt, is uitgeschakeld, onbeschikbaar of onbekend, geeft geen getal of gebruikt een eenheid die geen temperatuur is. Degree Dealer gebruikt in plaats daarvan de gemeten aanvoertemperatuur wanneer het advies geeft over de aanvoertemperatuur. Zonder gemeten aanvoertemperatuur stopt het advies. Controleer de sensor of kies een andere in de instellingen. Dit bericht is alleen ter informatie; het verdwijnt zodra de sensor weer werkt."
+    },
+    "house_sensor_limit": {
+      "title": "De sensor voor de retourgrens geeft geen bruikbare waarde",
+      "description": "{entity} ontbreekt, is uitgeschakeld, onbeschikbaar of onbekend, geeft geen getal of gebruikt een eenheid die geen temperatuur is. Degree Dealer gebruikt in plaats daarvan de gemeten retourtemperatuur wanneer het advies geeft over de retourgrens. Controleer de sensor of kies een andere in de instellingen. Dit bericht is alleen ter informatie; het verdwijnt zodra de sensor weer werkt."
+    },
+    "house_sensor_meter": {
+      "title": "De warmtemeter geeft geen bruikbare waarde",
+      "description": "{entity} ontbreekt, is uitgeschakeld, niet beschikbaar of onbekend, geeft geen getal of gebruikt een eenheid die niet gelezen kan worden. Dagen zonder meterwaarden tellen niet mee in de warmteverliesschatting en de besparing; wat al geleerd is, blijft. Controleer de meter of kies in de instellingen een andere. Een brandstofmeter (m³, liter, kg) heeft ook ‘Warmte per eenheid op de meter’ nodig. Deze melding is alleen ter informatie; ze verdwijnt als de meter weer werkt."
+    },
     "dashboard_saved_copy_old": {
       "title": "Het opgeslagen Degree Dealer-dashboard gebruikt oude kaarten",
       "description": "Het Degree Dealer-dashboard gebruikt nu eigen kaarten. Het dashboard dat je in Home Assistant hebt opgeslagen, gebruikt nog de oude ingebouwde kaarten, en die opgeslagen kopie wordt getoond in plaats van het nieuwe dashboard. Om het nieuwe dashboard te krijgen: open het Degree Dealer-dashboard, kies **Bewerken**, dan de drie puntjes (⋮) en **Editor voor ruwe configuratie**. Verwijder alles en sla op: het gegenereerde dashboard wordt weer getoond. Of druk op de knop **Dashboard resetten** op het apparaat van Degree Dealer (**Instellingen** → **Apparaten & diensten** → Degree Dealer): dat doet hetzelfde. Deze melding verdwijnt zodra de opgeslagen kopie de nieuwe kaarten gebruikt."

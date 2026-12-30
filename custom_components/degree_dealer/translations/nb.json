@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "Turtemperatursensoren gir ingen brukbar verdi",
+      "description": "{entity} mangler, er deaktivert, utilgjengelig eller ukjent, eller gir ingen temperatur (sjekk måleenheten). Uten turtemperatur kan Degree Dealer ikke finne radiatorer som forblir kalde, og ikke vise forskjellen mellom tur og retur. Hvis anbefalingen gjelder turtemperaturen og ingen «Referanse for turtemperatur» er valgt, faller også den bort. Sjekk sensoren, eller velg en annen i innstillingene. Meldingen er bare til orientering; den forsvinner når sensoren virker igjen."
+    },
+    "house_sensor_return": {
+      "title": "Returtemperatursensoren gir ingen brukbar verdi",
+      "description": "{entity} mangler, er deaktivert, utilgjengelig eller ukjent, eller gir ingen temperatur (sjekk måleenheten). Uten returtemperatur kan Degree Dealer ikke vise forskjellen mellom tur og retur, og «Retur over mål» vises bare hvis en returtariff gir årets retur. Hvis Degree Dealer justerer en returgrense, slutter den med det, og anbefalingen om grensen kan falle bort. Sjekk sensoren, eller velg en annen i innstillingene. Meldingen er bare til orientering; den forsvinner når sensoren virker igjen."
+    },
+    "house_sensor_outdoor": {
+      "title": "Utetemperatursensoren gir ingen brukbar verdi",
+      "description": "{entity} mangler, er deaktivert, utilgjengelig eller ukjent, eller gir ingen temperatur (sjekk måleenheten). Hvis heller ingen værentitet gir en utetemperatur, får varmetapsberegningen ingen nye dager, og nye netter senkes under komforttemperaturen bare med en værvarsel. Sjekk sensoren, eller velg en annen eller en værentitet i innstillingene. Meldingen er bare til orientering; den forsvinner når sensoren virker igjen."
+    },
+    "house_sensor_room": {
+      "title": "En romtemperatursensor gir ingen brukbar verdi",
+      "description": "Disse romsensorene gir ingen brukbar temperatur (mangler, er deaktiverte, utilgjengelige eller ukjente, gir ikke et tall, eller bruker en måleenhet som ikke er en temperatur): {sensors}. Et rom bruker de andre sensorene sine så lenge de fungerer. Er det ingen igjen, bruker Degree Dealer termostatens egen temperatur, men finjusterer ikke rommet etter den. Mangler den også, har rommet ingen temperatur. Termostaten følger fortsatt planen hvis Degree Dealer styrer den. Sjekk sensorene, eller velg andre i innstillingene. Meldingen er bare til orientering; den forsvinner når sensorene fungerer igjen."
+    },
+    "house_sensor_reference": {
+      "title": "Referansen for framløpstemperatur gir ingen brukbar verdi",
+      "description": "{entity} mangler, er deaktivert, utilgjengelig eller ukjent, gir ikke et tall, eller bruker en måleenhet som ikke er en temperatur. Degree Dealer bruker i stedet den målte framløpstemperaturen når den gir råd om framløpstemperaturen. Uten målt framløpstemperatur stopper rådgivningen. Sjekk sensoren, eller velg en annen i innstillingene. Meldingen er bare til orientering; den forsvinner når sensoren fungerer igjen."
+    },
+    "house_sensor_limit": {
+      "title": "Sensoren for returgrensen gir ingen brukbar verdi",
+      "description": "{entity} mangler, er deaktivert, utilgjengelig eller ukjent, gir ikke et tall, eller bruker en måleenhet som ikke er en temperatur. Degree Dealer bruker i stedet den målte returtemperaturen når den gir råd om returgrensen. Sjekk sensoren, eller velg en annen i innstillingene. Meldingen er bare til orientering; den forsvinner når sensoren fungerer igjen."
+    },
+    "house_sensor_meter": {
+      "title": "Varmemåleren gir ingen brukbar verdi",
+      "description": "{entity} mangler, er deaktivert, utilgjengelig eller ukjent, gir ikke et tall eller bruker en måleenhet som ikke kan leses. Dager uten målerverdier regnes ikke med i varmetapsberegningen og besparelsen; det som allerede er lært, beholdes. Sjekk måleren, eller velg en annen i innstillingene. En brenselmåler (m³, liter, kg) trenger også «Varme per enhet på måleren». Meldingen er bare til orientering; den forsvinner når måleren virker igjen."
+    },
     "dashboard_saved_copy_old": {
       "title": "Den lagrede Degree Dealer-dashbordet bruker gamle kort",
       "description": "Degree Dealer-dashbordet bruker nå egne kort. Dashbordet du har lagret i Home Assistant, bruker fortsatt de gamle innebygde kortene, og den lagrede kopien vises i stedet for det nye dashbordet. For å få det nye dashbordet: åpne Degree Dealer-dashbordet, velg **Rediger**, deretter de tre prikkene (⋮) og **Editor for råkonfigurasjon**. Slett alt og lagre: det genererte dashbordet vises igjen. Eller trykk på knappen **Nullstill dashbord** på Degree Dealers enhet (**Innstillinger** → **Enheter og tjenester** → Degree Dealer): det gjør det samme. Reparasjonen forsvinner når den lagrede kopien bruker de nye kortene."

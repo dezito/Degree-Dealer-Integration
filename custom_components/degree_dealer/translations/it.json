@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "Il sensore della temperatura di mandata non dà un valore utilizzabile",
+      "description": "{entity} manca, è disattivato, non disponibile o sconosciuto, oppure non dà una temperatura (controlla la sua unità). Senza la temperatura di mandata Degree Dealer non può trovare i radiatori che restano freddi né mostrare la differenza tra mandata e ritorno. Se il consiglio riguarda la temperatura di mandata e non è scelto alcun «Riferimento della temperatura di mandata», viene meno anche quel consiglio. Controlla il sensore o scegline un altro nelle impostazioni. Questo messaggio è solo informativo; scompare quando il sensore torna a funzionare."
+    },
+    "house_sensor_return": {
+      "title": "Il sensore della temperatura di ritorno non dà un valore utilizzabile",
+      "description": "{entity} manca, è disattivato, non disponibile o sconosciuto, oppure non dà una temperatura (controlla la sua unità). Senza la temperatura di ritorno Degree Dealer non può mostrare la differenza tra mandata e ritorno, e «Ritorno sopra l’obiettivo» appare solo se una tariffa di ritorno dà il ritorno dell’anno. Se Degree Dealer regola un limite di ritorno, smette di farlo, e il consiglio sul limite può venire meno. Controlla il sensore o scegline un altro nelle impostazioni. Questo messaggio è solo informativo; scompare quando il sensore torna a funzionare."
+    },
+    "house_sensor_outdoor": {
+      "title": "Il sensore della temperatura esterna non dà un valore utilizzabile",
+      "description": "{entity} manca, è disattivato, non disponibile o sconosciuto, oppure non dà una temperatura (controlla la sua unità). Se nemmeno un’entità meteo dà una temperatura esterna, la stima delle dispersioni non riceve nuovi giorni, e le nuove notti sono abbassate sotto la temperatura di comfort solo con una previsione meteo. Controlla il sensore o scegline un altro o un’entità meteo nelle impostazioni. Questo messaggio è solo informativo; scompare quando il sensore torna a funzionare."
+    },
+    "house_sensor_room": {
+      "title": "Un sensore di temperatura della stanza non dà un valore utilizzabile",
+      "description": "Questi sensori delle stanze non danno una temperatura utilizzabile (mancanti, disattivati, non disponibili o sconosciuti, non danno un numero o usano un'unità che non è una temperatura): {sensors}. Una stanza usa gli altri sensori finché funzionano. Se non ne resta nessuno, Degree Dealer usa la temperatura del termostato, ma non regola la stanza con precisione in base a essa. Se manca anche questa, la stanza non ha una temperatura. Il termostato segue comunque il piano se Degree Dealer lo controlla. Controlla i sensori o sceglierne altri nelle impostazioni. Questo messaggio è solo informativo; scompare quando i sensori tornano a funzionare."
+    },
+    "house_sensor_reference": {
+      "title": "Il riferimento della temperatura di mandata non dà un valore utilizzabile",
+      "description": "{entity} manca, è disattivato, non disponibile o sconosciuto, non dà un numero o usa un'unità che non è una temperatura. Degree Dealer usa invece la temperatura di mandata misurata quando consiglia sulla temperatura di mandata. Senza una temperatura di mandata misurata, il consiglio si ferma. Controlla il sensore o sceglierne un altro nelle impostazioni. Questo messaggio è solo informativo; scompare quando il sensore torna a funzionare."
+    },
+    "house_sensor_limit": {
+      "title": "Il sensore del limite di ritorno non dà un valore utilizzabile",
+      "description": "{entity} manca, è disattivato, non disponibile o sconosciuto, non dà un numero o usa un'unità che non è una temperatura. Degree Dealer usa invece la temperatura di ritorno misurata quando consiglia sul limite di ritorno. Controlla il sensore o sceglierne un altro nelle impostazioni. Questo messaggio è solo informativo; scompare quando il sensore torna a funzionare."
+    },
+    "house_sensor_meter": {
+      "title": "Il contatore di calore non dà un valore utilizzabile",
+      "description": "{entity} manca, è disattivato, non disponibile o sconosciuto, non dà un numero, oppure usa un’unità che non si può leggere. I giorni senza valori del contatore non entrano nella stima delle dispersioni né nel risparmio; ciò che è già stato appreso resta. Controlla il contatore o scegline un altro nelle impostazioni. Un contatore di combustibile (m³, litri, kg) richiede anche «Calore per unità del contatore». Questo messaggio è solo informativo; scompare quando il contatore torna a funzionare."
+    },
     "dashboard_saved_copy_old": {
       "title": "La dashboard Degree Dealer salvata usa schede vecchie",
       "description": "La dashboard Degree Dealer ora usa le proprie schede. La dashboard salvata in Home Assistant usa ancora le vecchie schede integrate, e quella copia salvata viene mostrata al posto della nuova dashboard. Per ottenere la nuova dashboard: apri la dashboard Degree Dealer, scegli **Modifica**, poi i tre puntini (⋮) e **Editor configurazione grezza**. Elimina tutto e salva: viene mostrata di nuovo la dashboard generata. Oppure premi il pulsante **Reimposta dashboard** sul dispositivo di Degree Dealer (**Impostazioni** → **Dispositivi e servizi** → Degree Dealer): fa lo stesso. La segnalazione scompare quando la copia salvata usa le nuove schede."

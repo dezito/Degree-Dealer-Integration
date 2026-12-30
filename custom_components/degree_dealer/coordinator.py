@@ -11,6 +11,7 @@ import asyncio
 from datetime import date, datetime, timedelta
 import logging
 import math
+import re
 from statistics import median
 from typing import Any
 
@@ -28,11 +29,10 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
-    UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import area_registry as ar, entity_registry as er
+from homeassistant.helpers import area_registry as ar, entity_registry as er, issue_registry as ir
 from homeassistant.helpers.issue_registry import IssueSeverity, async_create_issue, async_delete_issue
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -111,6 +111,8 @@ from .health import SUPPLY_HOT, airing, leak_known, learning_state, parse, slowe
 from .open_window import OpenWindow, follow
 from .cold import cold_spell, coldest_forecast
 from .controller import SENSOR_SILENT, ThermostatController, controlled_rooms, room_unique_id
+from .house_sensors import GONE_AFTER, fault, gone_after
+from .temperature_units import CELSIUS, temperature_unit
 from .control import ARRIVAL_GRACE, MODE_HOLIDAY
 from .llm_state import ChangeState
 try:  # the AI tools never stop the coordinator: a failed import is logged, and no snapshot is published
@@ -203,6 +205,19 @@ WARM_DAYS_MIN = 5  # days without heating that show what the hot water uses
 PROGRESS_SHORT = 0.5  # K below the setpoint: nearer to it the room has little left to gain
 # the kinds of problems that are also repairs (no_progress is shown on the dashboard only: a cold spell does it too)
 PROBLEM_ISSUES = ("cold_radiator", "leaking_valve", "offline", "silent", "battery", "slower")
+# the chosen house sensors with a repair of their own (house_sensors.py): kind -> the option that chooses it
+# (the reference and the limit only in their control mode; the room sensors have one combined repair, "room")
+HOUSE_SENSOR_OPTIONS = {
+    "supply": CONF_SUPPLY,
+    "return": CONF_RETURN,
+    "outdoor": CONF_OUTDOOR,
+    "meter": CONF_HEAT_ENERGY,
+    "reference": CONF_SUPPLY_REFERENCE,
+    "limit": CONF_RETURN_LIMIT,
+}
+HOUSE_SENSOR_ISSUES = tuple(f"house_sensor_{kind}" for kind in (*HOUSE_SENSOR_OPTIONS, "room"))
+# the sensors named in the room repair's text, each as "Room (sensor.x)"
+ROOM_SENSOR_IN_TEXT = re.compile(r"\(([a-z_]+\.[^()\s]+)\)")
 
 HVAC_ACTION_DEMAND = {"heating": 100.0, "preheating": 100.0, "idle": 0.0, "off": 0.0}
 
@@ -296,9 +311,10 @@ def _number(get: StateGetter, entity_id: str | None, attribute: str | None = Non
     if value in (None, STATE_UNKNOWN, STATE_UNAVAILABLE):
         return None
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
         return None
+    return number if math.isfinite(number) else None  # nan and inf are no value (the weather entity may take over)
 
 
 def _energy_kwh(get: StateGetter, entity_id: str | None, per_unit: float | None = None) -> float | None:
@@ -311,20 +327,17 @@ def _energy_kwh(get: StateGetter, entity_id: str | None, per_unit: float | None 
 
 
 
-def _temperature_unit(unit: Any) -> bool:
-    return isinstance(unit, str) and unit in TemperatureConverter.VALID_UNITS
-
-
 def weather_celsius(value: Any, unit: Any) -> float | None:
     """A temperature of a weather entity in °C, from the unit it gives (its temperature_unit).
 
     The house model is in °C: a value in °F would be read as a far warmer outdoor temperature (and
-    scale a forecast's change). None for no number or no known temperature unit.
+    scale a forecast's change). None for no number or no known temperature unit (none is not °C here).
     """
-    if value is None or isinstance(value, bool) or not _temperature_unit(unit):
+    canonical = temperature_unit(unit, missing=None)
+    if value is None or isinstance(value, bool) or canonical is None:
         return None
     try:
-        return TemperatureConverter.convert(float(value), unit, UnitOfTemperature.CELSIUS)
+        return TemperatureConverter.convert(float(value), canonical, CELSIUS)
     except (TypeError, ValueError):
         return None
 
@@ -334,16 +347,20 @@ def _celsius(get: StateGetter, entity_id: str | None, attribute: str | None = No
     unit (a climate entity's are in the system's unit).
 
     The house model is in °C: a sensor in °F would be read as a far warmer room or outdoors. A
-    value without a temperature unit is taken as °C, as before units were read.
+    value without a unit is taken as °C, as before units were read. A unit that is no temperature
+    (W, %, …) gives no value: its number is not a temperature.
     """
     value = _number(get, entity_id, attribute)
     if value is None:
         return None
     if attribute is None and (state := get(entity_id or "")) is not None:
         unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
-    if not _temperature_unit(unit) or unit == UnitOfTemperature.CELSIUS:
+    canonical = temperature_unit(unit)
+    if canonical is None:
+        return None
+    if canonical == CELSIUS:
         return value
-    return TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+    return TemperatureConverter.convert(value, canonical, CELSIUS)
 
 
 def parse_forecast(items: Any, unit: str) -> list[tuple[datetime, float]]:
@@ -665,6 +682,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._usual_days: dict[tuple[date, float], dict[str, float] | None] = {}
         # while history is replayed into a new learner, the live samples are not learnt
         self.history_running = False
+        # house sensor repairs (_update_house_sensor_issues), memory only: a temperature's wait (kind -> entity, UTC start)
+        self._house_sensor_waits: dict[str, tuple[str, datetime]] = {}
+        # the room temperature sensors' waits (room:entity -> UTC start), memory only
+        self._room_sensor_waits: dict[str, datetime] = {}
+        # the previous house sensor update of this run, and the seconds a fault was seen in this run (kind -> seconds)
+        self._house_sensor_last: datetime | None = None
+        self._house_sensor_seen: dict[str, float] = {}
         # the meter's daily energy statistic was read (when it was, and whether it exists)
         self._statistic_read_at: datetime | None = None
         self.statistic_available = False
@@ -786,8 +810,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         except (TypeError, ValueError):
             features = 0
         # the forecast is in the entity's unit (converted to °C); without a known unit it is none
-        unit = state.attributes.get("temperature_unit")
-        if not features & WeatherEntityFeature.FORECAST_HOURLY or not _temperature_unit(unit):
+        unit = temperature_unit(state.attributes.get("temperature_unit"), missing=None)
+        if not features & WeatherEntityFeature.FORECAST_HOURLY or unit is None:
             return
         self._forecast_read_at = now
         try:
@@ -844,6 +868,10 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 await self.control.async_fail_safe()
         self._store.async_delay_save(self.learner.to_dict, SAVE_DELAY)
         self._update_issues(data)
+        try:
+            self._update_house_sensor_issues(now)
+        except Exception:  # noqa: BLE001 - an information-only repair must not stop the update or the control
+            _LOGGER.exception("Checking the house sensors failed")
         if self.options != options:
             # a setting changed while the thermostats were written
             data = self.calculate(dt_util.now(), learn=False)
@@ -991,6 +1019,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                         day["heater"] = max(day.get("heater") or 0.0, heated[day["date"]])
                 learner.keep_lowering(self.learner)
                 learner.keep_comfort(self.learner)
+                # the meter's observed fault time is not in the history
+                learner.house_sensor_gone = self.learner.house_sensor_gone
                 self.learner = learner
         except Exception:  # noqa: BLE001 - a failing history must not break live learning
             _LOGGER.exception("Learning from the history failed")
@@ -1569,6 +1599,128 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 translation_key=kind,
                 translation_placeholders={"rooms": ", ".join(sorted(names))},
             )
+
+    def _weather_gives_outdoor(self, now: datetime) -> bool:
+        """The weather entity gives a usable temperature now: what snapshot() takes when the outdoor sensor gives none."""
+        weather_id = self.options.get(CONF_WEATHER)
+        weather = self.hass.states.get(weather_id) if weather_id else None
+        return (
+            weather is not None
+            and now - weather.last_updated < WEATHER_STALE
+            and weather_celsius(weather.attributes.get("temperature"), weather.attributes.get("temperature_unit")) is not None
+        )
+
+    def _update_house_sensor_issues(self, now: datetime) -> None:
+        """A repair for each chosen house sensor that gives no value for a while (house_sensors.py). Information only.
+
+        Only the meter's observed fault time is kept in the learning store (over restarts); a temperature's wait is in
+        memory, so a restart starts it again. While a fault waits, the repair is neither created nor deleted: one raised
+        before a restart keeps its ignore. It is deleted only when the sensor gives values again, or is not chosen (or
+        not read: the meter's daily statistic).
+        """
+        now = dt_util.as_utc(now)
+        # time counts only between two updates of this run: nothing is added while Home Assistant is off; and at most
+        # two update intervals per update (a clock jump or a suspended machine is not fault time)
+        step = 0.0 if self._house_sensor_last is None else max(0.0, (now - self._house_sensor_last).total_seconds())
+        step = min(step, 2 * UPDATE_INTERVAL.total_seconds())
+        self._house_sensor_last = now
+        weather = self._weather_gives_outdoor(now)
+        waits = self.learner.house_sensor_gone  # the meter's observed fault time, kept over restarts
+        for kind, option in HOUSE_SENSOR_OPTIONS.items():
+            issue_id = f"house_sensor_{kind}_{self.entry.entry_id}"
+            entity_id = self.options.get(option)
+            if kind == "meter" and self.statistic_available:
+                entity_id = None  # the daily statistic gives the meter's days: its state is not read
+            # the reference and the limit count only when they are a sensor and the control mode uses them
+            if kind == "reference" and (self.options.get(CONF_CONTROL_MODE) != CONTROL_SUPPLY or not str(entity_id).startswith("sensor.")):
+                entity_id = None
+            if kind == "limit" and (self.options.get(CONF_CONTROL_MODE) != CONTROL_RETURN or not str(entity_id).startswith("sensor.")):
+                entity_id = None
+            found = fault(kind, self.hass.states.get(entity_id), per_unit=self.per_unit, weather=weather) if entity_id else None
+            if found is None:
+                waits.pop(kind, None)
+                self._house_sensor_waits.pop(kind, None)
+                self._house_sensor_seen.pop(kind, None)
+                async_delete_issue(self.hass, DOMAIN, issue_id)
+                continue
+            # a repair that names another sensor is for the sensor chosen before: it goes at once (also after a reload)
+            issue = ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id)
+            # only an active repair: one loaded after a restart as inactive has no placeholders (and keeps the ignore)
+            if issue is not None and issue.active and (issue.translation_placeholders or {}).get("entity") != str(entity_id):
+                async_delete_issue(self.hass, DOMAIN, issue_id)
+            if kind == "meter":
+                stored = waits.get(kind)
+                if stored is None or stored[0] != entity_id:
+                    stored = waits[kind] = [str(entity_id), 0.0]
+                    self._house_sensor_seen.pop(kind, None)
+                stored[1] += step
+                seen = self._house_sensor_seen[kind] = self._house_sensor_seen.get(kind, 0.0) + step
+                due = stored[1] >= gone_after(kind).total_seconds() and seen >= GONE_AFTER.total_seconds()
+            else:
+                started = self._house_sensor_waits.get(kind)
+                if started is None or started[0] != entity_id:
+                    started = self._house_sensor_waits[kind] = (str(entity_id), now)
+                due = now - started[1] >= gone_after(kind)
+            if not due:
+                continue  # still waiting: neither create nor delete
+            async_create_issue(
+                self.hass,
+                DOMAIN,
+                issue_id,
+                is_fixable=False,
+                severity=IssueSeverity.WARNING,
+                translation_key=f"house_sensor_{kind}",
+                translation_placeholders={"entity": str(entity_id)},
+            )
+        self._update_room_sensor_issues(now)
+
+    def _update_room_sensor_issues(self, now: datetime) -> None:
+        """One repair for all rooms whose temperature sensors give no value for 2 hours. Information only.
+
+        A room uses its other sensors while they work; with none left its thermostat's own temperature, which the
+        regulation does not use (controller._trusted); without that it has no temperature. The waits are in memory
+        (a restart starts them again). While a sensor waits the repair is neither created nor deleted, so it keeps its
+        ignore; a change in the list of due sensors updates the repair, which keeps the ignore too (HA keeps it).
+        """
+        issue_id = f"house_sensor_room_{self.entry.entry_id}"
+        areas = ar.async_get(self.hass)
+        seen: set[str] = set()
+        gone_now: set[str] = set()  # the sensors that give no value now, waiting or due
+        due: list[tuple[str, str]] = []  # (room name, sensor) of the sensors due
+        for room in self.options.get(CONF_ROOMS, []):
+            area = areas.async_get_area(room[ROOM_AREA])
+            name = area.name if area is not None else room[ROOM_AREA]
+            for entity_id in room.get(ROOM_TEMPERATURES, []):
+                key = f"{room[ROOM_AREA]}:{entity_id}"
+                seen.add(key)
+                if fault("room", self.hass.states.get(entity_id)) is None:
+                    self._room_sensor_waits.pop(key, None)
+                    continue
+                gone_now.add(entity_id)
+                started = self._room_sensor_waits.setdefault(key, now)
+                if now - started >= gone_after("room"):
+                    due.append((name, entity_id))
+        for key in set(self._room_sensor_waits) - seen:
+            del self._room_sensor_waits[key]
+        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id)
+        if due:
+            sensors = ", ".join(sorted(f"{name} ({entity_id})" for name, entity_id in due))
+            if issue is None or not issue.active or (issue.translation_placeholders or {}).get("sensors") != sensors:
+                async_create_issue(
+                    self.hass,
+                    DOMAIN,
+                    issue_id,
+                    is_fixable=False,
+                    severity=IssueSeverity.WARNING,
+                    translation_key="house_sensor_room",
+                    translation_placeholders={"sensors": sensors},
+                )
+        elif issue is not None:
+            # the sensors the repair lists, read from its text (so a reload keeps them): an active repair goes when none
+            # of them is still gone; an inactive one (after a restart, with its ignore) stays while any sensor is gone
+            listed = set(ROOM_SENSOR_IN_TEXT.findall((issue.translation_placeholders or {}).get("sensors", "")))
+            if not gone_now or (issue.active and not (listed & gone_now)):
+                async_delete_issue(self.hass, DOMAIN, issue_id)
 
     def _return_excess(self, data: DegreeDealerData, now: datetime) -> None:
         """Return above target and the tariff the setback economics are charged with.
@@ -2284,7 +2436,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             test_cap = min(cap, recoverable_depth(window_start, window_end, rate, data.dead_time, after))
             # the first depth that loses money, once the return rise it is charged with is measured: no test from there on
             losing = min((option.depth for option in data.setback_options if option.net < 0), default=None) if data.return_rise_learnt else None
-            if learner.exploring and (test := choose_test_depth(nights, test_cap, losing)) is not None:
+            # a test night is a setback below comfort: only with the night's outdoor temperature (AGENTS.md)
+            if learner.exploring and data.night_outdoor is not None and (test := choose_test_depth(nights, test_cap, losing)) is not None:
                 mode, depth = "test", test
             elif fixed and wished is not None:
                 # the owner's own night temperature, whatever it saves, but not deeper than the house can be

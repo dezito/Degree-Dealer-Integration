@@ -13,7 +13,7 @@ from custom_components.degree_dealer.learning import HouseLearner, RoomLearner, 
 from custom_components.degree_dealer.model import SetbackOption
 from custom_components.degree_dealer.nights import HeatUp, new_night
 
-from .conftest import set_climate, set_plant
+from .conftest import OUTDOOR, set_climate, set_plant
 
 SETBACK = "sensor.degree_dealer_night_setback"
 SWITCH = "switch.degree_dealer_try_setbacks"
@@ -91,6 +91,26 @@ async def test_test_depth_is_fixed_before_the_night_and_kept(hass: HomeAssistant
     state = hass.states.get(SETBACK)
     assert state.state == "unknown"
     assert (state.attributes["mode"], state.attributes["preview_mode"]) == (None, None)
+
+
+async def test_no_test_night_without_the_nights_outdoor_temperature(hass: HomeAssistant, entry, freezer) -> None:
+    # AGENTS.md: without the night's outdoor temperature there is no setback below comfort. No usable humidity
+    # means the mould limit does not raise the minimum either, so the test depth must not be chosen on its own.
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_NIGHT_START: "21:00:00", CONF_NIGHT_END: "07:00:00"})
+    freezer.move_to(_at(10, 18))
+    set_plant(hass, outdoor=0)
+    hass.states.async_remove(OUTDOOR)  # no outdoor temperature, no weather entity either
+    hass.states.async_set("sensor.living_humidity", "unavailable", {"unit_of_measurement": "%"})  # no usable humidity
+    set_climate(hass, "climate.living_trv", 22.0, 22.0, "idle")
+    set_climate(hass, "climate.bath_trv", 22.0, 22.0, "idle")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await _switch(hass, True)
+    await _refresh(hass, entry, freezer, _at(10, 20, 5))  # the depth would be fixed now
+    state = hass.states.get(SETBACK)
+    assert state.attributes["mode"] != "test"
+    assert entry.runtime_data.learner.night_plan is None
+    assert "outdoor_temperature" in entry.runtime_data.data.setback_missing  # the existing reason
 
 
 async def test_no_plan_when_started_in_the_middle_of_the_night(hass: HomeAssistant, entry, freezer) -> None:

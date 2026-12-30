@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "Czujnik temperatury zasilania nie podaje użytecznej wartości",
+      "description": "Encja {entity} nie istnieje, jest wyłączona, niedostępna lub nieznana albo nie podaje temperatury (sprawdź jednostkę). Bez temperatury zasilania Degree Dealer nie znajdzie grzejników, które pozostają zimne, i nie pokaże różnicy między zasilaniem a powrotem. Jeśli zalecenie dotyczy temperatury zasilania, a nie wybrano wartości w polu „Zadana temperatura zasilania”, zniknie ono także. Sprawdź czujnik albo wybierz inny w ustawieniach. Ten komunikat ma charakter wyłącznie informacyjny; znika, gdy czujnik znów działa."
+    },
+    "house_sensor_return": {
+      "title": "Czujnik temperatury powrotu nie podaje użytecznej wartości",
+      "description": "Encja {entity} nie istnieje, jest wyłączona, niedostępna lub nieznana albo nie podaje temperatury (sprawdź jednostkę). Bez temperatury powrotu Degree Dealer nie pokaże różnicy między zasilaniem a powrotem, a „Powrót powyżej celu” pojawi się tylko wtedy, gdy taryfa powrotu poda roczną temperaturę powrotu. Jeśli Degree Dealer dostosowuje limit powrotu, przestaje to robić, a zalecenie dotyczące limitu może zniknąć. Sprawdź czujnik albo wybierz inny w ustawieniach. Ten komunikat ma charakter wyłącznie informacyjny; znika, gdy czujnik znów działa."
+    },
+    "house_sensor_outdoor": {
+      "title": "Czujnik temperatury zewnętrznej nie podaje użytecznej wartości",
+      "description": "Encja {entity} nie istnieje, jest wyłączona, niedostępna lub nieznana albo nie podaje temperatury (sprawdź jednostkę). Jeśli również żadna encja pogody nie podaje temperatury zewnętrznej, oszacowanie strat ciepła nie otrzymuje nowych dni, a nowe noce obniża się poniżej temperatury komfortu tylko przy prognozie pogody. Sprawdź czujnik albo wybierz inny lub encję pogody w ustawieniach. Ten komunikat ma charakter wyłącznie informacyjny; znika, gdy czujnik znów działa."
+    },
+    "house_sensor_room": {
+      "title": "Czujnik temperatury pomieszczenia nie daje użytecznej wartości",
+      "description": "Te czujniki pomieszczeń nie podają użytecznej temperatury (brak, wyłączone, niedostępne lub nieznane, nie podają liczby albo używają jednostki, która nie jest temperaturą): {sensors}. Pomieszczenie używa pozostałych czujników, dopóki działają. Gdy nie zostanie żaden, Degree Dealer używa temperatury z termostatu, ale nie dostraja pomieszczenia według niej. Jeśli i jej brak, pomieszczenie nie ma temperatury. Termostat nadal podąża za planem, jeśli Degree Dealer nim steruje. Sprawdź czujniki albo wybierz inne w ustawieniach. Ta wiadomość ma charakter informacyjny; znika, gdy czujniki znów działają."
+    },
+    "house_sensor_reference": {
+      "title": "Zadana temperatura zasilania nie daje użytecznej wartości",
+      "description": "Encja {entity}: brak wartości, jest wyłączona, niedostępna lub nieznana, nie podaje liczby albo używa jednostki, która nie jest temperaturą. Degree Dealer używa zamiast tego zmierzonej temperatury zasilania, gdy doradza w sprawie temperatury zasilania. Bez zmierzonej temperatury zasilania porady ustają. Sprawdź czujnik albo wybierz inny w ustawieniach. Ta wiadomość ma charakter informacyjny; znika, gdy czujnik znów działa."
+    },
+    "house_sensor_limit": {
+      "title": "Czujnik granicy powrotu nie daje użytecznej wartości",
+      "description": "Encja {entity}: brak wartości, jest wyłączona, niedostępna lub nieznana, nie podaje liczby albo używa jednostki, która nie jest temperaturą. Degree Dealer używa zamiast tego zmierzonej temperatury powrotu, gdy doradza w sprawie granicy powrotu. Sprawdź czujnik albo wybierz inny w ustawieniach. Ta wiadomość ma charakter informacyjny; znika, gdy czujnik znów działa."
+    },
+    "house_sensor_meter": {
+      "title": "Licznik ciepła nie podaje użytecznej wartości",
+      "description": "Encja {entity} nie istnieje, jest wyłączona, niedostępna lub nieznana, nie podaje liczby albo używa jednostki, której nie da się odczytać. Dni bez wartości licznika nie wchodzą do szacowania strat ciepła ani oszczędności; to, czego Degree Dealer już się nauczył, zostaje. Sprawdź licznik albo wybierz inny w ustawieniach. Licznik paliwa (m³, litry, kg) wymaga też ustawienia „Ciepło z jednostki na liczniku”. Ten komunikat ma charakter wyłącznie informacyjny; znika, gdy licznik znów działa."
+    },
     "dashboard_saved_copy_old": {
       "title": "Zapisany pulpit Degree Dealer używa starych kart",
       "description": "Pulpit Degree Dealer używa teraz własnych kart. Pulpit zapisany w Home Assistant nadal używa starych wbudowanych kart i ta zapisana kopia jest pokazywana zamiast nowego pulpitu. Aby otrzymać nowy pulpit: otwórz pulpit Degree Dealer, wybierz **Edytuj**, następnie trzy kropki (⋮) i **Edytor surowej konfiguracji**. Usuń wszystko i zapisz: ponownie pokaże się wygenerowany pulpit. Możesz też nacisnąć przycisk **Resetuj pulpit** na urządzeniu Degree Dealer (**Ustawienia** → **Urządzenia oraz usługi** → Degree Dealer): działa to tak samo. Naprawa zniknie, gdy zapisana kopia będzie używać nowych kart."

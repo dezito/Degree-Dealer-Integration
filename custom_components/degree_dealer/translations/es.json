@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "El sensor de temperatura de impulsión no da un valor utilizable",
+      "description": "{entity} falta, está desactivado, no disponible o desconocido, o no da una temperatura (comprueba su unidad). Sin temperatura de impulsión, Degree Dealer no puede encontrar radiadores que se quedan fríos ni mostrar la diferencia entre impulsión y retorno. Si el consejo es sobre la temperatura de impulsión y no se ha elegido una «Referencia de temperatura de impulsión», ese consejo también desaparece. Comprueba el sensor o elige otro en los ajustes. Este aviso es solo informativo; desaparece cuando el sensor vuelve a funcionar."
+    },
+    "house_sensor_return": {
+      "title": "El sensor de temperatura de retorno no da un valor utilizable",
+      "description": "{entity} falta, está desactivado, no disponible o desconocido, o no da una temperatura (comprueba su unidad). Sin temperatura de retorno, Degree Dealer no puede mostrar la diferencia entre impulsión y retorno, y «Retorno por encima del objetivo» solo se muestra si una tarifa de retorno da el retorno del año. Si Degree Dealer ajusta un límite de retorno, deja de hacerlo, y el consejo sobre el límite puede desaparecer. Comprueba el sensor o elige otro en los ajustes. Este aviso es solo informativo; desaparece cuando el sensor vuelve a funcionar."
+    },
+    "house_sensor_outdoor": {
+      "title": "El sensor de temperatura exterior no da un valor utilizable",
+      "description": "{entity} falta, está desactivado, no disponible o desconocido, o no da una temperatura (comprueba su unidad). Si ninguna entidad de tiempo da tampoco una temperatura exterior, la estimación de pérdidas de calor no recibe días nuevos, y las noches nuevas solo se rebajan por debajo de la temperatura de confort con una previsión meteorológica. Comprueba el sensor o elige otro o una entidad de tiempo en los ajustes. Este aviso es solo informativo; desaparece cuando el sensor vuelve a funcionar."
+    },
+    "house_sensor_room": {
+      "title": "Un sensor de temperatura de habitación no da un valor utilizable",
+      "description": "Estos sensores de habitación no dan una temperatura utilizable (faltan, están desactivados, no disponibles o desconocidos, no dan un número o usan una unidad que no es de temperatura): {sensors}. Una habitación usa sus otros sensores mientras funcionan. Si no queda ninguno, Degree Dealer usa la temperatura propia del termostato, pero no ajusta la habitación con ella. Si tampoco está, la habitación no tiene temperatura. El termostato sigue el plan si Degree Dealer lo controla. Comprueba los sensores o elige otros en la configuración. Este aviso es solo informativo; desaparece cuando los sensores vuelvan a funcionar."
+    },
+    "house_sensor_reference": {
+      "title": "La referencia de temperatura de impulsión no da un valor utilizable",
+      "description": "{entity} falta, está desactivado, no disponible o desconocido, no da un número o usa una unidad que no es de temperatura. Degree Dealer usa en su lugar la temperatura de impulsión medida cuando aconseja sobre la temperatura de impulsión. Sin temperatura de impulsión medida, el consejo se detiene. Comprueba el sensor o elige otro en la configuración. Este aviso es solo informativo; desaparece cuando el sensor vuelva a funcionar."
+    },
+    "house_sensor_limit": {
+      "title": "El sensor del límite de retorno no da un valor utilizable",
+      "description": "{entity} falta, está desactivado, no disponible o desconocido, no da un número o usa una unidad que no es de temperatura. Degree Dealer usa en su lugar la temperatura de retorno medida cuando aconseja sobre el límite de retorno. Comprueba el sensor o elige otro en la configuración. Este aviso es solo informativo; desaparece cuando el sensor vuelva a funcionar."
+    },
+    "house_sensor_meter": {
+      "title": "El contador de calor no da un valor utilizable",
+      "description": "{entity} falta, está desactivado, no disponible o desconocido, no da un número o usa una unidad que no se puede leer. Los días sin valores del contador no cuentan en la estimación de pérdidas de calor ni en el ahorro; lo ya aprendido se mantiene. Comprueba el contador o elige otro en los ajustes. Un contador de combustible (m³, litros, kg) también necesita «Calor por unidad del contador». Este aviso es solo informativo; desaparece cuando el contador vuelve a funcionar."
+    },
     "dashboard_saved_copy_old": {
       "title": "El panel de Degree Dealer guardado usa tarjetas antiguas",
       "description": "El panel de Degree Dealer ahora usa sus propias tarjetas. El panel que guardaste en Home Assistant sigue usando las tarjetas integradas antiguas, y esa copia guardada se muestra en lugar del nuevo panel. Para obtener el nuevo panel: abre el panel de Degree Dealer, elige **Editar**, luego los tres puntos (⋮) y **Editor de configuración sin procesar**. Borra todo y guarda: se vuelve a mostrar el panel generado. O pulsa el botón **Restablecer panel** del dispositivo de Degree Dealer (**Ajustes** → **Dispositivos y servicios** → Degree Dealer): hace lo mismo. La reparación desaparece cuando la copia guardada usa las nuevas tarjetas."

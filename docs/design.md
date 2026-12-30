@@ -121,8 +121,11 @@ interval before it are read in the new unit by a replay). And
 `unit_at` gives the one of a state's `last_updated`, so a replay after the unit system changed
 does not read the old states in the new unit, and a thermostat that has not written its state
 since the change is still read in the old one. Before the first unit noted that one counts (a
-change before Degree Dealer was installed is not known). A value without a temperature unit is
-read as °C, as before units were read. Degree Dealer's own temperatures are in °C (Home
+change before Degree Dealer was installed is not known). A value without a unit is read as °C, as before units were
+read. A unit that is no temperature (W, %, …) gives no value at all (`temperature_units.temperature_unit`: °C, °F and K
+and their common spellings count, "C" as Celsius, "º" and "˚" as degree signs); a supply or return sensor has no
+fallback (a repair), the outdoor sensor gives way to a weather entity, and the room sensor, supply reference and return
+limit fall back as if they gave none. Degree Dealer's own temperatures are in °C (Home
 Assistant shows its sensors in the system's unit). The three differences (the night's depth,
 the cooling and the return above target) are in K with the device class `temperature_delta`,
 which Home Assistant does not convert by itself: in a house in °F they are suggested in °F
@@ -852,7 +855,7 @@ once after a change by the user.
 - **Night temperature**: with the control on, `_plan_night` fixes the depth down to the weekly plan's night
   temperature (`night_mode` `plan`, the plan's mode is then `plan`), limited by the time the night leaves to heat up
   again, 1 K while the heat-up rate is not learnt, `comfort_cap`, and no setback without an outdoor temperature. A night that has started
-  without a plan gets this one from then on; `economy` picks the best depth within it. Test nights go before both. Without the control the depth is economic only.
+  without a plan gets this one from then on; `economy` picks the best depth within it. Test nights go before both, and only with the night's outdoor temperature (`coordinator._night_choice`). A night already running keeps its plan. Without the control the depth is economic only.
 - **Heat-up in steps** from `recovery_start`; the end of the night (without Preheat: `warm_at`, or an earlier change
   of the weekly plan) always gives the full target. The
   learnt heat-up rate follows the slower heat-up, so later starts move earlier.
@@ -1025,7 +1028,9 @@ JSON in `<config>/degree_dealer_debug`, the 5 newest per entry, removed with the
 never friendly names. Room names are replaced as in the diagnostics; motion and presence entities and the extra heat
 sources are left out, since they tell who is home. The recorder is read, its states turned into rows and redacted in the
 recorder's executor, the file written in Home Assistant's; only the diagnostics are gathered in the event loop. A recorder
-error still gives a file (history `error`). The button is for administrators. The view serves only names of the export's
+error still gives a file (history `error`). The notification also links a new GitHub issue (`issue_link`, form
+`.github/ISSUE_TEMPLATE/bug_report.yml`) prefilled with the integration's version, Home Assistant's version and the heat
+source type only; the file is not in that link and nothing is sent. The button is for administrators. The view serves only names of the export's
 own pattern, to an administrator or a signed link: the notification's link carries the session of who pressed for an
 hour (the websocket connection's or the request's refresh token, read by `_session_token`), and every user sees
 notifications, so the text says anyone who sees it can use it. Pressed by an automation (no session; the content user
@@ -1059,6 +1064,44 @@ replay Home Assistant's own downtime looks like hours in which nothing moved.
   Without its highest day the week must still be over the limit: an outage books all its heat on one day.
 - Extra heat drops the running measurements and pauses the regulation and the comfort samples, never the
   mould mean.
+
+### House sensors gone (`house_sensors.py`)
+
+Pure logic, information only: a repair per chosen sensor kind (`house_sensor_supply`, `_return`, `_outdoor`, `_meter`),
+judged in `coordinator._update_house_sensor_issues` every update, with UTC times. Not one of the problems on the dashboard,
+because those are per room or house-wide and the house-wide ones raise no repair. Nothing is controlled by it.
+
+- *Gone*: no state (removed, renamed or disabled), unavailable or unknown, a state that is no finite number (nan and inf
+  are no value, as in `coordinator._number`). For the heat meter also a unit that cannot be read (a fuel meter without
+  heat per unit). A supply, return or outdoor temperature whose unit is no temperature (W, %, …) is gone as well (the outdoor one
+  gives way to a weather entity); °F and K are converted, a missing unit is °C.
+- *Room sensors* (`house_sensor_room`): one repair for all rooms, listing `Room (sensor)` for each sensor gone for 2 hours.
+  Every room counts, also one excluded from the supply and return advice (`ROOM_EXCLUDE` only keeps it out of that advice).
+  Each sensor has its own wait in memory. While one waits the repair is kept, so its ignore stays; a change in the listed
+  sensors re-creates it with the same ignore (Home Assistant keeps it). An active repair whose listed sensors all work
+  again is deleted; an inactive one (after a restart, with its ignore) is kept while any sensor is still gone.
+  What is used instead, in `_trusted` terms: the room's other sensors; else the thermostat's own temperature, which
+  the regulation never uses for fine-tuning (a climate source is not trusted); else no temperature. The room stays
+  controlled by the plan; only the fine-tuning by room temperature pauses.
+- *Supply reference* and *return limit* (`house_sensor_reference`, `house_sensor_limit`): judged only in their control
+  mode and only when the option is a sensor (a number entity gets no repair); instead of them the measured supply or
+  return temperature is used. Without a measured supply temperature the supply advice stops (`advise_supply` returns
+  None without a base; district heating requires the supply sensor, other sources do not).
+- Temperatures: the wait is 2 hours, in memory only. It starts at the first update of the run that sees the fault, so a
+  restart starts it again (a short outage across a restart does not raise a repair).
+- Heat meter: the wait is 36 hours, stored in the learning store as `{"meter": [entity_id, seconds]}`. The stored seconds
+  are the fault time observed by the runs: each update that sees the fault adds the time since the previous update of the
+  run (0 at the first update of a run), so time with Home Assistant off never counts. The repair also needs 2 hours seen in
+  the current run. A stored entry that does not fit (not a list of an entity text and a finite number ≥ 0) is dropped.
+- While a fault waits, the repair is neither created nor deleted, so one raised before a restart keeps its ignore.
+  It is deleted when the sensor gives values again, when the sensor is changed (the old name goes at once), when the sensor
+  is no longer chosen, or when the meter's daily statistic is read.
+- Outdoor is no fault while the weather entity gives a usable temperature (the house takes that instead).
+- The meter's state is not read while its daily statistic is (the statistic gives the days).
+- The learning history replay keeps the stored meter fault time.
+- Errors in this check are logged and do not stop the update or the thermostat control.
+- Limits: a sensor that stops but keeps its last value is not reported, and a steady value is not a fault.
+- The repair is not deleted on unload, like the other repairs; it is deleted on removal of the entry.
 
 ## Phases
 

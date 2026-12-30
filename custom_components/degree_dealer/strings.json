@@ -853,6 +853,34 @@
     }
   },
   "issues": {
+    "house_sensor_supply": {
+      "title": "The supply temperature sensor gives no usable value",
+      "description": "{entity} is missing, disabled, unavailable or unknown, or gives no temperature (check its unit). Without a supply temperature Degree Dealer cannot find radiators that stay cold, or show the difference between supply and return. If Degree Dealer advises on the supply temperature and no “Supply temperature reference” is chosen, that advice stops too. Check the sensor, or choose another one in the settings. This message is only for information; it goes away when the sensor works again."
+    },
+    "house_sensor_return": {
+      "title": "The return temperature sensor gives no usable value",
+      "description": "{entity} is missing, disabled, unavailable or unknown, or gives no temperature (check its unit). Without a return temperature Degree Dealer cannot show the difference between supply and return, and “Return above target” is shown only if a return tariff gives the year's return. If Degree Dealer adjusts a return limit, it stops doing so, and the advice for the limit may stop. Check the sensor, or choose another one in the settings. This message is only for information; it goes away when the sensor works again."
+    },
+    "house_sensor_outdoor": {
+      "title": "The outdoor temperature sensor gives no usable value",
+      "description": "{entity} is missing, disabled, unavailable or unknown, or gives no temperature (check its unit). If no weather entity gives an outdoor temperature either, the heat loss estimate gets no new days, and new nights are set back below the comfort temperature only with a weather forecast. Check the sensor, or choose another one or a weather entity in the settings. This message is only for information; it goes away when the sensor works again."
+    },
+    "house_sensor_room": {
+      "title": "A room temperature sensor gives no usable value",
+      "description": "These room sensors give no usable temperature (missing, disabled, unavailable or unknown, no number, or a unit that is no temperature): {sensors}. A room uses its other sensors while they work. With none left, Degree Dealer uses the thermostat's own temperature, but does not fine-tune the room by it. If that is missing too, the room has no temperature. The thermostat still follows the plan if Degree Dealer controls it. Check the sensors, or choose others in the settings. This message is only for information; it goes away when the sensors work again."
+    },
+    "house_sensor_reference": {
+      "title": "The supply temperature reference gives no usable value",
+      "description": "{entity} is missing, disabled, unavailable or unknown, gives no number, or uses a unit that is no temperature. Degree Dealer uses the measured supply temperature instead when it advises on the supply temperature. Without a measured supply temperature, the advice stops. Check the sensor, or choose another one in the settings. This message is only for information; it goes away when the sensor works again."
+    },
+    "house_sensor_limit": {
+      "title": "The return limit sensor gives no usable value",
+      "description": "{entity} is missing, disabled, unavailable or unknown, gives no number, or uses a unit that is no temperature. Degree Dealer uses the measured return temperature instead when it advises on the return limit. Check the sensor, or choose another one in the settings. This message is only for information; it goes away when the sensor works again."
+    },
+    "house_sensor_meter": {
+      "title": "The heat meter gives no usable value",
+      "description": "{entity} is missing, disabled, unavailable or unknown, gives no number, or uses a unit that cannot be read. Days without meter values are left out of the heat loss estimate and the savings; what is already learnt stays. Check the meter, or choose another one in the settings. A fuel meter (m³, litres, kg) also needs “Heat per unit on the meter”. This message is only for information; it goes away when the meter works again."
+    },
     "dashboard_saved_copy_old": {
       "title": "The saved Degree Dealer dashboard uses old cards",
       "description": "Degree Dealer's dashboard now uses its own cards. The dashboard you saved in Home Assistant still uses the old built-in cards, and that saved copy is shown instead of the new dashboard. To get the new dashboard, open the Degree Dealer dashboard, choose **Edit**, then the three dots (⋮) and **Raw configuration editor**. Delete everything and save: the generated dashboard is shown again. Or press the **Reset dashboard** button on Degree Dealer's device (**Settings** → **Devices & services** → Degree Dealer): it does the same. This repair goes away when the saved copy uses the new cards."

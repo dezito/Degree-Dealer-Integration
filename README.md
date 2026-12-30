@@ -210,7 +210,7 @@ with your own supply, return and outdoor sensors as options.
 | Mould risk | Relative humidity (%) at the coldest surface (an outer corner) of the most humid room, as a mean over about a day: the room's water vapour at outdoor + factor × (room − outdoor), the factor being the *Temperature factor of the coldest surface* setting (0.7, the building code minimum). Attributes `level` (`ok` below 70 %, `elevated`, `high` from 80 %, where mould can grow), `room`, `night_min_temperature` and `night_min_room` (the lowest room temperature for the coming night of the room with the least to spare, and that room: the lowest at which the day's mean at its coldest surface, with the night in it, stays below 80 % and the night itself below 90 %, at the night's forecast outdoor temperature, else 3 °C below the colder of the evening's and the day's mean; only heated rooms with a humidity sensor and a thermostat count (one whose thermostat does not answer counts as at comfort), and until six hours of readings the reading now is used), `min_room_temperature` (what the night setback uses: the setting, raised for mould). Needs a humidity sensor in the room and six hours of readings |
 | Heating problems | How many faults are found now. Attributes `problems` (`kind`: `cold_radiator`, `leaking_valve`, `no_progress`, `slower`, `offline`, `silent` or `battery`, with `room`, `entity_id` and `percent`), `airing` (the humid rooms, and whether the outdoor air is dry enough to help) and `suggestions` (changes by hand the weekly plan could make). See *Faults and hints* |
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
-| Export debug file (button) | Writes the debug file and shows a download link (administrators only, see Support) |
+| Export debug file (button) | Writes the debug file and shows a download link and a link to report the problem on GitHub (administrators only, see Support) |
 | Learn from history (button) | Start over from the recorder history (administrators only, and automations that run by themselves). A room's *Usual temperature* that the history has too few heated hours for (a holiday or summer longer than the recorder keeps) is kept from before |
 | Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. Step by step up: a depth only once the one below was warm again in time, and nothing beyond a depth that left the house cold in the morning in at least half of two or more judged nights (the model's own rule) or (with a learnt return rise) from the first depth the model says loses money. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick). The tests only teach the model: it picks the night's depth itself in half degrees. Only administrators (and automations that run by themselves) can switch it. |
 | Saved by lower temperatures | Estimate of what the lower temperatures (night, away, holiday) have saved this year, less the extra return tariff of heating back up. Attributes `year`, `total` and `months` (the last 24): `kwh`, `cost`, `cost_without`, `saved_cost`, `saved_kwh`, `percent`, `days` (of the meter) and `counted` (days with a known saving), `estimated` (those of them from before the recorded states), `assumed` (those with the rougher estimate, ≈); `history`: the last 60 days, also with `setpoint_mean` (what the thermostats were set to), `setpoint_drop` (how far they were lowered) and `setpoint_assumed` (the usual ones, not that day's) |
@@ -466,6 +466,22 @@ These work without the *Control thermostats* switch, except the suggested change
 - **Slower heat-up**: the median of the last 14 days is at least 25 % lower than in the 45 days before, at
   about the same outdoor temperature and heated up in the same way, with six heat-ups in each.
 - **Thermostat**: no answer for an hour, nothing reported for a day, or a battery entity on its device below 20 %.
+- **House sensor gone**: a chosen supply or return temperature, outdoor temperature or heat meter is missing, disabled,
+  unavailable or unknown, gives no number (nan and inf count as no number), or, for a temperature, uses a unit that is no
+  temperature (W, %, …; `°C`, `°F`, `K` and the common spellings count, a sensor with no unit is °C), or, for the heat
+  meter, uses a unit it cannot read. Such a temperature is read as no value, never as °C. A temperature must be gone for 2 hours; the wait is counted from the first update after Home Assistant starts, so
+  a restart starts it again. The heat meter must be gone for 36 hours, counted only while Degree Dealer runs (time with
+  Home Assistant off does not count), and for at least 2 hours since the last start. The repair names the sensor and what
+  Degree Dealer can no longer do without it. It goes away when the sensor works again, and it stays over a reload like the
+  other repairs. Outdoor is no fault while a weather entity gives a temperature. Not checked: a sensor that stops but keeps its last value, and a heat meter read from its daily statistic.
+  Nothing is controlled by it; not in the list of problems on the dashboard.
+- **Room sensors, supply reference and return limit gone**: the same rules (no value for 2 hours, a unit that is no
+  temperature). One repair lists the room sensors that are gone, as `Room (sensor)`. A room uses its other sensors while
+  they work; with none left Degree Dealer uses the thermostat's own temperature, but does not fine-tune the room by it;
+  without that the room has no temperature. The thermostat still follows the plan if Degree Dealer controls it. The supply
+  reference and the return limit count only in their control mode and only when they are sensors (a number entity gets
+  no message); each repair says that the measured supply or return temperature is used instead, and without a measured
+  supply temperature the supply advice stops. While a message is ignored, a new sensor on the list is not announced.
 - **Extra heat**: 0.6 K in 15 minutes with a closed valve (a stove, the sun) or 8 percentage points more
   humidity (a shower) pauses the room's learning and regulation, until an hour after the room last got
   warmer, at most a day.
@@ -611,6 +627,10 @@ heating plant's sensors, the weather and Degree Dealer's own room thermostats an
 setpoints, the measured temperature and the heating action are kept. Room names are replaced by room_1, room_2 …, also in
 entity ids, and motion and presence sensors and the extra heat sources are left out. The thermostats and windows over the days can still show when
 somebody was at home: look through the file before you share it.
+
+To report a problem, use the link to a new GitHub issue that the same notification shows, or open the [issue form](https://github.com/dezito/Degree-Dealer-Integration/issues/new?template=bug_report.yml) directly. The form opens with the Degree Dealer version, the Home Assistant version and the heat source type filled in. The link contains nothing else, and the integration sends nothing: you attach the debug file yourself, in the field *Debug file*.
+
+GitHub issues are public for everyone, so look through the file first. The file is gzipped JSON. If it holds something you do not want to share, you can edit it: unpack the `.json.gz` with 7-Zip or a similar program to a `.json` file, open that in a text editor, remove or change what you do not want to share, save it, zip it and attach the zip instead. If you leave the file out, say why in the form. Room names are replaced by room_1, room_2 …, but names that are not a room's own are not: a thermostat named after a person, or a town in a weather entity, can still show in the file.
 
 Degree Dealer is free and open source. If it saves you money or time, you can [buy me a coffee](https://buymeacoffee.com/dezito) to support further development. It is entirely optional: bug reports, feedback and stars on GitHub help just as much.
 

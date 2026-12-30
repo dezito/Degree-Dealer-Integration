@@ -34,6 +34,10 @@ TO_REDACT = {
     "heaters", "heater_at", "heater", "unsettled_at", "away_at", "warming", "setpoints", "pause_until", "hand_until",
     # whose phone, and what tells how far away somebody is
     "notify_target", "distance_entity_id",
+    # a room's motion and presence sensors, its extra heat source and the sensor of its energy, the workday sensor (days off)
+    "motion_entity_ids", "heater_entity_id", "heater_meter_entity_id", "workday_entity_id",
+    # filled only while an extra heat source heats the room
+    "backup",
 }
 
 

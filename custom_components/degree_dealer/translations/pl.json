@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Ucz z historii"
       },
+      "export_history": {
+        "name": "Eksportuj historię (CSV)"
+      },
       "export_debug": {
         "name": "Eksportuj plik debugowania"
       },
@@ -931,6 +934,12 @@
     }
   },
   "exceptions": {
+    "export_empty": {
+      "message": "Nie ma jeszcze historii do wyeksportowania: nie zarejestrowano żadnych dni ani nocy."
+    },
+    "export_failed": {
+      "message": "Nie udało się zapisać historii w folderze Home Assistant. Sprawdź wolne miejsce i dziennik."
+    },
     "control_off": {
       "message": "Najpierw włącz Steruj termostatami: Degree Dealer nie steruje teraz termostatami."
     },

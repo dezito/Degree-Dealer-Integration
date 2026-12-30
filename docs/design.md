@@ -1032,9 +1032,27 @@ error still gives a file (history `error`). The notification also links a new Gi
 `.github/ISSUE_TEMPLATE/bug_report.yml`) prefilled with the integration's version, Home Assistant's version and the heat
 source type only; the file is not in that link and nothing is sent. The button is for administrators. The view serves only names of the export's
 own pattern, to an administrator or a signed link: the notification's link carries the session of who pressed for an
-hour (the websocket connection's or the request's refresh token, read by `_session_token`), and every user sees
+hour (the websocket connection's or the request's refresh token, read by `download.session_token`), and every user sees
 notifications, so the text says anyone who sees it can use it. Pressed by an automation (no session; the content user
-would be refused) the notification names the file only. One export of an entry runs at a time.
+would be refused) the notification names the file only. One export of an entry runs at a time. The link, the view's checks
+and the removal are shared with the history files (`download.py`).
+
+### The history as CSV (`history_export.py`)
+
+The columns and the format are described for the user in `docs/history-csv.md`. Two files per export in
+`<config>/degree_dealer_history`, the 5 newest exports per entry, removed with the entry; written all or none.
+
+- Only what is stored: the days (`HouseLearner.days`, `meter_days`, at most `MAX_DAYS`) and the nights (`trim_nights`).
+  Months are not stored. No recorder is read.
+- The costs and savings are the `Day`s that `savings.summary` rounds for the dashboard (`coordinator.saving_days`), so the
+  files and the dashboard cannot disagree. They are kept beside the data, not in it: the diagnostics copy the data.
+- Days without the meter's heat are rows too, with the heat and money empty. Unknown is an empty cell, never 0.
+- English texts give `,` and a decimal point, the others `;` and a decimal comma. The UTC offset is written `UTC+01:00`, as
+  a spreadsheet would work out `+01:00`. Texts that look like a formula get a `'`; the columns of numbers do not.
+- No room names, no presence and no extra heat sources. The setpoints can still show when nobody was home, so the button is
+  for administrators and the notification asks to look first.
+- The data is copied in the event loop, formatted and written in the executor.
+- Export only. The days feed what is learnt about the house, so a file is never read back.
 
 ## An open window (`open_window.py`)
 

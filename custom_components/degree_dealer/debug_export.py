@@ -16,7 +16,7 @@ Only a few attributes are kept (the setpoint and the measured temperature of a t
 temperature): never friendly names or other attributes of other integrations.
 
 The link in the notification is signed with the session of the administrator who pressed: Home Assistant shows a
-notification to every user, so anyone who sees it can use the link while it is valid (LINK_VALID, said in the text).
+notification to every user, so anyone who sees it can use the link while it is valid (download.LINK_VALID, said in the text).
 Pressed by an automation there is no session to sign with: the notification names the file only.
 
 The recorder is read, and its states turned into rows and redacted, in the recorder's executor; the file is written in
@@ -31,18 +31,13 @@ import logging
 import os
 import re
 from datetime import datetime, timedelta
-from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
-from aiohttp import web
-
 from homeassistant.components import persistent_notification
-from homeassistant.components.http import KEY_HASS_USER, HomeAssistantView
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant, State, valid_entity_id
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.http import KEY_HASS
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
@@ -71,6 +66,7 @@ from .const import (
     SOURCE_DISTRICT,
 )
 from .diagnostics import _aliases, async_get_config_entry_diagnostics, redact_room_names
+from .download import KEEP_FILES, FileDownloadView, file_prefix, remove_files, signed_link
 
 if TYPE_CHECKING:
     from .coordinator import DegreeDealerCoordinator
@@ -80,8 +76,6 @@ _LOGGER = logging.getLogger(__name__)
 DEBUG_DIR = f"{DOMAIN}_debug"
 DEBUG_FORMAT = 1
 HISTORY_HOURS = 72
-KEEP_FILES = 5  # per entry
-LINK_VALID = timedelta(hours=1)
 VIEW_URL = f"/api/{DOMAIN}/debug"
 # the repository's issue tracker (manifest.json issue_tracker) and its form (.github/ISSUE_TEMPLATE/bug_report.yml)
 ISSUE_URL = "https://github.com/dezito/Degree-Dealer-Integration/issues/new"
@@ -216,30 +210,13 @@ def _write(folder: str, name: str, prefix: str, data: dict[str, Any]) -> int:
     return os.path.getsize(path)
 
 
-def _remove_files(folder: str, prefix: str) -> None:
-    """Remove every debug file of an entry (blocking)."""
-    if not os.path.isdir(folder):
-        return
-    for file in os.listdir(folder):
-        name = file[:-4] if file.endswith(".tmp") else file
-        if file.startswith(prefix) and _NAME_RE.match(name):
-            os.remove(os.path.join(folder, file))
-    if not os.listdir(folder):
-        os.rmdir(folder)
-
-
 async def async_remove_debug_files(hass: HomeAssistant, entry_id: str) -> None:
     """The entry's debug files hold its rooms' history: they go with the entry."""
     try:
-        await hass.async_add_executor_job(_remove_files, debug_dir(hass), file_prefix(entry_id))
+        await hass.async_add_executor_job(remove_files, debug_dir(hass), file_prefix(entry_id), _NAME_RE)
     except OSError as err:
         _LOGGER.warning("The Degree Dealer debug files could not all be removed from %s (%s)", DEBUG_DIR, type(err).__name__)
     _LOCKS.pop(entry_id, None)
-
-
-def file_prefix(entry_id: str) -> str:
-    """The start of the entry's file names (a part of the entry id, so two entries keep their own files)."""
-    return f"{DOMAIN}_{re.sub(r'[^0-9a-z]', '', entry_id.lower())[:8] or 'entry'}_"
 
 
 async def async_export_debug(hass: HomeAssistant, coordinator: DegreeDealerCoordinator) -> str:
@@ -254,23 +231,6 @@ async def async_export_debug(hass: HomeAssistant, coordinator: DegreeDealerCoord
     return name
 
 
-def _session_token(hass: HomeAssistant) -> str | None:
-    """The refresh token of the administrator who pressed in the UI (websocket) or through the REST API; None for an
-    automation, whose link Home Assistant would sign with its read-only content user (refused by the view), and for an
-    automation a user who is not an administrator set off (its task carries that user's connection)."""
-    from homeassistant.components import websocket_api
-    from homeassistant.components.http import KEY_HASS_REFRESH_TOKEN_ID
-    from homeassistant.helpers.http import current_request
-
-    token_id = None
-    if (connection := websocket_api.current_connection.get()) is not None and connection.refresh_token_id:
-        token_id = connection.refresh_token_id
-    elif (request := current_request.get()) is not None and KEY_HASS_REFRESH_TOKEN_ID in request:
-        token_id = request[KEY_HASS_REFRESH_TOKEN_ID]
-    token = hass.auth.async_get_refresh_token(token_id) if token_id else None
-    return token_id if token is not None and token.user.is_admin else None
-
-
 def issue_link(version: str, ha_version: str, heat_source: str | None) -> str:
     """The GitHub form for a new issue, prefilled with the integration's version, Home Assistant's version and the heat
     source type (only when it is one of HEAT_SOURCES). Nothing else: no names, entity ids, paths or times; the debug file
@@ -281,28 +241,15 @@ def issue_link(version: str, ha_version: str, heat_source: str | None) -> str:
     return f"{ISSUE_URL}?{urlencode(fields)}"
 
 
-def _download_link(hass: HomeAssistant, name: str) -> str | None:
-    """Link to the file signed with the session of who pressed, valid for LINK_VALID; None without one."""
-    try:
-        from homeassistant.components.http.auth import async_sign_path
-
-        if (token := _session_token(hass)) is None:
-            return None
-        return async_sign_path(hass, f"{VIEW_URL}/{name}", LINK_VALID, refresh_token_id=token)
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.debug("No download link for %s: %s", name, err)
-        return None
-
-
 async def async_notify_debug(hass: HomeAssistant, coordinator: DegreeDealerCoordinator, name: str) -> None:
     """Notification with the download link and what the file holds (pressed without a session, by an automation, the
     file is named only)."""
     from .dashboard import dashboard_language, load_texts
 
     texts = await hass.async_add_executor_job(load_texts, dashboard_language(hass.config.language))
-    link = _download_link(hass, name)
+    link = signed_link(hass, f"{VIEW_URL}/{name}")
     file = f"{DEBUG_DIR}/{name}"
-    values = {"file": file, "days": HISTORY_HOURS // 24}  # the texts say the link works for an hour (LINK_VALID)
+    values = {"file": file, "days": HISTORY_HOURS // 24}  # the texts say the link works for an hour (download.LINK_VALID)
     if link:
         download = f'<a href="{link}" target="_blank" download="{name}">⬇️ {name}</a>'
         message = texts["debug_exported"].format(download=download, **values)
@@ -326,23 +273,13 @@ async def async_notify_debug(hass: HomeAssistant, coordinator: DegreeDealerCoord
     )
 
 
-class DebugDownloadView(HomeAssistantView):
+class DebugDownloadView(FileDownloadView):
     """Download of a debug file for an administrator (logged in, or the signed link of the notification)."""
 
     url = VIEW_URL + "/{name}"
     name = f"api:{DOMAIN}:debug"
-    requires_auth = True
+    pattern = _NAME_RE
+    content_type = "application/gzip"
 
-    async def get(self, request: web.Request, name: str) -> web.StreamResponse:
-        hass: HomeAssistant = request.app[KEY_HASS]
-        user = request.get(KEY_HASS_USER)
-        if user is None or not user.is_admin:
-            return web.Response(status=HTTPStatus.UNAUTHORIZED)
-        if not _NAME_RE.match(name):
-            return web.Response(status=HTTPStatus.NOT_FOUND)
-        path = os.path.join(debug_dir(hass), name)
-        if not await hass.async_add_executor_job(os.path.isfile, path):
-            return web.Response(status=HTTPStatus.NOT_FOUND)
-        return web.FileResponse(
-            path, headers={"Content-Disposition": f'attachment; filename="{name}"', "Content-Type": "application/gzip"}
-        )
+    def folder(self, hass: HomeAssistant) -> str:
+        return debug_dir(hass)

@@ -30,7 +30,8 @@ from custom_components.degree_dealer.const import (
     ROOM_MOTION,
     ROOM_PRESENCE,
 )
-from custom_components.degree_dealer.debug_export import LINK_VALID, KEEP_FILES, _write, file_prefix, history_entity_ids
+from custom_components.degree_dealer.debug_export import _write, history_entity_ids
+from custom_components.degree_dealer.download import KEEP_FILES, LINK_VALID, file_prefix
 
 from .conftest import SUPPLY, set_climate, set_plant
 

@@ -158,7 +158,7 @@ The first two pages are short and in plain words; everything behind them is on t
   holiday's end and each room's boost and offset): temperatures and times (the weekly plan, home, away and holiday,
   days off), the control of the heating (thermostats, the night, warm in time, changes by hand and boost, summer,
   windows and valves), one section per room, prices and messages, and advanced (the heating plant, learning, resetting
-  the dashboard). Only
+  the dashboard, the history as CSV, the debug file). Only
   the choice of rooms, sensors and presence entities and the dashboard option itself are left under *Configure*.
 - **Analysis**: the tables, the detailed graphs and the full explanations:
   - *Economy*: the saving with a graph of the cost with and without the lower temperatures, and this year's return
@@ -210,6 +210,7 @@ with your own supply, return and outdoor sensors as options.
 | Mould risk | Relative humidity (%) at the coldest surface (an outer corner) of the most humid room, as a mean over about a day: the room's water vapour at outdoor + factor × (room − outdoor), the factor being the *Temperature factor of the coldest surface* setting (0.7, the building code minimum). Attributes `level` (`ok` below 70 %, `elevated`, `high` from 80 %, where mould can grow), `room`, `night_min_temperature` and `night_min_room` (the lowest room temperature for the coming night of the room with the least to spare, and that room: the lowest at which the day's mean at its coldest surface, with the night in it, stays below 80 % and the night itself below 90 %, at the night's forecast outdoor temperature, else 3 °C below the colder of the evening's and the day's mean; only heated rooms with a humidity sensor and a thermostat count (one whose thermostat does not answer counts as at comfort), and until six hours of readings the reading now is used), `min_room_temperature` (what the night setback uses: the setting, raised for mould). Needs a humidity sensor in the room and six hours of readings |
 | Heating problems | How many faults are found now. Attributes `problems` (`kind`: `cold_radiator`, `leaking_valve`, `no_progress`, `slower`, `offline`, `silent` or `battery`, with `room`, `entity_id` and `percent`), `airing` (the humid rooms, and whether the outdoor air is dry enough to help) and `suggestions` (changes by hand the weekly plan could make). See *Faults and hints* |
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
+| Export history (CSV) (button) | Writes the recorded days and nights to files for a spreadsheet and shows a download link to each (administrators only, see [docs/history-csv.md](docs/history-csv.md)) |
 | Export debug file (button) | Writes the debug file and shows a download link and a link to report the problem on GitHub (administrators only, see Support) |
 | Learn from history (button) | Start over from the recorder history (administrators only, and automations that run by themselves). A room's *Usual temperature* that the history has too few heated hours for (a holiday or summer longer than the recorder keeps) is kept from before |
 | Try setbacks (switch) | Try 1, 2 and 3 K, three nights each, so the setback is learnt from real nights; then the model picks again. Step by step up: a depth only once the one below was warm again in time, and nothing beyond a depth that left the house cold in the morning in at least half of two or more judged nights (the model's own rule) or (with a learnt return rise) from the first depth the model says loses money. A test must leave two hours to cool before heating starts, and until the heat-up rate is learnt the setback is at most 1 K (also the model's pick). The tests only teach the model: it picks the night's depth itself in half degrees. Only administrators (and automations that run by themselves) can switch it. |
@@ -607,6 +608,14 @@ three hours is not used. It ends only when the coldest reading is a degree above
 not switch back and forth. A holiday is not changed, and no early stop runs during a cold spell.
 The night's plan shows `cap_reason` (`cold_snap` when the cold spell is the lowest cap) and `cold_setback`.
 A night that is already running keeps its depth. The setback is still learnt from the nights as they were.
+
+## The history in a spreadsheet
+
+**Export history (CSV)** (a button on the device; also on the Settings page, Advanced; administrators only) writes what
+Degree Dealer has stored to two CSV files: a row per day for up to about three years (heat, cost, estimated saving and
+temperatures) and a row per recorded night. A notification shows links to download them, valid for an hour. The files are
+also in `degree_dealer_history` in the Home Assistant folder; the 5 newest exports are kept. What every column means, how
+to open the files and an example with the saving per month: [docs/history-csv.md](docs/history-csv.md).
 
 ## AI assistants
 

@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Leren uit de geschiedenis"
       },
+      "export_history": {
+        "name": "Geschiedenis exporteren (CSV)"
+      },
       "export_debug": {
         "name": "Debugbestand exporteren"
       },
@@ -931,6 +934,12 @@
     }
   },
   "exceptions": {
+    "export_empty": {
+      "message": "Er is nog geen geschiedenis om te exporteren: er zijn geen dagen of nachten geregistreerd."
+    },
+    "export_failed": {
+      "message": "De geschiedenis kon niet naar de Home Assistant-map worden geschreven. Controleer de vrije ruimte en het logboek."
+    },
     "control_off": {
       "message": "Zet eerst Thermostaten bedienen aan: Degree Dealer bedient de thermostaten nu niet."
     },

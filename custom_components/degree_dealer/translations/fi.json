@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Opi historiasta"
       },
+      "export_history": {
+        "name": "Vie historia (CSV)"
+      },
       "export_debug": {
         "name": "Vie vianetsintätiedosto"
       },
@@ -931,6 +934,12 @@
     }
   },
   "exceptions": {
+    "export_empty": {
+      "message": "Vietävää historiaa ei ole vielä: yhtään päivää tai yötä ei ole tallennettu."
+    },
+    "export_failed": {
+      "message": "Historiaa ei voitu kirjoittaa Home Assistantin kansioon. Tarkista vapaa tila ja loki."
+    },
     "control_off": {
       "message": "Kytke ensin päälle Ohjaa termostaatteja: Degree Dealer ei nyt ohjaa termostaatteja."
     },

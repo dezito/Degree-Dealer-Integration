@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Learn from history"
       },
+      "export_history": {
+        "name": "Export history (CSV)"
+      },
       "export_debug": {
         "name": "Export debug file"
       },
@@ -931,6 +934,12 @@
     }
   },
   "exceptions": {
+    "export_empty": {
+      "message": "There is no history to export yet: no days or nights are recorded."
+    },
+    "export_failed": {
+      "message": "The history could not be written to the Home Assistant folder. Check the free space and the log."
+    },
     "control_off": {
       "message": "Turn on Control thermostats first: Degree Dealer does not control the thermostats now."
     },

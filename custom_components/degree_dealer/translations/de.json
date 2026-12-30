@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Aus Verlauf lernen"
       },
+      "export_history": {
+        "name": "Verlauf exportieren (CSV)"
+      },
       "export_debug": {
         "name": "Debug-Datei exportieren"
       },
@@ -931,6 +934,12 @@
     }
   },
   "exceptions": {
+    "export_empty": {
+      "message": "Es gibt noch keinen Verlauf zum Exportieren: Es sind keine Tage oder Nächte aufgezeichnet."
+    },
+    "export_failed": {
+      "message": "Der Verlauf konnte nicht in den Home-Assistant-Ordner geschrieben werden. Prüfe den freien Speicherplatz und das Protokoll."
+    },
     "control_off": {
       "message": "Schalte zuerst Thermostate steuern ein: Degree Dealer steuert die Thermostate gerade nicht."
     },

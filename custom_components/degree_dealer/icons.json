@@ -4,6 +4,9 @@
       "learn_from_history": {
         "default": "mdi:history"
       },
+      "export_history": {
+        "default": "mdi:file-delimited"
+      },
       "export_debug": {
         "default": "mdi:bug"
       },

@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Lær fra historikk"
       },
+      "export_history": {
+        "name": "Eksporter historikk (CSV)"
+      },
       "export_debug": {
         "name": "Eksporter feilsøkingsfil"
       },
@@ -931,6 +934,12 @@
     }
   },
   "exceptions": {
+    "export_empty": {
+      "message": "Det er ingen historikk å eksportere ennå: ingen dager eller netter er registrert."
+    },
+    "export_failed": {
+      "message": "Historikken kunne ikke skrives til Home Assistant-mappen. Sjekk ledig plass og loggen."
+    },
     "control_off": {
       "message": "Slå på Styr termostatene først: Degree Dealer styrer ikke termostatene nå."
     },

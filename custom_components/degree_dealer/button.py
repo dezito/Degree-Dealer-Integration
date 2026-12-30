@@ -1,4 +1,4 @@
-"""Buttons: start over from the recorder history, export a debug file, and drop the edits made to the dashboard."""
+"""Buttons: start over from the recorder history, export the history or a debug file, and drop the edits made to the dashboard."""
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
@@ -11,6 +11,7 @@ from .const import CONF_DASHBOARD
 from .dashboard import async_reset_dashboard
 from .debug_export import async_export_debug, async_notify_debug
 from .entity import DegreeDealerAdminEntity
+from .history_export import async_export_history, async_notify_history
 
 # the entities read the coordinator's data and change only the integration's own settings
 PARALLEL_UPDATES = 0
@@ -19,7 +20,11 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(
     hass: HomeAssistant, entry: DegreeDealerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    entities: list[ButtonEntity] = [LearnFromHistoryButton(entry.runtime_data), ExportDebugButton(entry.runtime_data)]
+    entities: list[ButtonEntity] = [
+        LearnFromHistoryButton(entry.runtime_data),
+        ExportHistoryButton(entry.runtime_data),
+        ExportDebugButton(entry.runtime_data),
+    ]
     if entry.runtime_data.options[CONF_DASHBOARD]:
         entities.append(ResetDashboardButton(entry.runtime_data))
     async_add_entities(entities)
@@ -55,6 +60,21 @@ class ExportDebugButton(DegreeDealerAdminEntity, ButtonEntity):
         await self._async_require_admin()
         name = await async_export_debug(self.hass, self.coordinator)
         await async_notify_debug(self.hass, self.coordinator, name)
+
+
+class ExportHistoryButton(DegreeDealerAdminEntity, ButtonEntity):
+    """Write the days and the nights as CSV files for a spreadsheet and show a download link (administrators only: the
+    history tells when the house was kept cold)."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(coordinator, "export_history")
+
+    async def async_press(self) -> None:
+        await self._async_require_admin()
+        files = await async_export_history(self.hass, self.coordinator)
+        await async_notify_history(self.hass, self.coordinator, files)
 
 
 class ResetDashboardButton(DegreeDealerAdminEntity, ButtonEntity):

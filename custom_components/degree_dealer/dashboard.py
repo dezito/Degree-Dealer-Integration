@@ -725,6 +725,7 @@ SETTINGS_GROUPS = (
                 ),
             ),
             ("section_dashboard", "mdi:view-dashboard-edit", "easy_dashboard", (("button", "reset_dashboard"),)),
+            ("section_export", "mdi:file-delimited", "easy_export", (("button", "export_history"),)),
             ("section_debug", "mdi:bug", "easy_debug", (("button", "export_debug"),)),
         ),
     ),

@@ -128,7 +128,7 @@ from .learning import DROP_SETPOINT_MIN, HEATER_SHARE_MAX, HEATING_LIMIT, HouseL
 from .openings import OpeningMemory
 from .outlook import HOURS as OUTLOOK_HOURS
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, plausible_humidity, room_mould
-from .savings import FROST_MAX, SLOW_TIME_CONSTANT, TYPICAL_TIME_CONSTANT, Lowering, house_lowering, metered, rough_day, saved_days, summary
+from .savings import FROST_MAX, SLOW_TIME_CONSTANT, TYPICAL_TIME_CONSTANT, Day, Lowering, house_lowering, metered, rough_day, saved_days, summary
 from .solar import (
     SENSOR_STUCK,
     WEATHER_STALE,
@@ -680,6 +680,9 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         self._open_windows: dict[str, OpenWindow] = {}
         self._usual_known: Any = None  # what _usual_days was worked out from
         self._usual_days: dict[tuple[date, float], dict[str, float] | None] = {}
+        # the heat price and every metered day data.savings is made from, unrounded (history_export.py); not in the
+        # data: up to three years of days, which the diagnostics would copy
+        self.saving_days: tuple[float, list[Day]] = (0.0, [])
         # while history is replayed into a new learner, the live samples are not learnt
         self.history_running = False
         # house sensor repairs (_update_house_sensor_issues), memory only: a temperature's wait (kind -> entity, UTC start)
@@ -1981,6 +1984,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         (savings.py), with the heat loss coefficient, the prices and the tariff in use now."""
         options, learner = self.options, self.learner
         price, lag = heat_price(options), int(options[CONF_METER_LAG])
+        self.saving_days = (price, [])
         inputs = SetbackInputs(
             comfort=0.0,
             outdoor=0.0,
@@ -2036,6 +2040,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 if indoor is not None:
                     item = rough_day(item.day, item.kwh, item.outdoor, indoor, lowering, data.ua, base, data.time_constant, price, inputs, missing) or item
             shown.append(replace(item, setpoint_mean=setpoint, setpoint_drop=drop, setpoint_assumed=guessed and setpoint is not None))
+        self.saving_days = (price, shown)
         data.savings = summary(shown, price, now.date())
 
     def _usual_rooms(self, time_constant: float | None) -> tuple[dict[str, float], dict[str, Any], dict[str, float]] | None:

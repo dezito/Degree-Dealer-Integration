@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Apprendi dalla cronologia"
       },
+      "export_history": {
+        "name": "Esporta cronologia (CSV)"
+      },
       "export_debug": {
         "name": "Esporta file di debug"
       },
@@ -931,6 +934,12 @@
     }
   },
   "exceptions": {
+    "export_empty": {
+      "message": "Non c’è ancora una cronologia da esportare: nessun giorno o notte registrati."
+    },
+    "export_failed": {
+      "message": "Impossibile scrivere la cronologia nella cartella di Home Assistant. Controlla lo spazio libero e il registro."
+    },
     "control_off": {
       "message": "Attiva prima Controlla i termostati: ora Degree Dealer non controlla i termostati."
     },

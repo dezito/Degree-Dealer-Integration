@@ -50,6 +50,7 @@ from .coordinator import HOUSE_SENSOR_ISSUES, PROBLEM_ISSUES, DegreeDealerCoordi
 from .dashboard import async_remove_dashboard, async_setup_dashboard
 from .dashboard_repair import async_clear_saved_copy_issue
 from .debug_export import DebugDownloadView, async_remove_debug_files
+from .history_export import HistoryDownloadView, async_remove_history_files
 from .heater_control import ISSUE_STUCK, heater_rooms
 from .plant_control import plant_entity
 from .valves import room_valves
@@ -101,6 +102,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     )
     if getattr(hass, "http", None) is not None:
         hass.http.register_view(DebugDownloadView())
+        hass.http.register_view(HistoryDownloadView())
     return True
 
 
@@ -204,7 +206,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry) -> None:
-    """Delete what was learnt about the house, the edited dashboard and the debug files together with the entry."""
+    """Delete what was learnt about the house, the edited dashboard and the exported files together with the entry."""
     if async_unregister_llm_api is not None:
         # the AI tools go when the last entry is removed (not on unload: a conversation agent may still tick them).
         # Guarded: a failure here must not skip the release of the thermostats below.
@@ -230,6 +232,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: DegreeDealerConfigEntry
         async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
     await async_remove_dashboard(hass, entry.entry_id)
     await async_remove_debug_files(hass, entry.entry_id)
+    await async_remove_history_files(hass, entry.entry_id)
 
 
 async def _async_options_changed(hass: HomeAssistant, entry: DegreeDealerConfigEntry) -> None:

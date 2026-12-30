@@ -387,6 +387,9 @@
       "learn_from_history": {
         "name": "Apprendre à partir de l’historique"
       },
+      "export_history": {
+        "name": "Exporter l’historique (CSV)"
+      },
       "export_debug": {
         "name": "Exporter le fichier de débogage"
       },
@@ -931,6 +934,12 @@
     }
   },
   "exceptions": {
+    "export_empty": {
+      "message": "Il n’y a pas encore d’historique à exporter : aucun jour ni aucune nuit n’est enregistré."
+    },
+    "export_failed": {
+      "message": "L’historique n’a pas pu être écrit dans le dossier de Home Assistant. Vérifiez l’espace libre et le journal."
+    },
     "control_off": {
       "message": "Activez d’abord Commander les thermostats: Degree Dealer ne commande pas les thermostats actuellement."
     },

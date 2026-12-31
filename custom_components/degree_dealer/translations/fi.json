@@ -437,6 +437,9 @@
       "problems": {
         "name": "Lämmitysongelmat"
       },
+      "suggestions": {
+        "name": "Ehdotukset"
+      },
       "weekly_plan": {
         "name": "Viikkosuunnitelma",
         "state": {

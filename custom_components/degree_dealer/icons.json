@@ -273,6 +273,9 @@
       "problems": {
         "default": "mdi:radiator-disabled"
       },
+      "suggestions": {
+        "default": "mdi:lightbulb-on-outline"
+      },
       "weekly_plan": {
         "default": "mdi:calendar-week"
       },

@@ -15,6 +15,7 @@ import re
 from statistics import median
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.components.weather.const import (
     ATTR_FORECAST_TEMP,
     ATTR_FORECAST_TIME,
@@ -74,6 +75,8 @@ from .const import (
     CONF_TARGET_RETURN,
     CONF_RETURN_TARIFF,
     CONF_SUN,
+    CONF_SUMMER_STOP,
+    CONF_SUMMER_TEMPERATURE,
     CONF_WEATHER,
     CONTROL_RETURN,
     CONTROL_SUPPLY,
@@ -129,6 +132,7 @@ from .openings import OpeningMemory
 from .outlook import HOURS as OUTLOOK_HOURS
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, plausible_humidity, room_mould
 from .savings import FROST_MAX, SLOW_TIME_CONSTANT, TYPICAL_TIME_CONSTANT, Day, Lowering, house_lowering, metered, rough_day, saved_days, summary
+from .suggestions import build as build_suggestions, heating_needed as suggestion_heating
 from .solar import (
     SENSOR_STUCK,
     WEATHER_STALE,
@@ -182,6 +186,7 @@ from .nights import (
     comfort_cap,
     depth_cap,
     depth_counts,
+    finished_tests,
     two_stage_in_use,
     heat_up_rate_at,
     learnt_heat_up,
@@ -400,6 +405,9 @@ class RoomReading:
     opened_at: datetime | None = None
     # the sensors the temperature came from (RoomLearner.detect_drop)
     temperature_sources: list[str] = field(default_factory=list)
+    # the highest minus the lowest of the room's own temperature sensors that answer (K), None with fewer than two
+    # (the thermostats standing in for none are left out: a sensor is what the suggestion asks to remove)
+    temperature_spread: float | None = None
     last_motion: datetime | None = None
     humidity: float | None = None
     # every thermostat that answers is off: the room is not heated, so not set back
@@ -567,6 +575,8 @@ class DegreeDealerData:
     # by hand the weekly plan could make
     problems: list[dict[str, Any]] = field(default_factory=list)
     suggestions: list[dict[str, Any]] = field(default_factory=list)
+    # what the user could do better, only when the data shows it (suggestions.py): {kind, ...}, the sensor Suggestions
+    improvements: list[dict[str, Any]] = field(default_factory=list)
     unchecked: list[str] = field(default_factory=list)
     heat_loss: HeatLossFit | None = None
     # the fit with the sun (model.fit_heat_loss_sun) and whether the heat loss coefficient is its
@@ -858,7 +868,10 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         await self._async_read_forecast(now)
         # before the calculation, so the heat loss coefficient is chosen on a check of its own days
         await self._async_energy_check(self._heat_loss_input(self.learner))
+        recorded = self._last_night_start()
         data = self.calculate(now)
+        if self.learner.exploring and self._last_night_start() != recorded and self._tests_done(data, now):
+            self._end_tests(data)
         # a day closed by this update's sample: shown now, chosen on at the next update
         if self._energy_check_wanted is not None and await self._async_energy_check(self._energy_check_wanted):
             data.energy_check = self._energy_check
@@ -1042,6 +1055,59 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         await self.async_save()
         self.async_update_listeners()
 
+    def _last_night_start(self) -> str | None:
+        nights = self.learner.nights
+        return nights[-1].get("start") if nights else None
+
+    def _tests_done(self, data: DegreeDealerData, now: datetime) -> bool:
+        """Nothing is left to try within what the owner set (nights.finished_tests): the largest setback, the lowest room
+        temperature and, while Degree Dealer controls the thermostats, the weekly plan's night temperature, which caps every
+        test (_night_choice). Both it and the comfort the night sets back from (the evening's day temperature, as
+        _later_nights shifts it) differ per weekday and on special days: each night of the coming week gets its own cap,
+        and the deepest counts, so a shallow night does not end the tests (a special day beyond the week is not seen).
+        Without a comfort temperature it is not known."""
+        if data.comfort is None:
+            return False
+        options = self.options
+        low, largest = float(options[CONF_MIN_ROOM_TEMP]), float(options[CONF_MAX_SETBACK])
+        window = next_window(now, *night_times(options))
+        base = self._evening_day(window[0])  # the comfort now is the coming night's
+        caps = []
+        for _ in range(7):
+            wished = self._wished_depth(window[0])
+            if wished is None:  # the owner's own thermostats: no plan per night, the comfort now for every night
+                caps.append(depth_cap(data.comfort, low, largest))
+            else:
+                caps.append(min(depth_cap(data.comfort + self._evening_day(window[0]) - base, low, largest), wished))
+            window = next_window(window[1], *night_times(options))
+        return finished_tests(self.learner.nights, max(caps))
+
+    def _evening_day(self, start: datetime) -> float:
+        """The weekly plan's day temperature the evening before a night starts."""
+        return level_at(house_plan(self.options), start - timedelta(minutes=1), self.control.special_days()).day
+
+    def _end_tests(self, data: DegreeDealerData) -> None:
+        """Try setbacks off, once the night just recorded left nothing to try (checked only when a night is recorded, so
+        the owner can switch it on again). The plan is not worked out again: a test fixed for tonight before the night was
+        recorded (a short day between two nights) is kept, as when the owner switches off."""
+        self.learner.exploring = data.exploring = False
+        _LOGGER.info("Trying setbacks is done: switched off")
+        self.entry.async_create_background_task(self.hass, self._async_tests_done(), "degree_dealer tests done")
+
+    async def _async_tests_done(self) -> None:
+        """Stored at once, as the switch is (a restart must not switch it on again), then the owner is told."""
+        from .dashboard import dashboard_language, load_texts
+
+        await self.async_save()
+
+        texts = await self.hass.async_add_executor_job(load_texts, dashboard_language(self.hass.config.language))
+        persistent_notification.async_create(
+            self.hass,
+            texts["tests_done"],
+            title=texts["tests_done_title"],
+            notification_id=f"{DOMAIN}_{self.entry.entry_id}_tests_done",
+        )
+
     async def async_apply_settings(self) -> None:
         """Work everything out again with a setting changed on the dashboard, without a learning sample.
         A night already fixed keeps its plan; new times of the night move its heat-up (_plan_night)."""
@@ -1117,6 +1183,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         reading.heating_off = bool(climates) and not heating
 
         sensors = [(entity_id, value) for entity_id in room.get(ROOM_TEMPERATURES, []) if (value := _celsius(get, entity_id)) is not None]
+        if len(sensors) >= 2:
+            reading.temperature_spread = max(value for _, value in sensors) - min(value for _, value in sensors)
         if not sensors:
             sensors = [
                 (state.entity_id, value)
@@ -1382,6 +1450,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 outdoor=snapshot.outdoor,
                 demand=reading.demand,
                 tau=learner.room(room[ROOM_AREA]).time_constant or learner.time_constant(),
+                spread=reading.temperature_spread,
+                spread_ids=list(room.get(ROOM_TEMPERATURES) or []),
+                # another room heated now: the pipes carry hot water (a room warm with its own valve closed then gets it)
+                heated_elsewhere=any(
+                    other[ROOM_AREA] != room[ROOM_AREA] and seen.demand is not None and seen.demand > comfort_measure.HEATING_DEMAND
+                    for other, seen in snapshot.rooms
+                ),
             )
             # how fast the room cools by itself: a faster fall is a window without a contact, and no saving
             tau = learner.room(room[ROOM_AREA]).time_constant or house_tau
@@ -1936,6 +2011,22 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         elif data.heat_loss:
             data.ua, data.ua_source = data.heat_loss.ua, "learnt"
         data.time_constant = learner.time_constant()
+        thermostat_rooms = [room for room in options[CONF_ROOMS] if room.get(ROOM_CLIMATES)]
+        data.improvements = build_suggestions(
+            data.ua,
+            house_plan(options),
+            heat_price(options),
+            bool(options[CONF_SUMMER_STOP]) and self.control.summer.active,
+            # the weekly plan's temperatures are what the rooms get only while the control sends them to every room
+            self.control.enabled and bool(thermostat_rooms) and len(controlled_rooms(options)) == len(thermostat_rooms),
+            # the heating season: the last week's outdoor mean below the summer stop's temperature (with the switch off too)
+            suggestion_heating(learner.days, now.date(), options.get(CONF_SUMMER_TEMPERATURE)),
+            [
+                (room[ROOM_AREA], status.name, learner.room(room[ROOM_AREA]).comfort["days"], list(room.get(ROOM_TEMPERATURES) or []))
+                for (room, _), status in zip(snapshot.rooms, data.rooms, strict=True)
+            ],
+            now.date(),
+        )
         # a heat-up after the night ran in the morning (the sun, people up): not for one that must be warm by the night's end
         rated = learner.nights if self._heat_after() else [night for night in learner.nights if not night.get("heat_after")]
         heat_up = learnt_heat_up(rated, now)

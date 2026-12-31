@@ -437,6 +437,9 @@
       "problems": {
         "name": "Проблеми опалення"
       },
+      "suggestions": {
+        "name": "Пропозиції"
+      },
       "weekly_plan": {
         "name": "Тижневий план",
         "state": {

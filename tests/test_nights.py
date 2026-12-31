@@ -16,6 +16,7 @@ from custom_components.degree_dealer.nights import (
     depth_cap,
     depth_counts,
     finish_night,
+    finished_tests,
     house_sample,
     learnt_heat_up,
     learnt_return_rise,
@@ -316,6 +317,25 @@ def test_test_depths_go_up_step_by_step_and_stop_at_the_first_limit():
     assert choose_test_depth([_record(1.0)], 3.0, losing=1.5) == 1.0
     assert choose_test_depth([_record(1.0)] * 3 + [_record(2.0)] * 3, 3.0, losing=3.0) is None
     assert choose_test_depth([], 3.0, losing=1.0) is None
+
+
+def test_tests_are_finished_only_when_nothing_is_left_within_the_owners_settings():
+    full = [_record(depth) for depth in (1.0, 2.0, 3.0) for _ in range(3)]
+    assert finished_tests(full, 3.0)
+    assert not finished_tests(full[:-1], 3.0)  # 3 K has two of its three nights
+    assert not finished_tests([], 3.0)
+    # the largest setback (or the lowest room temperature) leaves 3 K out: done after 1 and 2 K
+    assert finished_tests(full[:6], 2.5)
+    assert finished_tests([], 0.5)  # nothing can be tried at all
+    # stopped at a depth that kept missing comfort: nothing deeper, and comfort_cap holds the depth itself back
+    cold = [_record(1.0)] * 3 + [_record(2.0, False), _record(2.0)]
+    assert choose_test_depth(cold, 3.0) == 2.0
+    assert finished_tests(cold, 3.0)
+    # a cold morning among warm ones at 1 K: 2 K still comes
+    assert not finished_tests([_record(1.0)] * 26 + [_record(1.0, False)], 3.0)
+    # a depth that loses money is no end: it may pay on a colder night
+    assert choose_test_depth([_record(1.0)] * 3, 3.0, losing=2.0) is None
+    assert not finished_tests([_record(1.0)] * 3, 3.0)
 
 
 def test_comfort_cap_lowers_below_a_depth_that_keeps_missing():

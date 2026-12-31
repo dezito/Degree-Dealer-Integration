@@ -257,13 +257,14 @@ custom_components/degree_dealer/
 ├── health.py        Pure logic: faults (radiators, valves, slower heating), extra heat, airing, schedule hints, why learning waits
 ├── mould.py         Pure maths: humidity at the coldest surface, mould risk, lowest temperature without mould
 ├── savings.py       Pure logic: what the lower temperatures save, and the cost without them
+├── suggestions.py   Pure logic: suggestions shown only when the data shows them (a degree lower in the day, a room too warm with its valve closed, sensors that disagree)
 ├── earlier.py       Pure logic: the night setback the thermostats had before Degree Dealer, and what it saved
 ├── solar.py         Pure maths: the sun's elevation, the sunshine from the cloud cover or a solar power or irradiance sensor
 ├── nights.py        Night records and the night plan: test depths, cap, recovery start,
 │                    house heat-up rate
 ├── sensor.py        The published sensors
 └── switch.py        Control thermostats, room regulation, the rooms' settings, Try setbacks (test nights at 1, 2 and 3 K,
-                     step by step up)
+                     step by step up, off by itself once nothing is left to try)
 ```
 
 ## Tests

@@ -1147,6 +1147,17 @@ def choose_test_depth(nights: list[dict[str, Any]], cap: float, losing: float | 
     return min(open_depths, key=lambda depth: (counts[depth], depth))
 
 
+def finished_tests(nights: list[dict[str, Any]], cap: float) -> bool:
+    """Nothing is left to try within cap, the deepest setback the owner's own settings allow (the largest setback, the
+    lowest room temperature set and the weekly plan's night temperature, coordinator._tests_done): every depth up to the
+    first limit has its nights, or the tests stopped at a depth that kept missing comfort (comfort_cap holds that depth
+    back, as the coordinator's cap does). Limits that change from night to night are not counted, so the tests are never
+    ended while one could still run: the mould limit, a cold spell, a missing forecast, a depth the model says loses
+    money (it can pay on a colder night) or that the night is too short to heat up from (it follows the night's outdoor
+    temperature), and a heat-up rate not learnt yet. In a house where one of them always holds, the switch stays on."""
+    return choose_test_depth(nights, comfort_cap(nights, cap)) is None
+
+
 # a float a little under a half degree (21.4 - 18.9 = 2.4999999999999982) is that half degree
 HALF_DEGREE_EPSILON = 1e-9  # K
 

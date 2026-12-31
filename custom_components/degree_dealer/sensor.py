@@ -448,6 +448,13 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
             "unchecked": data.unchecked,
         },
     ),
+    # what the user could do better (suggestions.py): how many, and each with its kind, room and numbers (unrecorded)
+    DegreeDealerSensorDescription(
+        key="suggestions",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda data: len(data.improvements),
+        attrs_fn=lambda data: {"suggestions": data.improvements},
+    ),
     DegreeDealerSensorDescription(
         key="comfort",
         native_unit_of_measurement="%",

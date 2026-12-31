@@ -333,7 +333,15 @@ depth must not move during the night:
   more than the night-to-night noise. The tests only teach the model: it picks the night's depth
   itself in half degrees (not capped at the first test limit), and `comfort_cap` steps back half a
   degree below a depth that kept missing comfort. A test depth must leave the house two hours to cool before
-  heating starts; a deeper one is skipped. Until the heat-up rate is learnt from the nights
+  heating starts; a deeper one is skipped. *Try setbacks* turns itself off (user decision) when a night is
+  recorded and nothing is left to try within the largest setback, the configured lowest room temperature and, with
+  the control on, the weekly plan's night temperature (each night of the coming week with its own cap and its evening's
+  comfort, as `_later_nights` shifts it; the deepest counts) (`nights.finished_tests`: `choose_test_depth`
+  with that cap after `comfort_cap` and no money limit gives none), with a persistent notification. Limits that
+  change from night to night (mould, a cold spell, the forecast, a depth that loses money or that the night is too
+  short to heat up from, a heat-up rate not learnt yet) do not count, so the tests never end while one could still
+  run; in a house where one of them always holds, the switch stays on. It is checked only when a night is recorded,
+  so the owner can turn it on again; a test already fixed for tonight is kept. Until the heat-up rate is learnt from the nights
   (below) the start time rests on the 1 K/h default, so the cap is 1 K for a test night and the model's pick alike. Otherwise the most profitable depth that is within the cap and
   still saves the minimum on its own (not the model's best cut down), else 0. The cap is the
   largest setback and the lowest room temperature (for the mean comfort, in half degrees;

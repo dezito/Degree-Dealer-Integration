@@ -263,7 +263,7 @@ custom_components/degree_dealer/
 │                    house heat-up rate
 ├── sensor.py        The published sensors
 └── switch.py        Control thermostats, room regulation, the rooms' settings, Try setbacks (test nights at 1, 2 and 3 K,
-                     step by step up)
+                     step by step up, off by itself once nothing is left to try)
 ```
 
 ## Tests

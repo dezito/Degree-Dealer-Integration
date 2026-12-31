@@ -74,7 +74,8 @@ async def async_setup_entry(
 
 
 class ExploreSetbackSwitch(DegreeDealerAdminEntity, SwitchEntity):
-    """Try setbacks of 1, 2 and 3 K, a few nights each, before the model picks the depth."""
+    """Try setbacks of 1, 2 and 3 K, a few nights each, before the model picks the depth. Turned off by the coordinator
+    when a night is recorded and nothing is left to try (coordinator._end_tests)."""
 
     def __init__(self, coordinator) -> None:  # type: ignore[no-untyped-def]
         super().__init__(coordinator, "explore_setback")

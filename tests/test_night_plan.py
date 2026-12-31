@@ -578,3 +578,105 @@ def test_a_thermostat_gone_in_the_morning_does_not_lower_the_target() -> None:
     record = learner.nights[-1]
     assert record["setpoint_morning"] == 22.0
     assert record["comfort_at"] == (start + timedelta(hours=9)).isoformat()
+
+
+async def test_trying_setbacks_turns_itself_off_once_nothing_is_left(
+    hass: HomeAssistant, entry, freezer, monkeypatch, hass_storage
+) -> None:
+    notifications: list[dict] = []
+    monkeypatch.setattr(
+        coordinator_module.persistent_notification, "async_create",
+        lambda hass, message, title=None, notification_id=None: notifications.append(
+            {"message": message, "title": title, "id": notification_id}
+        ),
+    )
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "max_setback": 3.0})
+    await _setup(hass, entry, freezer, _at(10, 12))
+    await _switch(hass, True)
+    coordinator = entry.runtime_data
+    learner = coordinator.learner
+
+    def night(day: int, depth: float) -> dict:
+        return {"start": _at(day, 21).isoformat(), "end": _at(day + 1, 7).isoformat(), "depth": depth, "valid": True,
+                "comfort_reached": True}
+
+    learner.nights = [night(day, depth) for day, depth in zip(range(1, 8), (1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 3.0))]
+    coming: list[dict] = []
+
+    def observe(*args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+        # the night ended is recorded at the first update after it (the real recording is learnt in test_nights)
+        if coming and dt_util.now() >= datetime.fromisoformat(coming[0]["end"]):
+            learner.nights.append(coming.pop(0))
+
+    monkeypatch.setattr(learner, "observe_night", observe)
+
+    async def morning(day: int) -> None:
+        await _refresh(hass, entry, freezer, _at(day, 8))
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    # 3 K has two of its three nights: still on
+    coming.append(night(10, 3.0))
+    await morning(11)
+    assert (learner.exploring, hass.states.get(SWITCH).state, notifications) == (True, "on", [])
+    # the last one: off, and the owner is told
+    coming.append(night(11, 3.0))
+    await morning(12)
+    assert learner.exploring is False
+    assert hass.states.get(SWITCH).state == "off"
+    assert hass.states.get(SETBACK).attributes["exploring"] is False
+    assert hass_storage[f"degree_dealer.{entry.entry_id}"]["data"]["exploring"] is False
+    assert [(item["title"], item["id"]) for item in notifications] == [
+        ("Degree Dealer: setbacks tried", f"degree_dealer_{entry.entry_id}_tests_done")
+    ]
+    assert "**Try setbacks**" in notifications[0]["message"]
+    # switched on again: kept on until the next night is recorded, then off again
+    await _switch(hass, True)
+    await _refresh(hass, entry, freezer, _at(12, 9))
+    assert hass.states.get(SWITCH).state == "on"
+    coming.append(night(12, 1.0))
+    await morning(13)
+    assert hass.states.get(SWITCH).state == "off"
+    assert len(notifications) == 2
+
+
+async def test_the_weekly_plans_deepest_night_ends_the_tests(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
+    # while Degree Dealer controls the thermostats every test is capped by the weekly plan's night (_night_choice)
+    await _setup(hass, entry, freezer, _at(10, 12))
+    coordinator = entry.runtime_data
+    coordinator.learner.nights = [
+        {"start": _at(day, 21).isoformat(), "depth": 1.0, "valid": True, "comfort_reached": True} for day in (7, 8, 9)
+    ]
+    data, now = coordinator.data, _at(10, 12)
+    assert data.comfort is not None
+    assert not coordinator._tests_done(data, now)  # the owner's own thermostats: 2 K comes next
+    monkeypatch.setattr(coordinator, "_wished_depth", lambda start: 1.5)
+    assert coordinator._tests_done(data, now)
+    # one deeper night in the coming week (Wednesday): 2 K can still be tried then
+    monkeypatch.setattr(coordinator, "_wished_depth", lambda start: 2.0 if start.weekday() == 2 else 1.5)
+    assert not coordinator._tests_done(data, now)
+    # a plan without any night lowering: nothing to try
+    monkeypatch.setattr(coordinator, "_wished_depth", lambda start: 0.0)
+    assert coordinator._tests_done(data, now)
+    # without a comfort temperature it is not known
+    assert not coordinator._tests_done(dataclasses.replace(data, comfort=None), now)
+
+
+async def test_each_night_of_the_week_has_its_own_comfort_for_the_end_of_the_tests(
+    hass: HomeAssistant, entry, freezer, monkeypatch
+) -> None:
+    # the lowest room temperature sets the cap: a warmer evening in the weekly plan leaves a deeper night to try
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "min_room_temperature": 20.0, "max_setback": 3.0})
+    await _setup(hass, entry, freezer, _at(12, 12))  # a Monday
+    coordinator = entry.runtime_data
+    coordinator.learner.nights = [
+        {"start": _at(day, 21).isoformat(), "depth": depth, "valid": True, "comfort_reached": True}
+        for day, depth in zip(range(1, 7), (1.0, 1.0, 1.0, 2.0, 2.0, 2.0))
+    ]
+    data, now = dataclasses.replace(coordinator.data, comfort=22.0), _at(12, 12)
+    saturday = 5
+    monkeypatch.setattr(coordinator, "_evening_day", lambda start: 23.0 if start.weekday() == saturday else 22.0)
+    monkeypatch.setattr(coordinator, "_wished_depth", lambda start: 3.0 if start.weekday() == saturday else 2.0)
+    # Saturday: 23 °C less 20 °C leaves 3 K, though the comfort now leaves only 2 K
+    assert not coordinator._tests_done(data, now)
+    monkeypatch.setattr(coordinator, "_wished_depth", lambda start: 2.0)
+    assert coordinator._tests_done(data, now)

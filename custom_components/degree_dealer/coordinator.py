@@ -75,6 +75,8 @@ from .const import (
     CONF_TARGET_RETURN,
     CONF_RETURN_TARIFF,
     CONF_SUN,
+    CONF_SUMMER_STOP,
+    CONF_SUMMER_TEMPERATURE,
     CONF_WEATHER,
     CONTROL_RETURN,
     CONTROL_SUPPLY,
@@ -130,6 +132,7 @@ from .openings import OpeningMemory
 from .outlook import HOURS as OUTLOOK_HOURS
 from .mould import EVENING_MARGIN, MEAN_HOURS as HUMIDITY_MEAN_HOURS, night_min_temperature, plausible_humidity, room_mould
 from .savings import FROST_MAX, SLOW_TIME_CONSTANT, TYPICAL_TIME_CONSTANT, Day, Lowering, house_lowering, metered, rough_day, saved_days, summary
+from .suggestions import build as build_suggestions, heating_needed as suggestion_heating
 from .solar import (
     SENSOR_STUCK,
     WEATHER_STALE,
@@ -402,6 +405,9 @@ class RoomReading:
     opened_at: datetime | None = None
     # the sensors the temperature came from (RoomLearner.detect_drop)
     temperature_sources: list[str] = field(default_factory=list)
+    # the highest minus the lowest of the room's own temperature sensors that answer (K), None with fewer than two
+    # (the thermostats standing in for none are left out: a sensor is what the suggestion asks to remove)
+    temperature_spread: float | None = None
     last_motion: datetime | None = None
     humidity: float | None = None
     # every thermostat that answers is off: the room is not heated, so not set back
@@ -569,6 +575,8 @@ class DegreeDealerData:
     # by hand the weekly plan could make
     problems: list[dict[str, Any]] = field(default_factory=list)
     suggestions: list[dict[str, Any]] = field(default_factory=list)
+    # what the user could do better, only when the data shows it (suggestions.py): {kind, ...}, the sensor Suggestions
+    improvements: list[dict[str, Any]] = field(default_factory=list)
     unchecked: list[str] = field(default_factory=list)
     heat_loss: HeatLossFit | None = None
     # the fit with the sun (model.fit_heat_loss_sun) and whether the heat loss coefficient is its
@@ -1175,6 +1183,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         reading.heating_off = bool(climates) and not heating
 
         sensors = [(entity_id, value) for entity_id in room.get(ROOM_TEMPERATURES, []) if (value := _celsius(get, entity_id)) is not None]
+        if len(sensors) >= 2:
+            reading.temperature_spread = max(value for _, value in sensors) - min(value for _, value in sensors)
         if not sensors:
             sensors = [
                 (state.entity_id, value)
@@ -1440,6 +1450,13 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 outdoor=snapshot.outdoor,
                 demand=reading.demand,
                 tau=learner.room(room[ROOM_AREA]).time_constant or learner.time_constant(),
+                spread=reading.temperature_spread,
+                spread_ids=list(room.get(ROOM_TEMPERATURES) or []),
+                # another room heated now: the pipes carry hot water (a room warm with its own valve closed then gets it)
+                heated_elsewhere=any(
+                    other[ROOM_AREA] != room[ROOM_AREA] and seen.demand is not None and seen.demand > comfort_measure.HEATING_DEMAND
+                    for other, seen in snapshot.rooms
+                ),
             )
             # how fast the room cools by itself: a faster fall is a window without a contact, and no saving
             tau = learner.room(room[ROOM_AREA]).time_constant or house_tau
@@ -1994,6 +2011,22 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
         elif data.heat_loss:
             data.ua, data.ua_source = data.heat_loss.ua, "learnt"
         data.time_constant = learner.time_constant()
+        thermostat_rooms = [room for room in options[CONF_ROOMS] if room.get(ROOM_CLIMATES)]
+        data.improvements = build_suggestions(
+            data.ua,
+            house_plan(options),
+            heat_price(options),
+            bool(options[CONF_SUMMER_STOP]) and self.control.summer.active,
+            # the weekly plan's temperatures are what the rooms get only while the control sends them to every room
+            self.control.enabled and bool(thermostat_rooms) and len(controlled_rooms(options)) == len(thermostat_rooms),
+            # the heating season: the last week's outdoor mean below the summer stop's temperature (with the switch off too)
+            suggestion_heating(learner.days, now.date(), options.get(CONF_SUMMER_TEMPERATURE)),
+            [
+                (room[ROOM_AREA], status.name, learner.room(room[ROOM_AREA]).comfort["days"], list(room.get(ROOM_TEMPERATURES) or []))
+                for (room, _), status in zip(snapshot.rooms, data.rooms, strict=True)
+            ],
+            now.date(),
+        )
         # a heat-up after the night ran in the morning (the sun, people up): not for one that must be warm by the night's end
         rated = learner.nights if self._heat_after() else [night for night in learner.nights if not night.get("heat_after")]
         heat_up = learnt_heat_up(rated, now)

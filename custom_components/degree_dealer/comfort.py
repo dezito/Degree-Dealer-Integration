@@ -9,6 +9,13 @@ of the room), extra heat (stove, sun, shower), heating off or frost, missing dat
 the target was raised (until the room has reached it, or WARM_UP_MAX). The time between two samples
 counts as the class of the earlier one, at most COMFORT_GAP_CAP of it, so a gap counts no more than that.
 
+Two more measurements per day are counted the same way, for the suggestions (suggestions.py): the time a room
+was too warm while its valve was closed and another room was heated (warm_idle: the heat came from the pipes or
+elsewhere), and how far the room's temperature sensors were apart (spread_kh: the spread in K times the hours,
+spread_h: the hours with a spread, only from samples with two or more sensors and no open window or extra heat).
+Days stored before them have 0. The spread is counted for the room's configured sensors (spread_ids): when they
+change, the spread counters of every stored day start again from 0.
+
 Prediction check: every full hour the room's temperature is predicted 1, 3 and 6 hours ahead where it is
 predictable: "cool" (the valve is closed and the room cools by itself: outdoor + (T - outdoor) e^(-h/tau)
 with the learnt time constant) and "hold" (the target has not changed for COMFORT_SETTLE and the room is
@@ -46,6 +53,8 @@ KINDS = ("cool", "hold")
 CLASSES = ("ok", "cold", "warm")
 WHEN_KEYS = ("at", "target_at", "rise_at", "fall_at", "broken_at", "heated_at", "next")
 COMFORT_KEYS = ("ok", "cold", "warm")
+# hours too warm with the valve closed, K·h and hours of the spread of the room's sensors (0 when not stored)
+EXTRA_KEYS = ("warm_idle", "spread_kh", "spread_h")
 # the checks of a day: [count, |model - measured|, model - measured, |baseline - measured|, baseline - measured]
 CHECK_SUMS = 5
 
@@ -77,8 +86,18 @@ def _day_records(items: Any, limit: int, valid: Any) -> list[dict[str, Any]]:
 
 
 def _valid_hours(item: dict[str, Any]) -> bool:
+    """The day's ok/cold/warm hours are usable; the extra keys are not needed (an older day has none)."""
     values = [_number(item.get(key)) for key in COMFORT_KEYS]
     return all(value is not None and value >= 0 for value in values)
+
+
+def _with_extras(item: dict[str, Any]) -> dict[str, Any]:
+    """A day with every extra key: a missing or damaged one is 0 (counts nothing), the day itself is kept."""
+    day = dict(item)
+    for key in EXTRA_KEYS:
+        value = _number(item.get(key))
+        day[key] = value if value is not None and value >= 0 else 0.0
+    return day
 
 
 def _valid_checks(item: dict[str, Any]) -> bool:
@@ -102,6 +121,11 @@ def new_store() -> dict[str, Any]:
         "broken_at": None,
         "heated_at": None,
         "next": None,
+        # the last sample: too warm with the valve closed, and the spread of the room's sensors (None: not counted)
+        "idle": False,
+        "spread": None,
+        # the room's temperature sensors (sorted) the spread counters were made with; None: not known
+        "spread_ids": None,
         "pending": [],
         "days": [],
         "checks": [],
@@ -117,6 +141,11 @@ def load(data: Any) -> dict[str, Any]:
         store[key] = data[key] if _time(data.get(key)) is not None else None
     store["cls"] = data.get("cls") if data.get("cls") in CLASSES else None
     store["target"] = _number(data.get("target"))
+    store["idle"] = data.get("idle") is True
+    spread = _number(data.get("spread"))
+    store["spread"] = spread if spread is not None and spread >= 0 else None
+    ids = data.get("spread_ids")
+    store["spread_ids"] = sorted(ids) if isinstance(ids, list) and all(isinstance(item, str) for item in ids) else None
     pending = []
     for entry in data.get("pending") if isinstance(data.get("pending"), list) else []:
         if (
@@ -130,7 +159,7 @@ def load(data: Any) -> dict[str, Any]:
         ):
             pending.append(entry)
     store["pending"] = pending[-PREDICTION_PENDING:]
-    store["days"] = _day_records(data.get("days"), COMFORT_DAYS, _valid_hours)
+    store["days"] = [_with_extras(day) for day in _day_records(data.get("days"), COMFORT_DAYS, _valid_hours)]
     store["checks"] = _day_records(data.get("checks"), PREDICTION_DAYS, _valid_checks)
     return store
 
@@ -145,7 +174,7 @@ def merge(replay: Any, live: Any) -> dict[str, Any]:
         merged[key] = [by_date[item] for item in sorted(by_date)][-limit:]
     live_at, replay_at = _time(lived["at"]), _time(replayed["at"])
     if live_at is not None and (replay_at is None or live_at > replay_at):
-        for key in (*WHEN_KEYS, "cls", "target", "pending"):
+        for key in (*WHEN_KEYS, "cls", "target", "idle", "spread", "spread_ids", "pending"):
             merged[key] = lived[key]
     return merged
 
@@ -156,7 +185,7 @@ def _record(moment: datetime, items: list[dict[str, Any]], comfort: bool) -> dic
     for day in items:
         if day["date"] == key:
             return day
-    day = {"date": key, "ok": 0.0, "cold": 0.0, "warm": 0.0} if comfort else {"date": key, "k": {}, "discarded": 0}
+    day = {"date": key, **dict.fromkeys((*COMFORT_KEYS, *EXTRA_KEYS), 0.0)} if comfort else {"date": key, "k": {}, "discarded": 0}
     items.append(day)
     items.sort(key=lambda item: item["date"])
     return day
@@ -245,20 +274,37 @@ def track(
     outdoor: float | None,
     demand: float | None,
     tau: float | None,
+    spread: float | None = None,
+    spread_ids: list[str] | None = None,
+    heated_elsewhere: bool = False,
 ) -> None:
     """Judge one sample of a room and update its store (in place).
 
     window / extra / heating_off: as the learning sees them now. outdoor, demand (valve, %) and tau (the
     learnt time constant, h; None until learnt) feed the predictions. margin: the setpoint margin option.
+    spread: the highest minus the lowest of the room's temperature sensors now (K), None with fewer than two;
+    spread_ids: the room's configured temperature sensors (None: leave the counters as they are). heated_elsewhere:
+    another room's valve is open more than HEATING_DEMAND now (the house is heated).
     """
+    if spread_ids is not None and store.get("spread_ids") != sorted(spread_ids):
+        # other sensors: what the old ones disagreed by says nothing of the new ones
+        for day in store["days"]:
+            day["spread_kh"] = day["spread_h"] = 0.0
+        store["spread"], store["spread_ids"] = None, sorted(spread_ids)
     previous, previous_cls = _time(store["at"]), store["cls"]
     now_utc = now.astimezone(UTC)
     gap = now_utc - previous if previous is not None else None
     gapped = gap is None or gap > COMFORT_GAP_CAP or gap < timedelta(0)
-    if previous_cls and gap is not None and gap > timedelta(0):
+    if gap is not None and gap > timedelta(0) and (previous_cls or store["spread"] is not None):
         counted = min(gap, COMFORT_GAP_CAP).total_seconds() / 3600
         record = _record(_time_local(store["at"]), store["days"], comfort=True)
-        record[previous_cls] += counted
+        if previous_cls:
+            record[previous_cls] += counted
+            if previous_cls == "warm" and store["idle"]:
+                record["warm_idle"] = record.get("warm_idle", 0.0) + counted
+        if store["spread"] is not None:
+            record["spread_kh"] = record.get("spread_kh", 0.0) + store["spread"] * counted
+            record["spread_h"] = record.get("spread_h", 0.0) + counted
     missing = temperature is None or target is None
     # a change of the target breaks the predictions; a raise starts a warm-up
     changed = False
@@ -289,6 +335,12 @@ def track(
     else:
         cls = "ok"
     store["cls"], store["at"] = cls, now.isoformat()
+    # too warm while the valve is closed and another room is heated: the heat comes from elsewhere (the pipes, the plant);
+    # in mild weather with every valve closed a warm room says nothing of that
+    store["idle"] = cls == "warm" and demand is not None and demand <= HEATING_DEMAND and heated_elsewhere
+    # an open window or extra heat near one sensor parts them for a while: not a wrong sensor
+    usable = spread is not None and math.isfinite(spread) and spread >= 0 and not (window or extra)
+    store["spread"] = float(spread) if usable else None  # type: ignore[arg-type]
     if gapped or changed or missing or window or extra:
         store["broken_at"] = now.isoformat()
     if demand is not None and demand > HEATING_DEMAND:
@@ -337,6 +389,20 @@ def comfort_share(day_lists: Iterable[list[dict[str, Any]]], today: Any, span: i
     for key in COMFORT_KEYS:
         result[key] = round(100 * totals[key] / counted, 1) if shown else None
     return result
+
+
+def room_signals(days: Iterable[dict[str, Any]], today: Any, span: int) -> dict[str, float]:
+    """A room's sums over the last span days (today included): its counted hours, the hours too warm with the
+    valve closed, and the hours and K·h of its sensors' spread (suggestions.py). Missing keys count 0."""
+    since = _since(today, span)
+    totals = dict.fromkeys(("hours", *EXTRA_KEYS), 0.0)
+    for day in days:
+        if day["date"] < since:
+            continue
+        totals["hours"] += sum(_number(day.get(key)) or 0.0 for key in COMFORT_KEYS)
+        for key in EXTRA_KEYS:
+            totals[key] += _number(day.get(key)) or 0.0
+    return totals
 
 
 def prediction_check(day_lists: Iterable[list[dict[str, Any]]], today: Any, span: int) -> dict[str, Any]:

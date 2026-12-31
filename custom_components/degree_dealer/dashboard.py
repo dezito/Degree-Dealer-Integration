@@ -57,6 +57,7 @@ from .const import (
 from .controller import room_unique_id
 from .dashboard_repair import async_check_saved_copy, async_clear_saved_copy_issue
 from .learning import OFFSET_MIN_SAMPLES
+from .suggestions import KINDS as SUGGESTION_KINDS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,6 +79,7 @@ SENSOR_KEYS = (
     "cost_without_lowering",
     "mould_risk",
     "problems",
+    "suggestions",
     "learning_days",
     "comfort",
     "weekly_plan",
@@ -468,6 +470,45 @@ HEALTH = (
 {% endfor %}{% endif %}"""
 )
 
+# suggestions.py's list (the Suggestions sensor's attribute suggestions), in plain words: the texts' {placeholders} are
+# the numbers (_suggestion_texts); a room whose sensors disagree lists them with their names and values now
+SUGGESTIONS = (
+    """{% set e = '<<suggestions>>' %}{% set f = is_state_attr('<<indoor>>', 'unit_of_measurement', '°F') %}"""
+    + UNITS.partition("%}")[2]
+    + """
+{% for s in state_attr(e, 'suggestions') or [] %}- {% if s.kind == 'day_degree' %}[[suggestion_day_degree]]{% elif s.kind == 'warm_idle' %}[[suggestion_warm_idle]]{% elif s.kind == 'sensor_spread' %}[[suggestion_sensor_spread]]
+{% for id in s.entity_ids or [] %}  - {{ state_attr(id, 'friendly_name') or id }}: {{ states(id) }} {{ state_attr(id, 'unit_of_measurement') or '' }}
+{% endfor %}{% endif %}
+
+{% else %}[[suggestions_none]]{% endfor %}"""
+)
+
+
+def _suggestion_texts(texts: dict[str, str], currency: str) -> dict[str, str]:
+    """The suggestions' texts with their {placeholders} as the template's values (a text keeps its own word order).
+
+    The saving is per K: in a house in °F a degree is 1 °F, so it is divided by 1.8."""
+    per = "{% set d = 1.8 if f else 1 %}"
+    values = {
+        "{temperature}": "{{ dc(s.temperature, f) }}",
+        "{days}": "{{ s.days }}",
+        "{saving}": per
+        + "≈ {{ (s.kwh_month / d) | round(0) | int }} kWh{% if s.cost_month is not none and (s.cost_month / d) | round(0) >= 1 %} (≈ {{ (s.cost_month / d) | round(0) | int }} "
+        + currency
+        + "){% endif %}",
+        "{room}": "**{{ s.room }}**",
+        "{share}": "{{ s.share }} %",
+        "{spread}": "{{ dk(s.spread, f) }}",
+    }
+    filled = {}
+    for kind in SUGGESTION_KINDS:
+        text = texts[f"suggestion_{kind}"]
+        for placeholder, value in values.items():
+            text = text.replace(placeholder, value)
+        filled[f"suggestion_{kind}"] = text
+    return filled
+
+
 # comfort.py: the house's shares of the counted time over 7 and 30 days (attribute house), a room's (attribute rooms)
 COMFORT_HOUSE = """\
 {% set e = '<<comfort>>' %}{% set h = state_attr(e, 'house') or {} %}{% set a = h.get('7') or {} %}{% set b = h.get('30') or {} %}
@@ -747,6 +788,10 @@ def _view(texts: dict[str, str], path: str, sections: list[dict[str, Any]]) -> d
     return {"type": "sections", "title": texts[f"view_{path}"], "path": path, "max_columns": COLUMNS, "sections": sections}
 
 
+def _suggestions(texts: dict[str, str], values: dict[str, str]) -> dict[str, Any]:
+    return _markdown(_fill(SUGGESTIONS, {**texts, **_suggestion_texts(texts, values["currency"])}, **values))
+
+
 def _overview(
     texts: dict[str, str], sensors: dict[str, str | None], plant: dict[str, str | None], rooms: list[dict[str, Any]], advice: str | None, values: dict[str, str], unit: str
 ) -> list[dict[str, Any]]:
@@ -779,6 +824,11 @@ def _overview(
     ]
     if sensors.get("problems"):
         status.append(_markdown(_fill(HEALTH, texts, **values)))
+    if sensors.get("suggestions"):
+        # shown only while there is a suggestion
+        shown = [{"condition": "numeric_state", "entity": sensors["suggestions"], "above": 0}]
+        cards = [_heading(texts["section_suggestions"], "mdi:lightbulb-on-outline", "subtitle"), _read_more(texts, "easy_suggestions"), _suggestions(texts, values)]
+        status += [{**card, "visibility": shown} for card in cards]
     sections.append(_section([*rooms_now, *status]))
     for index, room in enumerate(room for room in rooms if room.get("heater")):
         table = _markdown(_fill(HEATER, texts, entity=room["heater"], currency=values["currency"]))
@@ -855,6 +905,9 @@ def _analysis(
     if sensors.get("problems"):
         status += [*_status([sensors["problems"]], own=True), _markdown(_fill(HEALTH, texts, **values))]
     plant_sections = [_section(status, 2)]
+    if suggestions := sensors.get("suggestions"):
+        cards = [_heading(texts["section_suggestions"], "mdi:lightbulb-on-outline", "subtitle"), _read_more(texts, "help_suggestions"), *_status([suggestions], own=True), _suggestions(texts, values)]
+        plant_sections.append(_section(cards, 2))
     if chart := _house_chart(texts, sensors, plant, advice, controlled, control_mode, unit):
         plant_sections.insert(0, _section([_heading(texts["section_supply_return"], "mdi:chart-line", "subtitle"), _read_more(texts, "help_supply_return"), chart], 2))
 
@@ -952,6 +1005,7 @@ def build_dashboard(
         "mould": sensors.get("mould_risk") or "",
         "return_excess": sensors.get("return_excess") or "",
         "problems": sensors.get("problems") or "",
+        "suggestions": sensors.get("suggestions") or "",
         "house_mode": sensors.get("house_mode") or "",
         "saved": sensors.get("lowering_saved") or "",
         "comfort": sensors.get("comfort") or "",

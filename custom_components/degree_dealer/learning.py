@@ -567,8 +567,13 @@ class RoomLearner:
         outdoor: float | None,
         demand: float | None,
         tau: float | None,
+        spread: float | None = None,
+        spread_ids: list[str] | None = None,
+        heated_elsewhere: bool = False,
     ) -> None:
-        """Comfort and the predictions of one sample (comfort.track). tau: the learnt time constant, None until learnt."""
+        """Comfort and the predictions of one sample (comfort.track). tau: the learnt time constant, None until learnt;
+        spread: how far the room's temperature sensors are apart now (K), None with fewer than two, spread_ids: its
+        configured temperature sensors; heated_elsewhere: another room's valve is open now."""
         comfort.track(
             self.comfort,
             now,
@@ -581,6 +586,9 @@ class RoomLearner:
             outdoor=outdoor,
             demand=demand,
             tau=tau,
+            spread=spread,
+            spread_ids=spread_ids,
+            heated_elsewhere=heated_elsewhere,
         )
 
     def update_humidity(

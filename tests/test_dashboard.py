@@ -58,9 +58,10 @@ def _chart(config: dict, span: str) -> dict:
 
 def test_every_language_has_the_same_texts_and_all_used_keys() -> None:
     english = set(json.loads((TEXTS_DIR / "en.json").read_text(encoding="utf-8"))["dashboard"])
-    templates = [SETBACK, MODEL, ROOM, dd.MOULD, NIGHTS, RETURN] + [ADVICE.replace("<<mode>>", mode) for mode in ("supply", "return")]
+    templates = [SETBACK, MODEL, ROOM, dd.MOULD, NIGHTS, RETURN, dd.SUGGESTIONS] + [ADVICE.replace("<<mode>>", mode) for mode in ("supply", "return")]
     used = {key for template in templates for key in re.findall(r"\[\[(\w+)\]\]", template)}
     used |= {f"reason_{reason}" for reason in dd.REASONS}
+    used |= {f"suggestion_{kind}" for kind in dd.SUGGESTION_KINDS}
     used |= set(re.findall(r'texts\["(\w+)"\]', SOURCE))
     used |= set(re.findall(r'_read_more\(texts, "(\w+)"\)', SOURCE))
     assert used <= english, used - english
@@ -94,13 +95,13 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     assert [view["path"] for view in config["views"]] == ["overview", "settings", "analysis"]
     assert [view["title"] for view in config["views"]] == ["Oversigt", "Indstillinger", "Analyse"]
     # the overview is short and in plain words: the graph with the next 3 days (wide), the control with the status
-    # in one column, and the history
+    # in one column (the suggestions under the status), and the history
     headings = [card["heading"] for section in overview["sections"] for card in section["cards"] if card["type"].endswith("heading-card")]
-    assert headings == [texts[key] for key in ("section_house", "section_outlook", "section_control", "section_status", "section_history")]
-    assert [(section.get("column_span", 1), len([card for card in section["cards"] if card["type"].endswith("heading-card")])) for section in overview["sections"]] == [(2, 2), (1, 2), (1, 1)]
+    assert headings == [texts[key] for key in ("section_house", "section_outlook", "section_control", "section_status", "section_suggestions", "section_history")]
+    assert [(section.get("column_span", 1), len([card for card in section["cards"] if card["type"].endswith("heading-card")])) for section in overview["sections"]] == [(2, 2), (1, 3), (1, 1)]
     plain = [card["content"] for card in _cards({"views": [overview]}) if card["type"].endswith("markdown-card") and "<details><summary>Læs mere" in card["content"]]
-    easy = ("easy_chart", "easy_outlook", "easy_house", "easy_status", "easy_history")
-    assert [texts[key] in content for key, content in zip(easy, plain, strict=True)] == [True] * 5
+    easy = ("easy_chart", "easy_outlook", "easy_house", "easy_status", "easy_suggestions", "easy_history")
+    assert [texts[key] in content for key, content in zip(easy, plain, strict=True)] == [True] * 6
     assert [series["entity"] for series in _chart({"views": [overview]}, "4d")["series"]] == ["sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.dd_heat_demand"]
     assert {"Stue", "Bad"} <= set(_headings(analysis))
     # every detailed text is on the analysis

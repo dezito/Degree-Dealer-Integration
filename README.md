@@ -152,7 +152,8 @@ The first two pages are short and in plain words; everything behind them is on t
   *Weekly plan* below); the thermostat control (the *Control thermostats* switch, the house mode, the holiday's end and
   each room with its setpoint and temperature) with the status below it: tonight's setback and the advice for the
   heating plant in two boxes, what the lower temperatures have saved this year, and what looks wrong with the radiators
-  and thermostats with suggested changes to the weekly plan; and the history: the last 10 days' heat, its cost, what it
+  and thermostats with suggested changes to the weekly plan, then *Improvement suggestions* only while there is one (see
+  *Suggestions* below); and the history: the last 10 days' heat, its cost, what it
   would have cost without lowering the temperature and the saving, with older days and all months folded away.
 - **Settings**: every option in groups, to change right there (administrators only, except the house mode, the
   holiday's end and each room's boost and offset): temperatures and times (the weekly plan, home, away and holiday,
@@ -165,7 +166,8 @@ The first two pages are short and in plain words; everything behind them is on t
     against the tariff's penalty temperature with the year's heat, its cost, the whole year expected and, with an
     aconto in the settings, the expected settlement, and a graph of the return by month.
   - *Heating plant*: a graph of the last 4 days with the supply, the return, the recommendation and the controller's
-    value too, and the status: the recommendation with its reason, heat demand, return above target and cooling.
+    value too, and the status: the recommendation with its reason, heat demand, return above target and cooling, and
+    the suggestions with how each is worked out.
   - *Night setback*: the night's plan, the nights tried per depth, last night, every depth's saving, tariff cost and
     net result with the *Try setbacks* switch, a graph of last night and tonight (the indoor temperature against the
     plan's predicted curve) and a table of the last 14 nights.
@@ -209,6 +211,7 @@ with your own supply, return and outdoor sensors as options.
 | Night setback | Setback in K for the coming night (in a house in °F shown in °F, as the two other differences, when the entity is created or Home Assistant updates the units of a changed unit system; one created before keeps K until °F is chosen in its settings, else an automation in °F must scale it by 1.8; the attributes stay in K and °C, and the dashboard's night setback section shows them in the setback's unit) (0 = not worth it), fixed an hour before the night and kept until it ends; unknown in a night that has no fixed setback. Attributes `mode` (`test`, `plan` (the weekly plan's night temperature), `advice`, `preview` before it is fixed, or none in a night without a fixed setback), `recovery_start` (when to go back to the day setpoint), `model_best`, `depth_cap`, `test_nights`, `return_rise`, `last_night`, `plan_curve` (the room temperature the plan predicts for tonight, `[time, °C]` every 30 minutes over the night; the preview's while the night is not fixed), `last_night_curve` (the one predicted for the last finished night, kept with that night only), `nights` (the last 14 nights recorded, newest first: `date`, the night window `start`/`end`, `depth` the thermostats really had, the plan's predicted `planned` depth and its `mode`, `lowest`, mean `outdoor`, `recovery_start`, `comfort_at`, `comfort_reached`, `return_rise`, `valid` and the `invalid` reason; none for a value not measured), `model_check` (shadow mode, it only chooses `cooling_model`: what the plans predicted for the last nights, against what they measured: how far the house cooled from where it started, saving in kWh, heat-up time and the forecast's outdoor temperature, each with the mean predicted and measured value, mean error and mean absolute error; only nights whose setpoints went as deep and whose heating started as planned; `two_stage`: on the same nights that started within 0.3 K of the house's usual start against comfort (the median of the last nights), the mean absolute error of the drop and of the degree hours below the night's start with the two stages of cooling and with the single time constant (only the room temperature is measured, not the heat), `distinct_nights` (those whose two predictions differed), `better` once at least three distinct nights show the two stages predicted the drop better, by 0.05 K to switch to them, and the degree hours at least as well, and `newest_night`; the plan uses them only while that night is at most 30 days old), `cooling_model` (`single`: the cooling time constant; `two_stage`: the fast drop, scaled by the night's indoor-outdoor difference, and then the slow time constant, used once `better`, with only the slow stage's degree hours as saving; the other model is worked out alongside and both are stored with the night's plan) with `two_stage_learnt`, `outdoor_temperature` with `outdoor_source` (the outdoor temperature the night is worked out with; `forecast`: the outdoor temperature now plus the weather entity's hourly forecast change from now to the night, or to the rest of it during the night; `current`: the outdoor temperature now, used without a forecast that is at most three hours old and covers three quarters of the night. Until this version `outdoor_temperature` was always the outdoor temperature now), `min_room_temperature` with `mould_raised`, `mould_room` and `mould_no_outdoor` (the lowest room temperature the setback keeps: the setting, raised where a room's coldest surface would grow mould, see *Mould risk*; without the night's outdoor temperature it is comfort, so no setback, and `mould_no_outdoor` is true), and saving, tariff cost and net per depth |
 | Mould risk | Relative humidity (%) at the coldest surface (an outer corner) of the most humid room, as a mean over about a day: the room's water vapour at outdoor + factor × (room − outdoor), the factor being the *Temperature factor of the coldest surface* setting (0.7, the building code minimum). Attributes `level` (`ok` below 70 %, `elevated`, `high` from 80 %, where mould can grow), `room`, `night_min_temperature` and `night_min_room` (the lowest room temperature for the coming night of the room with the least to spare, and that room: the lowest at which the day's mean at its coldest surface, with the night in it, stays below 80 % and the night itself below 90 %, at the night's forecast outdoor temperature, else 3 °C below the colder of the evening's and the day's mean; only heated rooms with a humidity sensor and a thermostat count (one whose thermostat does not answer counts as at comfort), and until six hours of readings the reading now is used), `min_room_temperature` (what the night setback uses: the setting, raised for mould). Needs a humidity sensor in the room and six hours of readings |
 | Heating problems | How many faults are found now. Attributes `problems` (`kind`: `cold_radiator`, `leaking_valve`, `no_progress`, `slower`, `offline`, `silent` or `battery`, with `room`, `entity_id` and `percent`), `airing` (the humid rooms, and whether the outdoor air is dry enough to help) and `suggestions` (changes by hand the weekly plan could make). See *Faults and hints* |
+| Suggestions | How many suggestions the data shows now. Attribute `suggestions` (not recorded): `kind` `day_degree` (`temperature`, `days`, `hours_per_day`, `ua`, `kwh_month` and `cost_month`, none without a known heat price), `warm_idle` (`area_id`, `room`, `share` in % and `hours` counted) or `sensor_spread` (`area_id`, `room`, `spread` in K, `hours` and the room's `entity_ids`). See *Suggestions* |
 | Days learnt | Number of days with recorded data; attributes about learning from the history |
 | Export history (CSV) (button) | Writes the recorded days and nights to files for a spreadsheet and shows a download link to each (administrators only, see [docs/history-csv.md](docs/history-csv.md)) |
 | Export debug file (button) | Writes the debug file and shows a download link and a link to report the problem on GitHub (administrators only, see Support) |
@@ -490,6 +493,27 @@ These work without the *Control thermostats* switch, except the suggested change
   at least 2 g/m³ less water. Needs a weather entity with humidity.
 - **Weekly plan**: the same temperature set by hand at about the same time on three dates in three
   weeks, outside the night, is suggested as a change. Degree Dealer never changes the plan by itself.
+
+## Suggestions
+
+Shown only when the data shows them, as rough numbers (≈). Nothing is changed by them.
+
+- **A degree lower in the day**: for the weekdays whose day temperature in the weekly plan is 22 °C or more, at most
+  what 1 degree lower in their day periods saves a month in the heating season: the heat loss coefficient in use ×
+  those days' day hours per week / 7 × 30 days, and that at the heat price when it is known (in a house in °F per
+  1 °F: divided by 1.8). Only while the mean outdoor temperature of the last 7 learnt days (at least 3 with one) is
+  below *Outdoor temperature of the summer stop*, also with the summer stop off. Not while the heat loss coefficient
+  is not known, the summer stop is on, it is below 1 kWh, or Degree Dealer does not control the thermostats of every
+  room that has them. Free heat from the sun and people makes the real saving smaller in spring and autumn, so it is
+  an upper estimate.
+- **Too warm with the radiator closed**: a room that over the last 7 days was more than 1 K above its target while its
+  valve was closed (at most 1 %) and another room's valve was open (more than 1 %), for at least 30 % of at least 12
+  counted hours. The heat comes from elsewhere (heating pipes, the heating plant, machines, the sun): turning the room
+  down does not help.
+- **Sensors that disagree**: a room with two or more temperature sensors (under *Configure*) that were on average
+  2.5 K or more apart over the last 7 days, with at least 12 hours of readings (not while a window is open or there is
+  extra heat). Degree Dealer uses their mean, so measure at sitting height and remove the wrong one. The dashboard shows
+  each sensor's name and value now. When the room's sensors are changed, this count starts again.
 
 ## Using the night setback
 

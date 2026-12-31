@@ -437,6 +437,9 @@
       "problems": {
         "name": "Heizungsprobleme"
       },
+      "suggestions": {
+        "name": "Vorschläge"
+      },
       "weekly_plan": {
         "name": "Wochenplan",
         "state": {

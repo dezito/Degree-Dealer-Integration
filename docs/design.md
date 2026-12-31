@@ -615,6 +615,41 @@ Both are measurements only (shadow mode: nothing is controlled by them; no optio
   none of them recorded). The Overview shows the sensor as one row; Analysis has the house table in *Comfort*,
   a table per room under the room, and the prediction table in *Prediction check* (own "Read more").
   Diagnostics are unchanged: the per-room stores are keyed by area and redacted like the other per-room data.
+- Two more day counters for the suggestions, counted like the classes (the interval's earlier sample, at most 15
+  minutes): `warm_idle` (hours `warm` with the valve at most `HEATING_DEMAND` while another room's valve is above it,
+  `heated_elsewhere` from `learn()`: the pipes carry hot water then) and `spread_kh`/`spread_h` (K·h and
+  hours of the room's sensor spread, `RoomReading.temperature_spread`: the highest minus the lowest of the room's own
+  temperature sensors that answer, two or more, not the thermostats standing in for none; not counted with a window
+  open or extra heat, but also without a target). The last sample's `idle` and `spread` are in the store, and
+  `spread_ids`, the sorted configured temperature sensors: when they change, every stored day's spread counters and the
+  last `spread` are set to 0/None (the old sensors' spread says nothing of the new ones). A day stored before them, or
+  with a damaged one, loads with 0 (the day is kept); damaged `spread_ids` load as None.
+
+## Suggestions (`suggestions.py`)
+
+Pure logic, measurement only; nothing is controlled by it. Built in `calculate` into `data.improvements` and published
+by the `suggestions` sensor (state: how many; attribute `suggestions`, unrecorded). Rather too few than a wrong one:
+
+- `day_degree`: only the weekdays whose plan day temperature is at least `DAY_DEGREE_FROM` (22 °C) and that have day
+  hours (`day_hours`: per weekday from the night's end to the next night's start, weekday-specific night times,
+  after midnight too, less that weekday's away periods): `data.ua` × their day hours / 7 × 30 / 1000 kWh a month for
+  1 K, and that × `const.heat_price` when above 0 (else kWh only). `temperature` is the highest of those days, `days`
+  how many. None without `data.ua`, with the summer stop active, outside the heating season (`heating_needed`: the
+  mean `outdoor` of `HouseLearner.days` over today and the 6 days before, at least 3 of them, below the summer stop's
+  outdoor temperature option, whether or not the summer stop is on; missing data: not the heating season), unless the
+  control is on and every room with thermostats is controlled (the plan is then not what every room gets), or when
+  it rounds to less than 1 kWh. An upper estimate ("up to"): free heat is not taken off. The dashboard divides
+  `kwh_month`/`cost_month` by 1.8 in a house in °F (per 1 °F).
+- `warm_idle`: `comfort.room_signals` over the last 7 days: `warm_idle` at least 30 % of the counted hours, at least
+  `COMFORT_MIN_HOURS`.
+- `sensor_spread`: mean spread (`spread_kh / spread_h`) at least 2.5 K with at least 12 hours, and two or more
+  temperature sensors configured now (removing the wrong one ends the suggestion at once; comfort.py also starts the
+  counters again). Carries the `entity_ids`; the dashboard shows the spread with the `dk` macro (K, or °F × 1.8).
+
+The dashboard shows them on the Overview under the status (heading, `easy_suggestions` and the list, each card with a
+`visibility` condition on the sensor above 0) and on Analysis in the plant group (`help_suggestions` with the thresholds,
+the sensor row and the list). The texts' placeholders (`{temperature}`, `{days}`, `{saving}`, `{room}`, `{share}`, `{spread}`) are
+replaced by the template's values when the dashboard is built (`dashboard._suggestion_texts`).
 
 ## Dashboard pages
 

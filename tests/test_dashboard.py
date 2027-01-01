@@ -102,7 +102,7 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     plain = [card["content"] for card in _cards({"views": [overview]}) if card["type"].endswith("markdown-card") and "<details><summary>Læs mere" in card["content"]]
     easy = ("easy_chart", "easy_outlook", "easy_house", "easy_status", "easy_suggestions", "easy_history")
     assert [texts[key] in content for key, content in zip(easy, plain, strict=True)] == [True] * 6
-    assert [series["entity"] for series in _chart({"views": [overview]}, "4d")["series"]] == ["sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.dd_heat_demand"]
+    assert [series["entity"] for series in _chart({"views": [overview]}, "4d")["series"]] == ["sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.dd_setpoint", "sensor.dd_heat_demand"]
     assert {"Stue", "Bad"} <= set(_headings(analysis))
     # every detailed text is on the analysis
     shown = json.dumps(analysis, ensure_ascii=False)
@@ -119,10 +119,10 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     own = next(card for card in _cards(config) if card["type"].endswith("status-card") and card["insights"])
     assert own["entities"][0] == {"entity": "sensor.dd_indoor_temperature", "name": {"type": "entity"}}
     assert {"entity": "sensor.supply"} in next(card for card in _cards(config) if {"entity": "sensor.supply"} in card.get("entities", []))["entities"]
-    # the house's last 4 days: the nights, outdoor (not configured, so left out), indoor, supply, return, advice, demand
+    # the house's last 4 days: the nights, outdoor (not configured, so left out), indoor, mean setpoint, supply, return, advice, demand
     house = _chart({"views": config["views"][-1:]}, "4d")
     assert [series["entity"] for series in house["series"]] == [
-        "sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.supply", "sensor.return", "sensor.dd_supply_advice", "sensor.dd_heat_demand"
+        "sensor.dd_night_setback", "sensor.dd_indoor_temperature", "sensor.dd_setpoint", "sensor.supply", "sensor.return", "sensor.dd_supply_advice", "sensor.dd_heat_demand"
     ]
     assert "nights" in house["series"][0]["data_generator"] and house["series"][0]["yaxis_id"] == "percent"
     # the heat per day of the model check: measured columns and the predicted line
@@ -140,7 +140,7 @@ def test_build_dashboard_has_an_overview_and_one_section_per_room() -> None:
     for chart in _charts(config):
         assert all(series["name"] and "unit" in series for series in chart["series"])
         assert all(series.get("history") is True for series in chart["series"] if "data_generator" not in series)
-    assert [series["unit"] for series in house["series"]] == ["", " °C", " °C", " °C", " °C", " %"]
+    assert [series["unit"] for series in house["series"]] == ["", " °C", " °C", " °C", " °C", " °C", " %"]
     # the nights table and the year's return
     assert any("state_attr(e, 'nights')" in card.get("content", "") for card in _cards(config))
     assert any("annual_return" in card.get("content", "") for card in _cards(config))
@@ -161,8 +161,8 @@ def test_dashboard_for_return_limit_and_without_control() -> None:
     plant = {"supply": "sensor.supply", "return": "sensor.return", "outdoor": None, "reference": None, "return_limit": "number.limit"}
     config = build_dashboard(texts, sensors, plant, [], "DKK", "return")
     house = _chart({"views": config["views"][-1:]}, "4d")
-    assert [series["entity"] for series in house["series"]][2:5] == ["sensor.supply", "sensor.return", "sensor.dd_return_limit_advice"]
-    assert house["series"][5]["entity"] == "number.limit" and house["series"][5]["curve"] == "stepline"
+    assert [series["entity"] for series in house["series"]][3:6] == ["sensor.supply", "sensor.return", "sensor.dd_return_limit_advice"]
+    assert house["series"][6]["entity"] == "number.limit" and house["series"][6]["curve"] == "stepline"
     assert "Lower the return limit" in json.dumps(config)
     config = build_dashboard(texts, sensors, plant, [], "DKK", "none")
     text = json.dumps(config)
@@ -552,4 +552,7 @@ def test_the_house_charts_show_the_mean_setpoint_next_to_the_indoor_temperature(
     assert "setpunkt" in texts["easy_chart"] and "setpunkt" in texts["help_supply_return"]
     # without the sensor the chart is as before
     chart = dd._house_chart(texts, {**sensors, "setpoint": None}, {"outdoor": "sensor.outdoor"}, None, None, "", "°C")
+    assert "sensor.dd_setpoint" not in [series["entity"] for series in chart["series"]]
+    # nor without the indoor temperature it is drawn next to
+    chart = dd._house_chart(texts, {**sensors, "indoor_temperature": None}, {"outdoor": "sensor.outdoor"}, None, None, "", "°C")
     assert "sensor.dd_setpoint" not in [series["entity"] for series in chart["series"]]

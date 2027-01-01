@@ -199,7 +199,7 @@ with your own supply, return and outdoor sensors as options.
 | Sensor | What it shows |
 |---|---|
 | Indoor temperature | Mean of the rooms; attributes per room (temperature, setpoint, valve demand, window, occupied, humidity, `surface_humidity` now and `surface_humidity_mean` over about a day at the coldest surface, `mould_risk`, `mould_min_temperature` for the coming night) |
-| Mean setpoint | Mean setpoint of the rooms with thermostats: the target Degree Dealer gives a controlled room, otherwise the thermostat's setpoint. Drawn next to the indoor temperature in the house charts |
+| Mean setpoint | Mean setpoint of the rooms with thermostats: the target Degree Dealer gives a controlled room, otherwise the thermostat's setpoint; a frost setpoint (an open window, a stopped heating) is left out, and with none left it is unknown. Drawn next to the indoor temperature in the house charts |
 | Heat demand | Valve demand of the most demanding room |
 | Recommended supply temperature | Supply control: advised supply; attributes `action` (raise/lower/hold), `reason`, `current`, `key_room` |
 | Recommended return limit | Return limit control: advised return limit; same attributes |

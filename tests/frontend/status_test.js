@@ -190,5 +190,14 @@ const ROWS = ['sensor.varme_indetemperatur', 'sensor.varme_varmebehov', 'sensor.
   }, {});
   check(html.includes('Setback 2 K') && html.includes('Lower to 56 °C'), 'demo entities: the tiles are made from their own states');
 }
+// 10. a button has no state: never pressed it offers the press, not "Unknown"; pressed it says when; unavailable stays so
+{
+  const never = render('da', ['button.degree_dealer_eksporter_debug_fil'], { 'button.degree_dealer_eksporter_debug_fil': st('button.degree_dealer_eksporter_debug_fil', 'unknown', { friendly_name: 'Eksportér debug-fil' }) });
+  check(never.includes('>Tryk<') && !never.includes('Ukendt') && !never.includes('Sidst trykket'), 'a button never pressed: Tryk, not Ukendt');
+  const pressed = render('en', ['button.dd_export'], { 'button.dd_export': st('button.dd_export', iso(d0.getTime() + 9 * H + 5 * 60000), { friendly_name: 'Export' }) });
+  check(pressed.includes('>Press<') && pressed.includes('Last pressed ') && pressed.includes(':05'), 'a pressed button: Press, and when it was last pressed');
+  const gone = render('en', ['button.dd_export'], { 'button.dd_export': st('button.dd_export', 'unavailable', { friendly_name: 'Export' }) });
+  check(gone.includes('Unavailable') && !gone.includes('>Press<'), 'an unavailable button says so');
+}
 console.log(problems.length ? `PROBLEMS: ${problems.length}` : 'ALL OK');
 if (problems.length) process.exitCode = 1;

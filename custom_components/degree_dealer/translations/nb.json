@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Innetemperatur"
       },
+      "setpoint": {
+        "name": "Gjennomsnittlig settpunkt"
+      },
       "heat_demand": {
         "name": "Varmebehov"
       },

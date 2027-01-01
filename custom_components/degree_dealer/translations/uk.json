@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Внутрішня температура"
       },
+      "setpoint": {
+        "name": "Середня уставка"
+      },
       "heat_demand": {
         "name": "Потреба в теплі"
       },

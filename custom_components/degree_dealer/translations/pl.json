@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Temperatura wewnętrzna"
       },
+      "setpoint": {
+        "name": "Średnia nastawa"
+      },
       "heat_demand": {
         "name": "Zapotrzebowanie na ciepło"
       },

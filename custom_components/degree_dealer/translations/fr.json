@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Température intérieure"
       },
+      "setpoint": {
+        "name": "Consigne moyenne"
+      },
       "heat_demand": {
         "name": "Besoin de chaleur"
       },

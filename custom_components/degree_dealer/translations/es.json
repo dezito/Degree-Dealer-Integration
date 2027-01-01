@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Temperatura interior"
       },
+      "setpoint": {
+        "name": "Consigna media"
+      },
       "heat_demand": {
         "name": "Demanda de calor"
       },

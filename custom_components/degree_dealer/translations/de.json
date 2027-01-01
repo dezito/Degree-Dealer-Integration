@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Innentemperatur"
       },
+      "setpoint": {
+        "name": "Mittlerer Sollwert"
+      },
       "heat_demand": {
         "name": "Heizbedarf"
       },

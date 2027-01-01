@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Indoor temperature"
       },
+      "setpoint": {
+        "name": "Mean setpoint"
+      },
       "heat_demand": {
         "name": "Heat demand"
       },

@@ -234,6 +234,9 @@
       "indoor_temperature": {
         "default": "mdi:home-thermometer"
       },
+      "setpoint": {
+        "default": "mdi:thermostat"
+      },
       "heat_demand": {
         "default": "mdi:valve"
       },

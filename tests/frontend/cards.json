@@ -73,6 +73,17 @@
           "history": true
         },
         {
+          "entity": "sensor.degree_dealer_demo_setpoint",
+          "name": "Setpunkt (snit)",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#9ca3af",
+          "float_precision": 1,
+          "history": true,
+          "curve": "stepline",
+          "stroke_dash": 4
+        },
+        {
           "entity": "sensor.degree_dealer_demo_heat_demand",
           "name": "Varmebehov",
           "unit": " %",
@@ -303,6 +314,17 @@
           "color": "#f5a524",
           "float_precision": 1,
           "history": true
+        },
+        {
+          "entity": "sensor.degree_dealer_demo_setpoint",
+          "name": "Setpunkt (snit)",
+          "unit": " °C",
+          "yaxis_id": "temperature",
+          "color": "#9ca3af",
+          "float_precision": 1,
+          "history": true,
+          "curve": "stepline",
+          "stroke_dash": 4
         },
         {
           "entity": "sensor.degree_dealer_demo_supply_temperature",

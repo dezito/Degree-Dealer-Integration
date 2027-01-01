@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Temperatura interna"
       },
+      "setpoint": {
+        "name": "Setpoint medio"
+      },
       "heat_demand": {
         "name": "Fabbisogno di calore"
       },

@@ -334,6 +334,7 @@ SENSORS: tuple[DegreeDealerSensorDescription, ...] = (
     DegreeDealerSensorDescription(
         key="indoor_temperature", value_fn=lambda data: data.indoor, attrs_fn=_rooms, **TEMPERATURE
     ),
+    DegreeDealerSensorDescription(key="setpoint", value_fn=lambda data: data.setpoint, **TEMPERATURE),
     DegreeDealerSensorDescription(
         key="heat_demand",
         native_unit_of_measurement="%",

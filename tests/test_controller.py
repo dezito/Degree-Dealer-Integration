@@ -156,6 +156,9 @@ async def test_a_night_in_steps(hass: HomeAssistant, entry, freezer) -> None:
     assert sorted(thermostats.take()) == [(BATH, 21.0), (LIVING, 19.0)]
     # the learning sees the target, not a thermostat's setpoint
     assert entry.runtime_data.snapshot(hass.states.get, dt_util.now(), live=True).rooms[0][1].setpoint == 19.0
+    # and so does the mean setpoint in the house charts: the targets, not the thermostats' setpoints
+    await entry.runtime_data.async_refresh()
+    assert entry.runtime_data.data.setpoint == 20.0
     hass.states.async_set("sensor.living_temperature", "19.0", {"unit_of_measurement": "°C"})
     set_climate(hass, BATH, 21.0, 21.0)
     freezer.move_to("2026-01-11 02:00:00+00:00")  # 03:00, heating starts
@@ -226,6 +229,13 @@ async def test_the_thermostats_own_window_mode_is_no_wish_for_a_cold_room(hass: 
     assert hass.states.get(ROOM).attributes["temperature"] == 21.0
     # the learning sees the frost setpoint, as before
     assert entry.runtime_data.snapshot(hass.states.get, dt_util.now(), live=True).rooms[0][1].setpoint == 5.0
+    # the mean setpoint leaves a frost setpoint out (the bathroom alone), and is unknown with no room left
+    await entry.runtime_data.async_refresh()
+    bath = entry.runtime_data.snapshot(hass.states.get, dt_util.now(), live=True).rooms[1][1].setpoint
+    assert bath >= 10.0 and entry.runtime_data.data.setpoint == bath
+    thermostats.turn(BATH, 5.0)
+    await entry.runtime_data.async_refresh()
+    assert entry.runtime_data.data.setpoint is None
 
 
 async def test_a_thermostat_switched_off_stays_off(hass: HomeAssistant, entry, freezer) -> None:

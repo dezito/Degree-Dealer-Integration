@@ -1885,7 +1885,8 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
             )
             if reading.temperature is not None:
                 temperatures.append(reading.temperature)
-            if reading.setpoint is not None:
+            # a frost setpoint (a window, a stopped heating) is no temperature wished for: left out of the mean setpoint
+            if reading.setpoint is not None and reading.setpoint >= FROST_MAX:
                 setpoints.append(reading.setpoint)
             day_value = room_learner.day_value(now, reading.setpoint, window_open)
             if self.control.room_is_away(room[ROOM_AREA]):

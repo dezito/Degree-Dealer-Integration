@@ -238,7 +238,7 @@ def _house_chart(
     for key, entity_id in (("indoor", sensors.get("indoor_temperature")), ("supply", plant.get("supply")), ("return", plant.get("return"))):
         if entity_id:
             series.append(_series(entity_id, "temperature", COLORS[key], texts[f"chart_{key}"], unit))
-        if key == "indoor" and sensors.get("setpoint"):
+        if key == "indoor" and entity_id and sensors.get("setpoint"):
             # the rooms' mean setpoint next to the indoor temperature it is meant to give
             series.append(_series(sensors["setpoint"], "temperature", COLORS["setpoint"], texts["chart_setpoint"], unit, curve="stepline", stroke_dash=4))
     if advice:

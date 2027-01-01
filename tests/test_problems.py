@@ -80,7 +80,8 @@ async def test_a_cold_radiator_is_a_repair_and_left_out_of_the_advice(hass: Home
     assert ir.async_get(hass).async_get_issue("degree_dealer", issue_id) is None
 
 
-async def test_a_thermostat_offline_silent_or_low(hass: HomeAssistant, entry) -> None:  # type: ignore[no-untyped-def]
+async def test_a_thermostat_offline_silent_or_low(hass: HomeAssistant, entry, freezer) -> None:  # type: ignore[no-untyped-def]
+    freezer.move_to("2026-01-10 18:00:00+00:00")  # no clock change within the hours added below
     coordinator = await _setup(hass, entry)
     now = dt_util.now()
     hass.states.async_set(LIVING, "unavailable")
@@ -168,19 +169,22 @@ async def test_a_stove_pauses_the_learning(hass: HomeAssistant, entry) -> None: 
     ).async_render(parse_result=False)
 
 
-async def test_a_cold_radiator_and_a_leak_through_the_updates(hass: HomeAssistant, entry) -> None:  # type: ignore[no-untyped-def]
+async def test_a_cold_radiator_and_a_leak_through_the_updates(hass: HomeAssistant, entry, freezer) -> None:  # type: ignore[no-untyped-def]
+    # the clock follows the updates: the states' age is measured against it
+    freezer.move_to("2026-01-11 06:00:00+00:00")  # 22:00 on 10 January in the tests' time zone
     coordinator = await _setup(hass, entry)
     learner = coordinator.learner.room(entry.options["rooms"][0]["area_id"])
     learner.valve = {"near": [LIVING]}
-    now = dt_util.now().replace(month=1, day=10, hour=22, minute=0)
+    now = dt_util.now()
 
     def run(hours: float, valve: int, thermostat: float, room: float) -> Any:
         nonlocal now
-        hass.states.async_set("sensor.living_heating_power", str(valve), {"unit_of_measurement": "%"})
-        hass.states.async_set("sensor.living_temperature", str(room), {"unit_of_measurement": "°C"})
-        set_climate(hass, LIVING, thermostat, 21.0)
         for _ in range(int(hours * 12)):
             now += timedelta(minutes=5)
+            freezer.move_to(now)
+            hass.states.async_set("sensor.living_heating_power", str(valve), {"unit_of_measurement": "%"})
+            hass.states.async_set("sensor.living_temperature", str(room), {"unit_of_measurement": "°C"})
+            set_climate(hass, LIVING, thermostat, 21.0)
             data = coordinator.calculate(now)
         return data
 

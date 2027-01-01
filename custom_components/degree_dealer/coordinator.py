@@ -535,6 +535,8 @@ class RoomStatus:
 @dataclass
 class DegreeDealerData:
     indoor: float | None = None
+    # the mean setpoint of the rooms with thermostats: the target of a controlled room, else the thermostat's setpoint
+    setpoint: float | None = None
     outdoor: float | None = None
     # the outdoor temperature the night setback is worked out with: the forecast mean for the
     # night ("forecast") or, without a usable forecast, the current one ("current")
@@ -1944,6 +1946,7 @@ class DegreeDealerCoordinator(DataUpdateCoordinator[DegreeDealerData]):
                 humid.append(HumidRoom(data.rooms[-1], mould.vapour, mould.day_temperature, mould.day_outdoor, reading.setpoint))
         data.room_comfort = comfort_measure.summary([(room.area_id, room.name, learner.room(room.area_id).comfort) for room in data.rooms], now)
         data.indoor = _round(_mean(temperatures), 2)
+        data.setpoint = _round(_mean(setpoints), 2)
         worst = max((room for room in data.rooms if room.surface_humidity_mean is not None), key=lambda room: room.surface_humidity_mean, default=None)
         if worst is not None:
             data.mould_risk, data.mould_surface, data.mould_room = worst.mould_risk, worst.surface_humidity_mean, worst.name

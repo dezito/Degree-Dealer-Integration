@@ -537,3 +537,19 @@ async def test_the_next_days_render(hass: HomeAssistant, freezer, language: str)
     # every reason the plan can give has its text
     for reason in dd.OUTLOOK_REASONS:
         assert texts[f"plan_{reason}"]
+
+
+def test_the_house_charts_show_the_mean_setpoint_next_to_the_indoor_temperature() -> None:
+    texts = dd.load_texts("da")
+    sensors = {key: f"sensor.dd_{key}" for key in dd.SENSOR_KEYS}
+    chart = dd._house_chart(texts, sensors, {"outdoor": "sensor.outdoor"}, None, None, "", "°C")
+    entities = [series["entity"] for series in chart["series"]]
+    setpoint = chart["series"][entities.index("sensor.dd_setpoint")]
+    assert entities.index("sensor.dd_setpoint") == entities.index("sensor.dd_indoor_temperature") + 1
+    assert setpoint["name"] == "Setpunkt (snit)" and setpoint["history"] is True and setpoint["unit"] == " °C"
+    assert setpoint["yaxis_id"] == "temperature" and setpoint["curve"] == "stepline"
+    # both read-more texts name it
+    assert "setpunkt" in texts["easy_chart"] and "setpunkt" in texts["help_supply_return"]
+    # without the sensor the chart is as before
+    chart = dd._house_chart(texts, {**sensors, "setpoint": None}, {"outdoor": "sensor.outdoor"}, None, None, "", "°C")
+    assert "sensor.dd_setpoint" not in [series["entity"] for series in chart["series"]]

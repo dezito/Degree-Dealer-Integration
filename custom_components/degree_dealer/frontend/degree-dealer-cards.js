@@ -1762,18 +1762,18 @@ class EmTemplateCard extends HTMLElement {
 // battery power (W) below this is the battery's own standby use: shown as idle, not as charging or discharging
 const BAT_IDLE_W = 100;
 const STATUS_TXT = {
-  da: { na: 'Ikke tilgængelig', unknown: 'Ukendt', charging: 'Lader', discharging: 'Aflader', idle: 'I ro', battery: 'Batteri', solar: 'Sol', home: 'Hus', buy: 'Køber', sell: 'Sælger', range: 'rækkevidde' },
-  en: { na: 'Unavailable', unknown: 'Unknown', charging: 'Charging', discharging: 'Discharging', idle: 'Idle', battery: 'Battery', solar: 'Solar', home: 'Home', buy: 'Buying', sell: 'Selling', range: 'range' },
-  de: { na: 'Nicht verfügbar', unknown: 'Unbekannt', charging: 'Lädt', discharging: 'Entlädt', idle: 'Ruht', battery: 'Batterie', solar: 'Solar', home: 'Haus', buy: 'Bezug', sell: 'Einspeisung', range: 'Reichweite' },
-  pl: { na: 'Niedostępne', unknown: 'Nieznany', charging: 'Ładuje', discharging: 'Rozładowuje', idle: 'Spoczynek', battery: 'Bateria', solar: 'Słońce', home: 'Dom', buy: 'Pobór', sell: 'Oddawanie', range: 'zasięg' },
-  uk: { na: 'Недоступно', unknown: 'Невідомо', charging: 'Заряджає', discharging: 'Розряджає', idle: 'Спокій', battery: 'Батарея', solar: 'Сонце', home: 'Дім', buy: 'Купівля', sell: 'Продаж', range: 'запас ходу' },
-  nl: { na: 'Onbeschikbaar', unknown: 'Onbekend', charging: 'Laden', discharging: 'Ontladen', idle: 'Inactief', battery: 'Accu', solar: 'Zon', home: 'Thuis', buy: 'Kopen', sell: 'Verkopen', range: 'actieradius' },
-  sv: { na: 'Inte tillgänglig', unknown: 'Okänd', charging: 'Laddar', discharging: 'Urladdar', idle: 'Vilar', battery: 'Batteri', solar: 'Sol', home: 'Hus', buy: 'Köper', sell: 'Säljer', range: 'räckvidd' },
-  nb: { na: 'Ikke tilgjengelig', unknown: 'Ukjent', charging: 'Lader', discharging: 'Utlader', idle: 'I ro', battery: 'Batteri', solar: 'Solcelle', home: 'Hus', buy: 'Kjøper', sell: 'Selger', range: 'rekkevidde' },
-  fr: { na: 'Indisponible', unknown: 'Inconnu', charging: 'Recharge', discharging: 'Décharge', idle: 'Au repos', battery: 'Batterie', solar: 'Solaire', home: 'Maison', buy: 'Achat', sell: 'Vente', range: 'autonomie' },
-  fi: { na: 'Ei käytettävissä', unknown: 'Tuntematon', charging: 'Lataa', discharging: 'Purkaa', idle: 'Toimeton', battery: 'Akku', solar: 'Aurinko', home: 'Talo', buy: 'Ostetaan', sell: 'Myydään', range: 'toimintamatka' },
-  es: { na: 'No disponible', unknown: 'Desconocido', charging: 'Cargando', discharging: 'Descargando', idle: 'En reposo', battery: 'Batería', solar: 'Solar', home: 'Casa', buy: 'Comprando', sell: 'Vendiendo', range: 'autonomía' },
-  it: { na: 'Non disponibile', unknown: 'Sconosciuto', charging: 'Ricarica', discharging: 'Scarica', idle: 'In standby', battery: 'Batteria', solar: 'Solare', home: 'Casa', buy: 'Acquisto', sell: 'Vendita', range: 'autonomia' },
+  da: { press: 'Tryk', pressed: 'Sidst trykket', na: 'Ikke tilgængelig', unknown: 'Ukendt', charging: 'Lader', discharging: 'Aflader', idle: 'I ro', battery: 'Batteri', solar: 'Sol', home: 'Hus', buy: 'Køber', sell: 'Sælger', range: 'rækkevidde' },
+  en: { press: 'Press', pressed: 'Last pressed', na: 'Unavailable', unknown: 'Unknown', charging: 'Charging', discharging: 'Discharging', idle: 'Idle', battery: 'Battery', solar: 'Solar', home: 'Home', buy: 'Buying', sell: 'Selling', range: 'range' },
+  de: { press: 'Drücken', pressed: 'Zuletzt gedrückt', na: 'Nicht verfügbar', unknown: 'Unbekannt', charging: 'Lädt', discharging: 'Entlädt', idle: 'Ruht', battery: 'Batterie', solar: 'Solar', home: 'Haus', buy: 'Bezug', sell: 'Einspeisung', range: 'Reichweite' },
+  pl: { press: 'Naciśnij', pressed: 'Ostatnio naciśnięto', na: 'Niedostępne', unknown: 'Nieznany', charging: 'Ładuje', discharging: 'Rozładowuje', idle: 'Spoczynek', battery: 'Bateria', solar: 'Słońce', home: 'Dom', buy: 'Pobór', sell: 'Oddawanie', range: 'zasięg' },
+  uk: { press: 'Натиснути', pressed: 'Востаннє натиснуто', na: 'Недоступно', unknown: 'Невідомо', charging: 'Заряджає', discharging: 'Розряджає', idle: 'Спокій', battery: 'Батарея', solar: 'Сонце', home: 'Дім', buy: 'Купівля', sell: 'Продаж', range: 'запас ходу' },
+  nl: { press: 'Indrukken', pressed: 'Laatst ingedrukt', na: 'Onbeschikbaar', unknown: 'Onbekend', charging: 'Laden', discharging: 'Ontladen', idle: 'Inactief', battery: 'Accu', solar: 'Zon', home: 'Thuis', buy: 'Kopen', sell: 'Verkopen', range: 'actieradius' },
+  sv: { press: 'Tryck', pressed: 'Senast tryckt', na: 'Inte tillgänglig', unknown: 'Okänd', charging: 'Laddar', discharging: 'Urladdar', idle: 'Vilar', battery: 'Batteri', solar: 'Sol', home: 'Hus', buy: 'Köper', sell: 'Säljer', range: 'räckvidd' },
+  nb: { press: 'Trykk', pressed: 'Sist trykket', na: 'Ikke tilgjengelig', unknown: 'Ukjent', charging: 'Lader', discharging: 'Utlader', idle: 'I ro', battery: 'Batteri', solar: 'Solcelle', home: 'Hus', buy: 'Kjøper', sell: 'Selger', range: 'rekkevidde' },
+  fr: { press: 'Appuyer', pressed: 'Dernier appui', na: 'Indisponible', unknown: 'Inconnu', charging: 'Recharge', discharging: 'Décharge', idle: 'Au repos', battery: 'Batterie', solar: 'Solaire', home: 'Maison', buy: 'Achat', sell: 'Vente', range: 'autonomie' },
+  fi: { press: 'Paina', pressed: 'Viimeksi painettu', na: 'Ei käytettävissä', unknown: 'Tuntematon', charging: 'Lataa', discharging: 'Purkaa', idle: 'Toimeton', battery: 'Akku', solar: 'Aurinko', home: 'Talo', buy: 'Ostetaan', sell: 'Myydään', range: 'toimintamatka' },
+  es: { press: 'Pulsar', pressed: 'Última pulsación', na: 'No disponible', unknown: 'Desconocido', charging: 'Cargando', discharging: 'Descargando', idle: 'En reposo', battery: 'Batería', solar: 'Solar', home: 'Casa', buy: 'Comprando', sell: 'Vendiendo', range: 'autonomía' },
+  it: { press: 'Premi', pressed: 'Ultima pressione', na: 'Non disponibile', unknown: 'Sconosciuto', charging: 'Ricarica', discharging: 'Scarica', idle: 'In standby', battery: 'Batteria', solar: 'Solare', home: 'Casa', buy: 'Acquisto', sell: 'Vendita', range: 'autonomia' },
 };
 const INSIGHT_TXT = {
   da: { cheapest: 'Billigste 3 timer', none: 'ingen planlagt', today: 'I dag', tomorrow: 'I morgen', at: 'kl.', h: 't' },
@@ -1933,6 +1933,12 @@ class EmStatusCard extends HTMLElement {
   _value(st) {
     const h = this._h, T = this._T, a = st.attributes || {};
     if (st.state === 'unavailable') return { text: T.na, off: true };
+    // a button has no state of its own (unknown until it is first pressed, then when it was): it offers the press, in its
+    // more-info, and when it was last pressed
+    if (/^(button|input_button)\./.test(st.entity_id)) {
+      const t = pt(st.state);
+      return { text: T.press, txt: true, sub: isFinite(t) ? `${T.pressed} ${fmtDate(t, 'd/M HH:mm', this._lang)}` : '' };
+    }
     if (st.state === 'unknown') return { text: T.unknown, off: true };
     if (a.device_class === 'timestamp' || (st.entity_id.startsWith('sensor.') && /^\d{4}-\d\d-\d\dT/.test(st.state))) {
       const t = pt(st.state);

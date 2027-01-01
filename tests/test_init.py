@@ -51,6 +51,8 @@ async def test_sensors_from_the_rooms(hass: HomeAssistant, entry) -> None:
     assert living["name"] == "Living room"
     assert living["occupied"] is True
     assert living["humidity"] == 48
+    # the mean setpoint of the rooms with thermostats (21.0 and 24.0; the room sensor alone has none)
+    assert float(_state(hass, "sensor.degree_dealer_mean_setpoint").state) == 22.5
 
     advice = _state(hass, "sensor.degree_dealer_recommended_supply_temperature")
     assert float(advice.state) == 43.0

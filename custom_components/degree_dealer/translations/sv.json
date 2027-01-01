@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Inomhustemperatur"
       },
+      "setpoint": {
+        "name": "Genomsnittligt börvärde"
+      },
       "heat_demand": {
         "name": "Värmebehov"
       },

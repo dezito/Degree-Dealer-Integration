@@ -66,6 +66,7 @@ LANGUAGES = ("en", "da", "de", "pl", "uk", "nl", "sv", "nb", "fr", "fi", "es", "
 ICON = "mdi:radiator"
 SENSOR_KEYS = (
     "indoor_temperature",
+    "setpoint",
     "heat_demand",
     "supply_advice",
     "return_limit_advice",
@@ -224,7 +225,8 @@ PERCENT_AXIS = {"id": "percent", "min": 0, "max": 100, "decimals": 0, "opposite"
 def _house_chart(
     texts: dict[str, str], sensors: dict[str, str | None], plant: dict[str, str | None], advice: str | None, controlled: str | None, control_mode: str, unit: str
 ) -> dict[str, Any] | None:
-    """The last 4 days: outdoor, indoor, supply, return, the advice and what it controls, the heat demand and the nights."""
+    """The last 4 days: outdoor, indoor and the rooms' mean setpoint, supply, return, the advice and what it controls, the heat
+    demand and the nights."""
     series = []
     if sensors.get("night_setback"):
         series.append(_night_series(texts, sensors["night_setback"]))
@@ -236,6 +238,9 @@ def _house_chart(
     for key, entity_id in (("indoor", sensors.get("indoor_temperature")), ("supply", plant.get("supply")), ("return", plant.get("return"))):
         if entity_id:
             series.append(_series(entity_id, "temperature", COLORS[key], texts[f"chart_{key}"], unit))
+        if key == "indoor" and sensors.get("setpoint"):
+            # the rooms' mean setpoint next to the indoor temperature it is meant to give
+            series.append(_series(sensors["setpoint"], "temperature", COLORS["setpoint"], texts["chart_setpoint"], unit, curve="stepline", stroke_dash=4))
     if advice:
         series.append(_series(advice, "temperature", COLORS["advice"], texts["advice"], unit, curve="stepline", stroke_dash=4))
     if controlled:

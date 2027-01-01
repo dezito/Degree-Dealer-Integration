@@ -401,6 +401,9 @@
       "indoor_temperature": {
         "name": "Sisälämpötila"
       },
+      "setpoint": {
+        "name": "Keskimääräinen asetusarvo"
+      },
       "heat_demand": {
         "name": "Lämmöntarve"
       },

@@ -210,66 +210,10 @@ alongside implementing the request. Point out assumptions that look wrong.
 
 ## Code map
 
-```text
-custom_components/degree_dealer/
-├── __init__.py      Entry setup/unload, stored learning removed with the entry
-├── config_flow.py   Thin file Home Assistant and hassfest require; the flows are in flow/
-├── flow/            config.py, options.py, pages.py (the pages both share), schema.py: plant, rooms (areas), one page per room, meter, economy, dashboard; editing an entry
-│                    opens a menu with one choice per page (or all of them)
-├── dashboard/       Generated sidebar dashboard (Degree Dealer's own cards), editable in the UI: charts.py,
-│                    views.py (the three pages), setup.py (texts, registration, reset)
-├── dashboard_repair.py  Repair for a saved dashboard copy that still has the old built-in cards
-├── cards.py         Serves frontend/degree-dealer-cards.js (static path + extra JS url)
-├── frontend/        degree-dealer-cards.js: the bundled cards (heading, markdown, status, chart)
-├── texts/           Dashboard texts per language ([[key]] in the templates)
-├── discovery.py     Finds the usable entities of an area
-├── coordinator/     coordinator.py (the class), models.py (snapshot and published data), data.py, night_plan.py,
-│                    savings.py, problems.py (repairs): snapshot() reads states (live or history), learn() feeds learning,
-│                    calculate() builds the data every 5 min
-├── history.py       First start / button: statistics + replay of recorded states
-├── control.py       Pure logic of the thermostat control: targets, heat-up in steps, regulation, what is written
-├── controller/      Thermostat control: reads, writes and stores (behind the Control thermostats switch):
-│                    controller.py (the class), rooms.py, presence.py, commands.py (what the user asks for), issues.py
-├── weekly.py        Pure logic of the house's weekly plan: what it gives now and next, preheat and early stop
-├── outlook.py       Pure logic: the plan for the next 3 days shown on the Overview, by the control's own rules
-├── automation.py    Pure logic of the control's options: summer stop, way home, valve exercise
-├── heat_source.py   Pure logic of an extra heat source: prices, when it runs, what it has saved
-├── heater_control.py  Runs the extra heat sources: prices, calls, BattMind's battery hold, repair
-├── valves.py        Sets the rooms' valves directly: the opening, whether the valve keeps it, giving it back
-├── plant_control.py  Writes the return limit or supply reference and runs a boiler's relay, giving both back
-├── cold.py          Pure logic: whether a cold spell is on
-├── openings.py      A window contact's last state while it does not answer
-├── open_window.py   Pure logic: when an open window only costs heat; informs only, never controls
-├── returns.py       Pure logic: the usual return, learnt from past absences
-├── comfort.py       Pure logic, measurement only: time each room held its target, check of 1/3/6 h predictions
-├── notifier.py      Messages about faults and the weekly report
-├── services.yaml    The actions set_weekly_plan and hold_temperature (registered in __init__.async_setup)
-├── climate.py       One climate entity per controlled room: its target
-├── number.py        Rooms' offset, the weekly plan's temperatures per weekday, settings with a value
-├── select.py        House mode, settings that are a choice
-├── datetime.py      The holiday's end
-├── time.py          When the night starts and ends, per weekday
-├── button.py        Learn from history, export debug file, reset dashboard (drops the edits made in the UI)
-├── llm_tools.py     The read-only AI API and its tools
-├── llm_control.py   The AI API that may make changes: holiday and boost, each with a preview and a code
-├── llm_state.py     The AI codes, change log and hourly limit, in memory only
-├── debug_export.py  The debug file: diagnostics and 3 days of history, room names replaced, for administrators
-├── entity.py        Base entity (device, translation key)
-├── learning/        room.py, house.py: stored learning: daily records, time constant, room heat-up rates
-├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
-├── model/           Pure maths (heat_loss.py, advice.py, setback.py, forecast.py): heat loss fit, supply advice, setback economics
-├── health.py        Pure logic: faults (radiators, valves, slower heating), extra heat, airing, schedule hints, why learning waits
-├── mould.py         Pure maths: humidity at the coldest surface, mould risk, lowest temperature without mould
-├── savings.py       Pure logic: what the lower temperatures save, and the cost without them
-├── suggestions.py   Pure logic: suggestions shown only when the data shows them (a degree lower in the day, a room too warm with its valve closed, sensors that disagree)
-├── earlier.py       Pure logic: the night setback the thermostats had before Degree Dealer, and what it saved
-├── solar.py         Pure maths: the sun's elevation, the sunshine from the cloud cover or a solar power or irradiance sensor
-├── nights/          records.py, heat_up.py, plan.py: night records and the night plan: test depths, cap, recovery start,
-│                    house heat-up rate
-├── sensor.py        The published sensors
-└── switch.py        Control thermostats, room regulation, the rooms' settings, Try setbacks (test nights at 1, 2 and 3 K,
-                     step by step up, off by itself once nothing is left to try)
-```
+The module and test map is in `docs/development/code-map.md`; read it before
+working in an unfamiliar part of the code. Use it as a guide, not an exhaustive
+inventory; check the current files before editing. Update it when a module or
+test file is added, moved or removed.
 
 ## File layout
 

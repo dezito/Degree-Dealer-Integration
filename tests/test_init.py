@@ -461,7 +461,7 @@ async def test_manual_heat_loss_gives_a_setback_plan(hass: HomeAssistant, entry,
     from custom_components.degree_dealer.nights import HeatUp
 
     monkeypatch.setattr(
-        "custom_components.degree_dealer.coordinator.learnt_heat_up", lambda nights, now: HeatUp(1.0, None, None, 3)
+        "custom_components.degree_dealer.coordinator.coordinator.learnt_heat_up", lambda nights, now: HeatUp(1.0, None, None, 3)
     )
     coordinator_options = {**entry.options, "manual_heat_loss_coefficient": 200.0}
     hass.config_entries.async_update_entry(entry, options=coordinator_options)

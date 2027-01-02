@@ -101,7 +101,7 @@ alongside implementing the request. Point out assumptions that look wrong.
   the depth follows the plan's night temperature, still limited to 1 K until the heat-up rate is
   learnt, by cold mornings, and to none without the night's outdoor temperature.
 - Night setback: Degree Dealer publishes tonight's depth and `recovery_start`. With the
-  *Control thermostats* switch on (off by default, admin only) `controller.py` applies
+  *Control thermostats* switch on (off by default, admin only) `controller/` applies
   them; otherwise the user's own automation does. The learning must see the room's target,
   never the thermostat's setpoint with the regulation's offset. Options that are also
   entities stay in the entry's options (`const.LIVE_KEYS`). The night plan
@@ -213,19 +213,23 @@ alongside implementing the request. Point out assumptions that look wrong.
 ```text
 custom_components/degree_dealer/
 ├── __init__.py      Entry setup/unload, stored learning removed with the entry
-├── config_flow.py   Plant, rooms (areas), one page per room, meter, economy, dashboard; editing an entry
+├── config_flow.py   Thin file Home Assistant and hassfest require; the flows are in flow/
+├── flow/            config.py, options.py, pages.py (the pages both share), schema.py: plant, rooms (areas), one page per room, meter, economy, dashboard; editing an entry
 │                    opens a menu with one choice per page (or all of them)
-├── dashboard.py     Generated sidebar dashboard (Degree Dealer's own cards), editable in the UI
+├── dashboard/       Generated sidebar dashboard (Degree Dealer's own cards), editable in the UI: charts.py,
+│                    views.py (the three pages), setup.py (texts, registration, reset)
 ├── dashboard_repair.py  Repair for a saved dashboard copy that still has the old built-in cards
 ├── cards.py         Serves frontend/degree-dealer-cards.js (static path + extra JS url)
 ├── frontend/        degree-dealer-cards.js: the bundled cards (heading, markdown, status, chart)
 ├── texts/           Dashboard texts per language ([[key]] in the templates)
 ├── discovery.py     Finds the usable entities of an area
-├── coordinator.py   snapshot() reads states (live or history), learn() feeds learning,
+├── coordinator/     coordinator.py (the class), models.py (snapshot and published data), data.py, night_plan.py,
+│                    savings.py, problems.py (repairs): snapshot() reads states (live or history), learn() feeds learning,
 │                    calculate() builds the data every 5 min
 ├── history.py       First start / button: statistics + replay of recorded states
 ├── control.py       Pure logic of the thermostat control: targets, heat-up in steps, regulation, what is written
-├── controller.py    Thermostat control: reads, writes and stores (behind the Control thermostats switch)
+├── controller/      Thermostat control: reads, writes and stores (behind the Control thermostats switch):
+│                    controller.py (the class), rooms.py, presence.py, commands.py (what the user asks for), issues.py
 ├── weekly.py        Pure logic of the house's weekly plan: what it gives now and next, preheat and early stop
 ├── outlook.py       Pure logic: the plan for the next 3 days shown on the Overview, by the control's own rules
 ├── automation.py    Pure logic of the control's options: summer stop, way home, valve exercise
@@ -251,21 +255,32 @@ custom_components/degree_dealer/
 ├── llm_state.py     The AI codes, change log and hourly limit, in memory only
 ├── debug_export.py  The debug file: diagnostics and 3 days of history, room names replaced, for administrators
 ├── entity.py        Base entity (device, translation key)
-├── learning.py      Stored learning: daily records, time constant, room heat-up rates
+├── learning/        room.py, house.py: stored learning: daily records, time constant, room heat-up rates
 ├── meters.py        Dansk Fjernvarme: daily energy statistic, motivation tariff, per-day sensors
-├── model.py         Pure maths: heat loss fit, supply advice, setback economics
+├── model/           Pure maths (heat_loss.py, advice.py, setback.py, forecast.py): heat loss fit, supply advice, setback economics
 ├── health.py        Pure logic: faults (radiators, valves, slower heating), extra heat, airing, schedule hints, why learning waits
 ├── mould.py         Pure maths: humidity at the coldest surface, mould risk, lowest temperature without mould
 ├── savings.py       Pure logic: what the lower temperatures save, and the cost without them
 ├── suggestions.py   Pure logic: suggestions shown only when the data shows them (a degree lower in the day, a room too warm with its valve closed, sensors that disagree)
 ├── earlier.py       Pure logic: the night setback the thermostats had before Degree Dealer, and what it saved
 ├── solar.py         Pure maths: the sun's elevation, the sunshine from the cloud cover or a solar power or irradiance sensor
-├── nights.py        Night records and the night plan: test depths, cap, recovery start,
+├── nights/          records.py, heat_up.py, plan.py: night records and the night plan: test depths, cap, recovery start,
 │                    house heat-up rate
 ├── sensor.py        The published sensors
 └── switch.py        Control thermostats, room regulation, the rooms' settings, Try setbacks (test nights at 1, 2 and 3 K,
                      step by step up, off by itself once nothing is left to try)
 ```
+
+## File layout
+
+- Split a Python file of more than about 500 lines when it has a natural boundary; leave it whole when it holds one subject.
+- When a change takes a Python file (tests included) past about 500 lines, suggest a split to the user: name the new files and
+  what goes in each. Do not split it before the user agrees. If it holds one subject and should stay whole, say that instead.
+- A split `x.py` becomes the package `x/` whose `__init__.py` re-exports the names used elsewhere, so the import path stays.
+  A large class is split into mixins; the class itself is in the module named after the package.
+- Use the same file names as BattMind and Cable Juice Planner for the same responsibility.
+- `config_flow.py` stays a real file (hassfest requires it), and a coordinator class is in `coordinator/coordinator.py`.
+- Patch a name in a test in the module that looks it up, never on the package: a patch on a re-export does nothing.
 
 ## Tests
 

@@ -1,7 +1,7 @@
 """Writes cards.json: the chart cards of the generated dashboard, with the smoke test's demo entities.
 
 The JS smoke test renders them, so it tests the charts the dashboard really writes. Run it with the test venv's Python
-from the repository root after changing the charts in dashboard.py (tests/test_dashboard.py checks it is current):
+from the repository root after changing the charts in dashboard/ (tests/test_dashboard.py checks it is current):
 
     python tests/frontend/gen_cards.py
 """

@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, DEFAULT_HEAT_UP_RATE
-from custom_components.degree_dealer import coordinator as coordinator_module
+from custom_components.degree_dealer.coordinator import night_plan as night_plan_module
 from custom_components.degree_dealer.learning import HouseLearner, RoomLearner, day_setpoint
 from custom_components.degree_dealer.model import SetbackOption
 from custom_components.degree_dealer.nights import HeatUp, new_night
@@ -154,7 +154,7 @@ async def test_advice_is_the_best_depth_within_the_cap(hass: HomeAssistant, entr
 async def test_a_test_depth_that_cannot_be_recovered_is_skipped(hass: HomeAssistant, entry, freezer, monkeypatch) -> None:
     # 10 h night at 0.3 K/h: only 2 K leaves two hours to cool (3 K needs 10 h of heating)
     monkeypatch.setattr(
-        "custom_components.degree_dealer.coordinator.learnt_heat_up", lambda nights, now: HeatUp(0.3, None, None, 3)
+        "custom_components.degree_dealer.coordinator.coordinator.learnt_heat_up", lambda nights, now: HeatUp(0.3, None, None, 3)
     )
     hass.config_entries.async_update_entry(entry, options={**entry.options, "manual_heat_loss_coefficient": 200.0})
     await _setup(hass, entry, freezer, _at(10, 18))
@@ -220,13 +220,13 @@ async def test_tests_stop_at_the_first_depth_that_loses_once_the_return_rise_is_
     await _switch(hass, True)
     coordinator = entry.runtime_data
     seen: list[float | None] = []
-    real = coordinator_module.choose_test_depth
+    real = night_plan_module.choose_test_depth
 
     def spy(nights, cap, losing=None):  # type: ignore[no-untyped-def]
         seen.append(losing)
         return real(nights, cap, losing)
 
-    monkeypatch.setattr(coordinator_module, "choose_test_depth", spy)
+    monkeypatch.setattr(night_plan_module, "choose_test_depth", spy)
 
     def option(depth: float, net: float) -> SetbackOption:
         return SetbackOption(depth, 20.0, 1.0, max(net, 0.0), max(-net, 0.0), 2.0)
@@ -585,7 +585,7 @@ async def test_trying_setbacks_turns_itself_off_once_nothing_is_left(
 ) -> None:
     notifications: list[dict] = []
     monkeypatch.setattr(
-        coordinator_module.persistent_notification, "async_create",
+        night_plan_module.persistent_notification, "async_create",
         lambda hass, message, title=None, notification_id=None: notifications.append(
             {"message": message, "title": title, "id": notification_id}
         ),

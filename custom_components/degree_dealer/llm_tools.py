@@ -138,7 +138,7 @@ def _night_applies(coordinator: DegreeDealerCoordinator, control: Any, window: A
 
 
 def _room_rows(coordinator: DegreeDealerCoordinator, data: DegreeDealerData, mode: str) -> list[dict[str, Any]]:
-    # imported here: controller.py and heater_control.py import the coordinator's package, which imports this module
+    # imported here: controller/ and heater_control.py import the coordinator's package, which imports this module
     from .controller import controlled_rooms  # noqa: PLC0415
     from .heater_control import heater_rooms  # noqa: PLC0415
 

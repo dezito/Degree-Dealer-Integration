@@ -85,7 +85,7 @@ def _parse_end(raw: Any, now: datetime) -> datetime:
 
 
 def _room_labels(coordinator: Any) -> dict[str, str]:
-    # imported here: controller.py imports the coordinator's package, which imports the state module
+    # imported here: controller/ imports the coordinator's package, which imports the state module
     from .controller import controlled_rooms  # noqa: PLC0415
 
     controlled = {config[ROOM_AREA] for config in controlled_rooms(coordinator.options)}

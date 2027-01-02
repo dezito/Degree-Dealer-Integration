@@ -13,9 +13,10 @@ from homeassistant.helpers.template import Template
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.degree_dealer import coordinator as coordinator_module, dashboard as dd
+from custom_components.degree_dealer import dashboard as dd
 from custom_components.degree_dealer.const import CONF_NIGHT_END, CONF_NIGHT_START, CONF_OUTDOOR, CONF_WEATHER
-from custom_components.degree_dealer.coordinator import _celsius, parse_forecast
+from custom_components.degree_dealer.coordinator import _celsius, night_plan as night_plan_module, parse_forecast
+from custom_components.degree_dealer.coordinator.data import FORECAST_TIMEOUT
 from custom_components.degree_dealer.learning import UNIT_CHANGES_MAX, HouseLearner
 
 from .conftest import OUTDOOR, RETURN, SUPPLY, set_climate, set_plant
@@ -86,13 +87,13 @@ async def _setup(hass: HomeAssistant, entry, freezer, when: datetime, monkeypatc
         },
     )
     used: list[float] = []
-    plan_setback = coordinator_module.plan_setback
+    plan_setback = night_plan_module.plan_setback
 
     def recording(inputs, *args):
         used.append(inputs.outdoor)
         return plan_setback(inputs, *args)
 
-    monkeypatch.setattr(coordinator_module, "plan_setback", recording)
+    monkeypatch.setattr(night_plan_module, "plan_setback", recording)
     freezer.move_to(when)
     set_plant(hass, outdoor=0)
     set_climate(hass, "climate.living_trv", 22.0, 22.0, "idle")
@@ -273,7 +274,7 @@ async def test_a_provider_that_hangs_is_given_up(hass: HomeAssistant, entry, fre
     assert len(weather.calls) == 2
     assert not refresh.done()
     # the test clock drives the event loop's timers: past the timeout the call is given up
-    freezer.tick(timedelta(seconds=coordinator_module.FORECAST_TIMEOUT + 1))
+    freezer.tick(timedelta(seconds=FORECAST_TIMEOUT + 1))
     async_fire_time_changed(hass)
     await refresh
     assert coordinator.last_update_success

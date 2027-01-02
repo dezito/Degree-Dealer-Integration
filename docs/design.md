@@ -308,7 +308,7 @@ not matter; close to it, set the setback depth by hand.
   the room is more than the margin above its setpoint.
 - Degree Dealer chooses both whether and how deep (up to the largest setback).
 
-### The night plan and what each night did (`nights.py`)
+### The night plan and what each night did (`nights/`)
 
 The thermostat control (below) or, with it off, the owner's automation applies the setback. The
 depth must not move during the night:
@@ -876,10 +876,10 @@ windows/doors, motion/presence and humidity sensors.
   temperature a house with such rooms gets no setback below comfort. Without a humidity sensor
   (or a reading) nothing changes.
 
-## Thermostat control (`control.py`, `controller.py`)
+## Thermostat control (`control.py`, `controller/`)
 
 Behind the *Control thermostats* switch (administrators only, off by default). `control.py` is pure
-logic, `controller.py` reads the states, writes and stores. It runs after every calculation and at
+logic, `controller/` reads the states, writes and stores. It runs after every calculation and at
 once after a change by the user.
 
 - **Target and setpoint** are two things. The target is what the room should be, the setpoint what
@@ -991,7 +991,7 @@ the general ones (`night_start`, `day_temperature`...), which older entries have
 - **Way home**: the distance must have become clearly smaller, so somebody working within it is not on the way all day.
 - **Valve exercise**: one room at a time. `ThermostatState.exercise` keeps the opened setpoint from being read as
   a change by hand, whatever the thermostat shows. Taken late, it is recognised for an hour (`opened`). If Home Assistant stops during it, the setpoint stays until it is back.
-- **Drop**: the fall of the temperature of `learning.py` counts as a window in a room without a contact.
+- **Drop**: the fall of the temperature of `learning/` counts as a window in a room without a contact.
 
 ### Extra heat sources (`heat_source.py`, `heater_control.py`)
 

@@ -212,7 +212,7 @@ SOURCE_SETTINGS = {
     CONF_HEAT_PER_UNIT: (SOURCE_GAS, SOURCE_HEAT_PUMP, SOURCE_BOILER),
 }
 
-# Thermostat control (controller.py)
+# Thermostat control (controller/)
 CONF_RECOVERY_MODE = "recovery_mode"
 CONF_REGULATION = "room_regulation"
 CONF_PRESENCE = "presence_entity_id"

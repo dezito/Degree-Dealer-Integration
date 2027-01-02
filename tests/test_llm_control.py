@@ -875,7 +875,7 @@ async def test_the_rate_limit_is_reached_by_real_changes(hass: HomeAssistant, en
 async def test_the_change_module_imports_no_llm_and_the_coordinator_uses_the_state_class(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     source = pathlib.Path(llm_state.__file__).read_text(encoding="utf-8")
     assert "helpers import llm" not in source and "llm_control" not in source
-    from custom_components.degree_dealer import coordinator as coordinator_module
+    from custom_components.degree_dealer.coordinator import coordinator as coordinator_module
     assert coordinator_module.ChangeState is llm_state.ChangeState
     coordinator = await _set_up(hass, entry)
     assert isinstance(coordinator.llm_control, llm_state.ChangeState)

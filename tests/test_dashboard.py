@@ -30,10 +30,11 @@ from custom_components.degree_dealer.dashboard import (
     dashboard_url,
     load_texts,
 )
+from custom_components.degree_dealer.suggestions import KINDS as SUGGESTION_KINDS
 
 from .conftest import set_climate, set_plant
 
-SOURCE = Path(dd.__file__).read_text(encoding="utf-8")
+SOURCE = "\n".join(path.read_text(encoding="utf-8") for path in sorted(Path(dd.__file__).parent.glob("*.py")))
 
 
 def _cards(config: dict) -> list[dict]:
@@ -61,7 +62,7 @@ def test_every_language_has_the_same_texts_and_all_used_keys() -> None:
     templates = [SETBACK, MODEL, ROOM, dd.MOULD, NIGHTS, RETURN, dd.SUGGESTIONS] + [ADVICE.replace("<<mode>>", mode) for mode in ("supply", "return")]
     used = {key for template in templates for key in re.findall(r"\[\[(\w+)\]\]", template)}
     used |= {f"reason_{reason}" for reason in dd.REASONS}
-    used |= {f"suggestion_{kind}" for kind in dd.SUGGESTION_KINDS}
+    used |= {f"suggestion_{kind}" for kind in SUGGESTION_KINDS}
     used |= set(re.findall(r'texts\["(\w+)"\]', SOURCE))
     used |= set(re.findall(r'_read_more\(texts, "(\w+)"\)', SOURCE))
     assert used <= english, used - english

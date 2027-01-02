@@ -16,9 +16,9 @@ from custom_components.degree_dealer.const import (
     CONF_NIGHT_END,
     CONF_NIGHT_START,
     CONF_WEATHER,
+    FORECAST_MAX_AGE,
 )
 from custom_components.degree_dealer.control import RoomControl, note_manual, plan_room
-from custom_components.degree_dealer.coordinator import FORECAST_MAX_AGE
 from custom_components.degree_dealer.weekly import Level
 
 from .conftest import OUTDOOR, set_climate, set_plant

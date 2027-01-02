@@ -480,7 +480,7 @@ async def test_the_energy_check_is_worked_out_again_only_when_the_days_change(ha
         calls.append(len(days))
         return energy_check(days, sun_days)
 
-    monkeypatch.setattr("custom_components.degree_dealer.coordinator.energy_check", counted)
+    monkeypatch.setattr("custom_components.degree_dealer.coordinator.coordinator.energy_check", counted)
     await _setup(hass, entry, freezer, _at(10, 12))
     coordinator = entry.runtime_data
     assert calls == [0]
@@ -500,7 +500,7 @@ async def test_the_energy_check_is_worked_out_again_only_when_the_days_change(ha
         raise ValueError("broken")
 
     # a failing check does not stop the update: no check is shown
-    monkeypatch.setattr("custom_components.degree_dealer.coordinator.energy_check", failing)
+    monkeypatch.setattr("custom_components.degree_dealer.coordinator.coordinator.energy_check", failing)
     days.append((date(2026, 2, 10), 12.0, 53.0))
     await _refresh(hass, entry, freezer, _at(10, 12, 20))
     assert coordinator.last_update_success

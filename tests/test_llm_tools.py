@@ -27,11 +27,11 @@ from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.degree_dealer import coordinator as coordinator_module, llm_tools
+from custom_components.degree_dealer import llm_tools
 from custom_components.degree_dealer.const import CONF_ROOMS, CONF_SUMMER_STOP, DOMAIN, ROOM_AREA, ROOM_CONTROL
 from custom_components.degree_dealer.control import ARRIVAL_GRACE, MAX_TRIES, MODE_AWAY, MODE_HOLIDAY, ThermostatState
 from custom_components.degree_dealer.heat_source import HeaterState
-from custom_components.degree_dealer.coordinator import DegreeDealerCoordinator
+from custom_components.degree_dealer.coordinator import DegreeDealerCoordinator, coordinator as coordinator_module
 
 from .conftest import set_climate, set_plant
 

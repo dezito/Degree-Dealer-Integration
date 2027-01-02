@@ -559,7 +559,7 @@ def test_no_suggestions_section_without_the_sensor() -> None:
 @pytest.mark.parametrize("language", dd.LANGUAGES)
 def test_every_language_has_the_placeholders_of_its_suggestions(language: str) -> None:
     english, texts = dd.load_texts("en"), dd.load_texts(language)
-    for kind in dd.SUGGESTION_KINDS:
+    for kind in suggestions.KINDS:
         key = f"suggestion_{kind}"
         assert sorted(re.findall(r"\{\w+\}", texts[key])) == sorted(re.findall(r"\{\w+\}", english[key])), (language, key)
     # every placeholder becomes a value of the template

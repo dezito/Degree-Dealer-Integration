@@ -2,7 +2,7 @@
 
 Each `*_test.js` loads the integration's cards file (`custom_components/degree_dealer/frontend/degree-dealer-cards.js`) in a stubbed DOM (no browser) and checks what the cards render. The tests get the card file and `cards.json` as arguments: `node <test> <card file> <cards.json>`. `html_text.js` is the shared helper that turns rendered HTML into text for a test's output.
 
-`cards.json` is a fixture: the chart cards the generated dashboard writes (the house over four days, the heat per day of 30 days, a room over 72 hours), written by `gen_cards.py` from `dashboard.build_dashboard` with the demo entities of `smoke_test.js`. After changing a chart in `dashboard.py`, run `python tests/frontend/gen_cards.py` from the repository root with the test venv's Python; `tests/test_dashboard.py` fails while the fixture is out of date. The card file's `DD_HOUSE`, `DD_ROOM` and `DD_ENERGY` are the debug tab's demo charts, not the fixture.
+`cards.json` is a fixture: the chart cards the generated dashboard writes (the house over four days, the heat per day of 30 days, a room over 72 hours), written by `gen_cards.py` from `dashboard.build_dashboard` with the demo entities of `smoke_test.js`. After changing a chart in `dashboard/charts.py`, run `python tests/frontend/gen_cards.py` from the repository root with the test venv's Python; `tests/test_dashboard.py` fails while the fixture is out of date. The card file's `DD_HOUSE`, `DD_ROOM` and `DD_ENERGY` are the debug tab's demo charts, not the fixture.
 
 ## Running
 

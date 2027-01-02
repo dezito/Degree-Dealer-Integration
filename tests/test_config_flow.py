@@ -316,7 +316,7 @@ async def test_the_flow_keeps_what_is_set_on_the_dashboard(hass: HomeAssistant, 
 
 
 def test_room_settings_changed_on_the_dashboard_meanwhile_are_kept() -> None:
-    from custom_components.degree_dealer.config_flow import _merge_rooms
+    from custom_components.degree_dealer.flow.options import _merge_rooms
 
     before = [{"area_id": "a", "climate_entity_ids": ["climate.a"]}, {"area_id": "b", "climate_entity_ids": ["climate.b"]}]
     current = [{**before[0], "control_thermostats": False}, {**before[1], "exclude_from_supply": True}]
